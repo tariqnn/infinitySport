@@ -191,15 +191,15 @@ function toMonthInput(value: unknown) {
   return date ? date.slice(0, 7) : '';
 }
 
-function buildOldMonthEditForm(history: RegistrationRenewalHistoryRow): OldMonthEditForm {
-  const snapshot = history.snapshot ?? {};
+function buildArchivedCycleEditForm(cycle: PlayerCycle): OldMonthEditForm {
+  const snapshot = cycle.history?.snapshot ?? {};
   return {
-    periodStartsAt: toDateInput(snapshot.periodStartsAt),
-    periodEndsAt: toDateInput(snapshot.periodEndsAt),
+    periodStartsAt: toDateInput(cycle.startDate),
+    periodEndsAt: toDateInput(cycle.endDate),
     durationMonths: String(snapshot.durationMonths ?? 1),
     sessionsLeft: snapshot.sessionsLeft == null ? '' : String(snapshot.sessionsLeft),
-    basePriceJod: String(snapshot.finalPriceJod ?? 0),
-    amountPaid: String(snapshot.amountPaid ?? 0),
+    basePriceJod: String(cycle.totalJod ?? 0),
+    amountPaid: String(cycle.collectedJod ?? 0),
     paymentMethod: typeof snapshot.paymentMethod === 'string' ? snapshot.paymentMethod : 'CASH',
     paymentPeriodKey: toMonthInput(snapshot.paymentPeriodKey || snapshot.periodStartsAt),
     privateNote: typeof snapshot.privateNote === 'string' ? snapshot.privateNote : '',
@@ -249,7 +249,13 @@ function buildArchivedCycle(
     remainingJod: isOldMonth
       ? Math.max(0, (total ?? 0) - (paid ?? 0))
       : readSnapshotNumber(snapshot, 'remainingJod'),
-    paymentStatus: isOldMonth ? ((paid ?? 0) > 0 ? 'PAID' : 'UNPAID') : readSnapshotText(snapshot, 'paymentStatus') || 'UNPAID',
+    paymentStatus: isOldMonth
+      ? (paid ?? 0) <= 0
+        ? 'UNPAID'
+        : (total ?? 0) > 0 && (paid ?? 0) < (total ?? 0)
+          ? 'PARTIAL'
+          : 'PAID'
+      : readSnapshotText(snapshot, 'paymentStatus') || 'UNPAID',
     archivedAt: history.createdAt,
   };
 }
@@ -316,6 +322,7 @@ export function PersonDetailsModal({
   const [editingMode, setEditingMode] = useState<EditMode | null>(null);
   const [editForm, setEditForm] = useState<OldMonthEditForm | null>(null);
   const [editLoading, setEditLoading] = useState(false);
+  const [markingPaidCycleId, setMarkingPaidCycleId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || registrations.length === 0) return;
@@ -386,7 +393,7 @@ export function PersonDetailsModal({
       cycle.isCurrent
         ? buildCurrentCycleEditForm(cycle)
         : cycle.history
-          ? buildOldMonthEditForm(cycle.history)
+          ? buildArchivedCycleEditForm(cycle)
           : null,
     );
     setHistoryError(null);
@@ -448,6 +455,37 @@ export function PersonDetailsModal({
       setHistoryError(error instanceof Error ? error.message : 'Could not update current cycle.');
     } finally {
       setEditLoading(false);
+    }
+  }
+
+  async function markArchivedCyclePaid(cycle: PlayerCycle) {
+    if (cycle.isCurrent || !cycle.history) return;
+
+    const total = Math.max(0, Math.round(Number(cycle.totalJod) || 0));
+    if (total <= 0) {
+      setHistoryError('This archived cycle does not have a price to collect.');
+      return;
+    }
+
+    const snapshot = cycle.history.snapshot ?? {};
+    setMarkingPaidCycleId(cycle.id);
+    setHistoryError(null);
+    try {
+      await packageRegistrationsApi.updateOldMonthHistory(cycle.history.id, {
+        amountPaid: total,
+        paymentMethod: readSnapshotText(snapshot, 'paymentMethod') || 'CASH',
+        paymentPeriodKey:
+          readSnapshotText(snapshot, 'paymentPeriodKey') ||
+          toMonthInput(cycle.startDate),
+        privateNote:
+          readSnapshotText(snapshot, 'privateNote') ||
+          'Marked paid from player history',
+      });
+      await refreshPersonHistory();
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : 'Could not mark archived cycle as paid.');
+    } finally {
+      setMarkingPaidCycleId(null);
     }
   }
 
@@ -722,14 +760,28 @@ export function PersonDetailsModal({
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={paymentBadgeVariant(cycle.paymentStatus)}>{cycle.paymentStatus}</Badge>
+                    {!cycle.isCurrent && cycle.paymentStatus.toUpperCase() !== 'PAID' ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        isLoading={markingPaidCycleId === cycle.id}
+                        disabled={markingPaidCycleId !== null}
+                        onClick={() => void markArchivedCyclePaid(cycle)}
+                      >
+                        Mark paid
+                      </Button>
+                    ) : null}
                     <Button size="sm" variant="secondary" onClick={() => startEditingCycle(cycle)}>
                       Edit
                     </Button>
                     {!cycle.isCurrent && cycle.history ? (
                       <>
-                        <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => deleteOldMonth(cycle.history!)}>
-                          Delete
-                        </Button>
+                        {cycle.isOldMonth ? (
+                          <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => deleteOldMonth(cycle.history!)}>
+                            Delete
+                          </Button>
+                        ) : null}
                       </>
                     ) : null}
                   </div>
@@ -769,7 +821,7 @@ export function PersonDetailsModal({
                           }
                         }}
                       >
-                        {editingMode === 'current' ? 'Save payment' : 'Save old month'}
+                        {editingMode === 'current' ? 'Save payment' : cycle.isOldMonth ? 'Save old month' : 'Save archived cycle'}
                       </Button>
                     </div>
                   </div>

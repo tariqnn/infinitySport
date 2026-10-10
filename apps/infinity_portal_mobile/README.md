@@ -40,8 +40,8 @@ If you want Firebase Functions to import app-origin mobile writes directly into 
 
 1. Install Flutter SDK.
 2. In this folder run `flutter pub get`.
-3. Set the Firebase options in `lib/main.dart` to your Firebase project.
-4. Add the Android/iOS Firebase app config files if you are building native binaries.
+3. Keep the platform-specific Firebase options in `lib/firebase_bootstrap.dart` aligned with the native app IDs.
+4. Android and iOS use the registered bundle/application ID `com.infinitysports.app`.
 5. Run `flutter run`.
 
 ## Notifications

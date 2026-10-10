@@ -186,6 +186,7 @@ service cloud.firestore {
         'customerPhone',
         'customerEmail',
         'customerAge',
+        'durationMonths',
         'sessionsLeft',
         'planLabel',
         'basePriceJod',
@@ -223,6 +224,8 @@ service cloud.firestore {
       isString(request.resource.data.customerPhone, 60) &&
       isOptionalEmail(request.resource.data.customerEmail) &&
       (request.resource.data.customerAge == null || request.resource.data.customerAge is int) &&
+      request.resource.data.durationMonths is int &&
+      request.resource.data.durationMonths > 0 &&
       (request.resource.data.sessionsLeft == null || request.resource.data.sessionsLeft is int) &&
       (request.resource.data.basePriceJod == null || request.resource.data.basePriceJod is number) &&
       (request.resource.data.discountValue == null || request.resource.data.discountValue is number) &&
@@ -402,8 +405,8 @@ service cloud.firestore {
     }
 
     match /portalBookingActionInbox/{documentId} {
-      allow read: if true;
-      allow create: if isBookingActionInboxCreate();
+      allow read: if signedIn();
+      allow create: if signedIn() && isBookingActionInboxCreate();
       allow update, delete: if false;
     }
 

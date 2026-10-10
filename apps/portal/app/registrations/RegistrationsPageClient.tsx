@@ -38,6 +38,7 @@ import { ExportPlayerContactsModal } from './_components/ExportPlayerContactsMod
 type Registration = PackageRegistrationRow;
 type SortKey = 'registered' | 'remaining';
 type SortDirection = 'asc' | 'desc';
+type ActivityFilter = 'all' | 'active' | 'frozen' | 'inactive';
 
 export const BASKETBALL_SUMMER_CAMP_PACKAGE_NAME = 'Basketball Summer Camp';
 export const VOLLEYBALL_SUMMER_CAMP_PACKAGE_NAME = 'Volleyball Summer Camp';
@@ -93,6 +94,7 @@ export function RegistrationsPageClient({
   const [loading, setLoading] = useState(true);
   const [packageFilter, setPackageFilter] = useState<string>(fixedPackageName ?? '');
   const [dateRange, setDateRange] = useState<string>('all');
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
   const [searchInput, setSearchInput] = useState<string>('');
@@ -789,10 +791,18 @@ export function RegistrationsPageClient({
     [editRegistrationRow, canceledDatesByPackage, defaultSessionsByPackage],
   );
   const displayedRows = useMemo(() => {
-    if (!sortConfig) return rows;
+    const activityRows = rows.filter((row) => {
+      const status = String(row.status || 'ACTIVE').toUpperCase();
+      if (activityFilter === 'active') return status === 'ACTIVE' && !row.isFrozen;
+      if (activityFilter === 'frozen') return row.isFrozen;
+      if (activityFilter === 'inactive') return status !== 'ACTIVE';
+      return true;
+    });
+
+    if (!sortConfig) return activityRows;
 
     const directionMultiplier = sortConfig.direction === 'desc' ? -1 : 1;
-    return [...rows].sort((left, right) => {
+    return [...activityRows].sort((left, right) => {
       const leftValue =
         sortConfig.key === 'registered'
           ? new Date(left.createdAt).getTime()
@@ -808,7 +818,7 @@ export function RegistrationsPageClient({
       }
       return (safeLeft - safeRight) * directionMultiplier;
     });
-  }, [rows, sortConfig, canceledDatesByPackage, defaultSessionsByPackage]);
+  }, [rows, activityFilter, sortConfig, canceledDatesByPackage, defaultSessionsByPackage]);
   const selectedCount = selectedRegistrationIds.size;
   const allDisplayedSelected =
     displayedRows.length > 0 && displayedRows.every((row) => selectedRegistrationIds.has(row.id));
@@ -876,7 +886,7 @@ export function RegistrationsPageClient({
             <h3 className="text-lg font-semibold text-textPrimary">
               {listTitle}
               <span className="ml-2 rounded-full bg-brand-blue-primary/10 px-2.5 py-0.5 text-sm font-semibold text-brand-blue-primary">
-                {loading ? '…' : rows.length}
+                {loading ? '…' : displayedRows.length}
               </span>
             </h3>
             <div className="flex flex-wrap items-center gap-3">
@@ -899,6 +909,19 @@ export function RegistrationsPageClient({
                   </Select>
                 </div>
               )}
+              <div className="flex items-center gap-2">
+                <label className="text-sm text-textMuted">Player status:</label>
+                <Select
+                  value={activityFilter}
+                  onChange={(e) => setActivityFilter(e.target.value as ActivityFilter)}
+                  className="min-w-[180px]"
+                >
+                  <option value="all">All players</option>
+                  <option value="active">Active — not frozen</option>
+                  <option value="frozen">Frozen</option>
+                  <option value="inactive">Inactive</option>
+                </Select>
+              </div>
               <div className="flex items-center gap-2">
                 <Select
                   value={dateRange}

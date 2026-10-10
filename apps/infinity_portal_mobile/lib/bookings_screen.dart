@@ -931,6 +931,41 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
         : 'Records the remaining balance as $_paymentMethod.';
   }
 
+  Future<void> _openConfirmationWhatsApp() async {
+    final phone = _whatsAppPhoneNumber(widget.row.customerPhone);
+    if (phone == null) return;
+
+    final court = (widget.row.facilityArea ?? '').trim();
+    final customerName = widget.row.displayName.trim();
+    final message = [
+      'Hello $customerName,',
+      '',
+      'Your booking at Infinity Sports is confirmed ✅',
+      if (court.isNotEmpty) 'Court: $court',
+      'Date: ${_formatDate(widget.row.startTime)}',
+      'Time: ${_formatTime(widget.row.startTime)} - ${_formatTime(widget.row.endTime)}',
+      '',
+      'We look forward to seeing you!',
+    ].join('\n');
+    final whatsAppUri = Uri(
+      scheme: 'whatsapp',
+      host: 'send',
+      queryParameters: {'phone': phone, 'text': message},
+    );
+    try {
+      final opened = await launchUrl(
+        whatsAppUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened) return;
+    } on Exception {
+      // Fall back to the universal WhatsApp link when the app URI is unavailable.
+    }
+
+    final webUri = Uri.https('wa.me', '/$phone', {'text': message});
+    await launchUrl(webUri, mode: LaunchMode.externalApplication);
+  }
+
   Future<void> _handleConfirm() async {
     if (!_canConfirm || _submitting) return;
     setState(() {
@@ -944,6 +979,9 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
       );
       if (!mounted) return;
       unawaited(HapticFeedback.mediumImpact());
+      if (!_isQueuedMessage(message)) {
+        unawaited(_openConfirmationWhatsApp());
+      }
       Navigator.of(context).pop(
         _BookingActionFeedback(
           message: message,
@@ -975,6 +1013,9 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
       );
       if (!mounted) return;
       unawaited(HapticFeedback.heavyImpact());
+      if (_shouldConfirmWithPayment && !_isQueuedMessage(message)) {
+        unawaited(_openConfirmationWhatsApp());
+      }
       Navigator.of(context).pop(
         _BookingActionFeedback(
           message: message,
@@ -1678,6 +1719,15 @@ String? _normalizedPhoneNumber(String? value) {
   final cleaned = (value ?? '').replaceAll(RegExp(r'[^0-9+]'), '').trim();
   if (cleaned.isEmpty || cleaned == '+') return null;
   return cleaned;
+}
+
+String? _whatsAppPhoneNumber(String? value) {
+  var digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty) return null;
+  if (digits.startsWith('00')) digits = digits.substring(2);
+  if (digits.startsWith('0')) digits = '962${digits.substring(1)}';
+  if (digits.length == 9 && digits.startsWith('7')) digits = '962$digits';
+  return digits.length >= 8 ? digits : null;
 }
 
 bool _isQueuedMessage(String message) {

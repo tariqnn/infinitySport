@@ -27,6 +27,7 @@ const BOOKING_NOTIFICATION_DELIVERIES = "bookingNotificationDeliveries";
 const BOOKING_NOTIFICATION_STATE = "bookingNotificationState";
 const REGISTRATION_NOTIFICATION_STATE = "registrationNotificationState";
 const COMPETITION_NOTIFICATION_STATE = "competitionNotificationState";
+const PORTAL_TIME_ZONE = "Asia/Amman";
 
 if (!admin.apps.length) admin.initializeApp();
 
@@ -56,6 +57,7 @@ function formatDate(value) {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: PORTAL_TIME_ZONE,
   }).format(date);
 }
 

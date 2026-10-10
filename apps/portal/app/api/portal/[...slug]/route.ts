@@ -4240,6 +4240,7 @@ async function createRegistrationReceiptAndUpdatePayment(params: {
 
 async function createHistoricalRegistrationReceipt(params: {
   registrationId: string;
+  cycleNumber?: number | null;
   amountPaid: number;
   paymentMethod?: string | null;
   paymentPeriodKey?: string | null;
@@ -4281,7 +4282,7 @@ async function createHistoricalRegistrationReceipt(params: {
           paymentMethod,
           privateNote,
           createdBy: params.createdBy ?? null,
-          cycleNumber: 0,
+          cycleNumber: Math.max(0, Math.round(Number(params.cycleNumber) || 0)),
           userId: user?.id ?? null,
         },
       });
@@ -6649,6 +6650,9 @@ async function updateOldMonthHistoryRecord(historyId: string, request: NextReque
   if (!entry) return jsonError("History entry not found", 404);
 
   const currentSnapshot = entry.snapshot ?? {};
+  const isOldMonth =
+    entry.action === "OLD_MONTH_RECORDED" ||
+    entry.action === "IMPORTED_OLD_REGISTRATION";
   const periodStartsAt = body.periodStartsAt
     ? new Date(body.periodStartsAt)
     : currentSnapshot.periodStartsAt
@@ -6704,6 +6708,7 @@ async function updateOldMonthHistoryRecord(historyId: string, request: NextReque
           paymentMethod: normalizeReceiptPaymentMethod(body.paymentMethod ?? currentSnapshot.paymentMethod),
           paymentPeriodKey,
           privateNote,
+          cycleNumber: isOldMonth ? 0 : entry.cycleNumber,
           status: "ACTIVE",
           voidedAt: null,
           voidReason: null,
@@ -6712,6 +6717,7 @@ async function updateOldMonthHistoryRecord(historyId: string, request: NextReque
     } else {
       const receipt = await createHistoricalRegistrationReceipt({
         registrationId: entry.registrationId,
+        cycleNumber: isOldMonth ? 0 : entry.cycleNumber,
         amountPaid,
         paymentMethod: body.paymentMethod ?? String(currentSnapshot.paymentMethod ?? "CASH"),
         paymentPeriodKey,
@@ -6732,6 +6738,10 @@ async function updateOldMonthHistoryRecord(historyId: string, request: NextReque
     nextReceiptId = null;
   }
 
+  const finalPriceJod =
+    body.basePriceJod == null
+      ? Math.max(0, Math.round(Number(currentSnapshot.finalPriceJod ?? 0) || 0))
+      : clampNonNegative(Number(body.basePriceJod));
   const nextSnapshot = {
     ...currentSnapshot,
     periodStartsAt,
@@ -6741,11 +6751,21 @@ async function updateOldMonthHistoryRecord(historyId: string, request: NextReque
       body.sessionsLeft == null
         ? currentSnapshot.sessionsLeft ?? null
         : Math.max(0, Math.round(Number(body.sessionsLeft) || 0)),
-    finalPriceJod:
-      body.basePriceJod == null
-        ? Math.max(0, Math.round(Number(currentSnapshot.finalPriceJod ?? 0) || 0))
-        : clampNonNegative(Number(body.basePriceJod)),
+    finalPriceJod,
     amountPaid,
+    ...(!isOldMonth
+      ? {
+          collectedJod: amountPaid,
+          remainingJod: Math.max(0, finalPriceJod - amountPaid),
+          paymentStatus:
+            amountPaid <= 0
+              ? "UNPAID"
+              : amountPaid >= finalPriceJod
+                ? "PAID"
+                : "PARTIAL",
+          isPaid: finalPriceJod <= 0 || amountPaid >= finalPriceJod,
+        }
+      : {}),
     paymentMethod: normalizeReceiptPaymentMethod(body.paymentMethod ?? currentSnapshot.paymentMethod),
     paymentPeriodKey,
     privateNote: privateNote || null,
@@ -6779,6 +6799,12 @@ async function deleteOldMonthHistoryRecord(historyId: string) {
     return jsonError(error instanceof Error ? error.message : "History entry cannot be deleted", 400);
   }
   if (!entry) return jsonError("History entry not found", 404);
+  if (
+    entry.action !== "OLD_MONTH_RECORDED" &&
+    entry.action !== "IMPORTED_OLD_REGISTRATION"
+  ) {
+    return jsonError("Archived renewal cycles cannot be deleted", 400);
+  }
 
   const receiptId = normalizeText(entry.snapshot?.receiptId);
   if (receiptId) {

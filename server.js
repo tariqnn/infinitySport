@@ -24,9 +24,24 @@ function resolveNextAppDir() {
 // to have synced it correctly.
 function ensurePublicDir(dir) {
   const targetPublicDir = path.join(dir, 'public');
-  const sourcePublicDir = path.join(__dirname, 'apps', 'web', 'public');
+  const sourcePublicDirs = [
+    path.join(__dirname, 'apps', 'web', 'public'),
+    path.join(__dirname, 'hostinger-output', 'public'),
+    path.join(__dirname, '.next', 'standalone', 'public'),
+    path.join(__dirname, '.next', 'standalone', '.next', 'hostinger_public'),
+    // Hostinger keeps the shared Node.js app directory outside versioned
+    // deployments. Use it when the version sync drops `public/` entirely.
+    path.resolve(__dirname, '..', '..', '..', '..', 'nodejs', 'hostinger-output', 'public'),
+  ];
+  const sourcePublicDir = sourcePublicDirs.find((candidate) => {
+    try {
+      return fs.existsSync(candidate) && fs.readdirSync(candidate).length > 0;
+    } catch {
+      return false;
+    }
+  });
+  if (!sourcePublicDir) return;
   if (path.resolve(targetPublicDir) === path.resolve(sourcePublicDir)) return;
-  if (!fs.existsSync(sourcePublicDir)) return;
 
   const targetHasFiles =
     fs.existsSync(targetPublicDir) &&

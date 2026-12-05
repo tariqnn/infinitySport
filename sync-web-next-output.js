@@ -156,10 +156,17 @@ function makeStandaloneModulesPortable(standaloneDir) {
     "  }\n" +
     "}\n" +
     "const publicDir = path.join(__dirname, 'public')\n" +
-    "const portablePublicDir = path.join(__dirname, '.next', 'hostinger_public')\n" +
+    "const portablePublicDirs = [\n" +
+    "  path.join(__dirname, '.next', 'hostinger_public'),\n" +
+    "  path.join(__dirname, 'public'),\n" +
+    "  path.resolve(__dirname, '..', '..', '..', '..', 'nodejs', 'hostinger-output', 'public')\n" +
+    "]\n" +
     "try {\n" +
     "  const publicIsEmpty = !fs.existsSync(publicDir) || fs.readdirSync(publicDir).length === 0\n" +
-    "  if (publicIsEmpty && fs.existsSync(portablePublicDir)) {\n" +
+    "  const portablePublicDir = portablePublicDirs.find((candidate) => {\n" +
+    "    try { return fs.existsSync(candidate) && fs.readdirSync(candidate).length > 0 } catch { return false }\n" +
+    "  })\n" +
+    "  if (publicIsEmpty && portablePublicDir) {\n" +
     "    fs.rmSync(publicDir, { recursive: true, force: true })\n" +
     "    fs.cpSync(portablePublicDir, publicDir, { recursive: true })\n" +
     "    console.log('Restored missing public dir from ' + portablePublicDir)\n" +

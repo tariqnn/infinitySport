@@ -8,6 +8,16 @@ function copyIfExists(from, to) {
   return true;
 }
 
+function copyRuntimePackage(from, to) {
+  if (!fs.existsSync(from)) return false;
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  // Workspace installs may leave framework packages as symlinks in the
+  // standalone tree. Hostinger strips those links from versioned deployments,
+  // so materialize the package contents in the portable runtime bundle.
+  fs.cpSync(from, to, { recursive: true, dereference: true });
+  return true;
+}
+
 function resolveInstalledPackageDir(packageName, fromDir, installRoot) {
   let currentDir = fromDir;
   while (true) {
@@ -35,7 +45,7 @@ function copyRuntimePackageTrees(packageNames, installRoot, targetNodeModulesDir
     const packageJson = JSON.parse(
       fs.readFileSync(path.join(packageDir, "package.json"), "utf8"),
     );
-    copyIfExists(packageDir, path.join(targetNodeModulesDir, packageName));
+    copyRuntimePackage(packageDir, path.join(targetNodeModulesDir, packageName));
     copied.add(packageName);
 
     const dependencies = {
@@ -190,6 +200,7 @@ console.log(`[sync-web-next-output] Synced ${webNextDir} -> ${rootNextDir}`);
 // API routes load directly before making the standalone artifact portable.
 copyRuntimePackageTrees(
   [
+    "next",
     "react",
     "react-dom",
     "styled-jsx",

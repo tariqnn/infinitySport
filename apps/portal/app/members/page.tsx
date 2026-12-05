@@ -167,7 +167,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium ${viewMode === 'table' ? 'bg-white text-brand-primaryBlue shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium ${viewMode === 'table' ? 'bg-ui-surface text-brand-primaryBlue shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
                 title="Table view"
               >
                 <ListBulletIcon className="h-4 w-4" /> Table
@@ -175,7 +175,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium ${viewMode === 'cards' ? 'bg-white text-brand-primaryBlue shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium ${viewMode === 'cards' ? 'bg-ui-surface text-brand-primaryBlue shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
                 title="Card view (like landing page)"
               >
                 <Squares2X2Icon className="h-4 w-4" /> Cards
@@ -202,7 +202,7 @@ export default function MembersPage() {
             return (
               <div
                 key={m.id}
-                className="rounded-2xl border-2 border-ui-border bg-white p-5 shadow-portal-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-primaryBlue/30 hover:shadow-portal-card-hover"
+                className="rounded-2xl border-2 border-ui-border bg-ui-surface p-5 shadow-portal-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-primaryBlue/30 hover:shadow-portal-card-hover"
               >
                 <div className="flex gap-4">
                   <div className="h-16 w-16 flex-shrink-0 rounded-full bg-brand-gradient flex items-center justify-center text-lg font-bold text-white">

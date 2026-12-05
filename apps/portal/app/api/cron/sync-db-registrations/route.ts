@@ -110,7 +110,7 @@ function billingPeriodFromDate(date: Date) {
   };
 }
 
-export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
+async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
   if (registrationSyncRun) {
     return registrationSyncRun;
   }

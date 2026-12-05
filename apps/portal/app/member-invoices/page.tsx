@@ -39,7 +39,7 @@ export default function MemberInvoicesPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-ui-border bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-ui-border bg-ui-surface p-6 shadow-sm">
         <label className="block text-sm font-medium text-ui-textPrimary">Email (registration email)</label>
         <div className="mt-2 flex flex-wrap gap-2">
           <input
@@ -48,17 +48,17 @@ export default function MemberInvoicesPage() {
             onChange={(e) => setEmail(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleLoad()}
             placeholder="you@example.com"
-            className="min-w-[220px] rounded-lg border border-ui-border bg-white px-3 py-2 text-ui-textPrimary shadow-sm focus:border-brand-primaryBlue focus:outline-none focus:ring-1 focus:ring-brand-primaryBlue"
+            className="min-w-[220px] rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-ui-textPrimary shadow-sm focus:border-brand-primaryBlue focus:outline-none focus:ring-1 focus:ring-brand-primaryBlue"
           />
           <Button variant="primary" onClick={handleLoad} disabled={loading}>
             {loading ? 'Loading…' : 'Load my invoices'}
           </Button>
         </div>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+        {error && <p className="mt-2 text-sm text-ui-danger">{error}</p>}
       </div>
 
       {invoices && (
-        <div className="rounded-xl border border-ui-border bg-white shadow-sm overflow-hidden">
+        <div className="rounded-xl border border-ui-border bg-ui-surface shadow-sm overflow-hidden">
           <div className="border-b border-ui-border bg-ui-softBg px-4 py-3">
             <h2 className="font-semibold text-ui-textPrimary">Your invoices</h2>
           </div>
@@ -77,8 +77,8 @@ export default function MemberInvoicesPage() {
                   <span
                     className={
                       inv.status === 'Refunded'
-                        ? 'rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700'
-                        : 'rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700'
+                        ? 'rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-ui-danger'
+                        : 'rounded-full bg-ui-success/10 px-2 py-0.5 text-xs font-medium text-ui-success'
                     }
                   >
                     {inv.status}

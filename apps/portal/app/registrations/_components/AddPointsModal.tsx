@@ -63,7 +63,7 @@ export function AddPointsModal({
   return (
     <Modal open={open} onClose={onClose} title="Add points" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div> : null}
+        {error ? <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div> : null}
 
         <div className="rounded-xl border border-ui-border bg-ui-softBg/40 px-4 py-3 text-sm text-ui-textMuted">
           Add reward points for <strong className="text-ui-textPrimary">{registration.customerName}</strong>.

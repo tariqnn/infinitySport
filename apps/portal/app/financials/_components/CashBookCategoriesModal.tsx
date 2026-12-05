@@ -99,7 +99,7 @@ export function CashBookCategoriesModal({
             <p className="text-sm text-ui-textMuted">Create custom income or expense categories for the cash book.</p>
           </div>
 
-          {error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div> : null}
+          {error ? <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div> : null}
 
           <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
             <Select label="Type" value={type} onChange={(e) => setType(e.target.value as CashBookTransactionType)} required>
@@ -121,7 +121,7 @@ export function CashBookCategoriesModal({
 
         <div className="grid gap-4 lg:grid-cols-2">
           {(['INCOME', 'EXPENSE'] as CashBookTransactionType[]).map((groupType) => (
-            <div key={groupType} className="rounded-2xl border-2 border-ui-border bg-white">
+            <div key={groupType} className="rounded-2xl border-2 border-ui-border bg-ui-surface">
               <div className="border-b-2 border-ui-border px-5 py-4">
                 <h3 className="text-lg font-semibold text-ui-textPrimary">{groupLabel(groupType)}</h3>
               </div>

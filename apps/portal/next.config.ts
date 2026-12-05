@@ -8,8 +8,8 @@ const repoRoot = path.resolve(portalDir, "..", "..");
 loadEnvConfig(repoRoot);
 
 const nextConfig: NextConfig = {
-  // Use a dedicated dir and rotate from old `.next-portal` when it gets locked/corrupted on Windows/OneDrive.
-  distDir: ".next-portal-v2",
+  // Keep builds on a fresh path to avoid OneDrive's stale symlink/diagnostics lock.
+  distDir: process.env.PORTAL_BUILD_DIR || ".next-portal-cinematic-v20",
   transpilePackages: ["@infinity/ui", "@infinity/types", "@infinity/mock-api"],
   eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: true },

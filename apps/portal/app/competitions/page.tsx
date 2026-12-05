@@ -545,7 +545,7 @@ function EditCompetitionModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error ? (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         ) : null}
@@ -1089,14 +1089,14 @@ export default function CompetitionsPage() {
                       group.games.map((game) => (
                         <div
                           key={game.gameNumber}
-                          className="rounded-md bg-white px-3 py-2 text-sm text-ui-textPrimary"
+                          className="rounded-md bg-ui-surface px-3 py-2 text-sm text-ui-textPrimary"
                         >
                           Game {game.gameNumber}: {teamLabel(game.teamA)} vs{" "}
                           {teamLabel(game.teamB)}
                         </div>
                       ))
                     ) : (
-                      <div className="rounded-md bg-white px-3 py-2 text-sm text-ui-textMuted">
+                      <div className="rounded-md bg-ui-surface px-3 py-2 text-sm text-ui-textMuted">
                         No games in this group.
                       </div>
                     )}
@@ -1176,7 +1176,7 @@ export default function CompetitionsPage() {
         </CardHeader>
         <CardBody>
           {error ? (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
               {error}
             </div>
           ) : (
@@ -1214,7 +1214,7 @@ export default function CompetitionsPage() {
                     <th className="px-4 py-3 font-semibold text-ui-textPrimary">
                       Status
                     </th>
-                    <th className="sticky right-0 z-30 w-[72px] min-w-[72px] border-l border-ui-border bg-slate-50 px-2 py-3 text-center font-semibold text-ui-textPrimary shadow-[-6px_0_10px_rgba(15,23,42,0.06)]">
+                    <th className="sticky right-0 z-30 w-[72px] min-w-[72px] border-l border-ui-border bg-ui-subtle px-2 py-3 text-center font-semibold text-ui-textPrimary shadow-[-6px_0_10px_rgba(15,23,42,0.06)]">
                       Actions
                     </th>
                   </tr>
@@ -1295,7 +1295,7 @@ export default function CompetitionsPage() {
                         <td className="px-4 py-3">
                           <Badge variant="info">{row.status}</Badge>
                         </td>
-                        <td className="sticky right-0 z-20 w-[72px] min-w-[72px] border-l border-ui-border bg-white px-2 py-3 text-center shadow-[-6px_0_10px_rgba(15,23,42,0.04)]">
+                        <td className="sticky right-0 z-20 w-[72px] min-w-[72px] border-l border-ui-border bg-ui-surface px-2 py-3 text-center shadow-[-6px_0_10px_rgba(15,23,42,0.04)]">
                           <DropdownMenu.Root>
                             <DropdownMenu.Trigger asChild>
                               <button
@@ -1313,7 +1313,7 @@ export default function CompetitionsPage() {
                                 sideOffset={8}
                                 avoidCollisions
                                 collisionPadding={12}
-                                className="z-[60] min-w-[13rem] rounded-lg border border-ui-border bg-white py-1 text-left shadow-lg focus:outline-none"
+                                className="z-[60] min-w-[13rem] rounded-lg border border-ui-border bg-ui-surface py-1 text-left shadow-lg focus:outline-none"
                               >
                                 <DropdownMenu.Item
                                   className="cursor-pointer px-4 py-2 text-sm text-ui-textPrimary outline-none hover:bg-ui-softBg data-[highlighted]:bg-ui-softBg"
@@ -1333,7 +1333,7 @@ export default function CompetitionsPage() {
                                       : "Mark paid"}
                                 </DropdownMenu.Item>
                                 <DropdownMenu.Item
-                                  className="cursor-pointer px-4 py-2 text-sm text-red-600 outline-none hover:bg-red-50 data-[highlighted]:bg-red-50 disabled:opacity-50"
+                                  className="cursor-pointer px-4 py-2 text-sm text-ui-danger outline-none hover:bg-ui-danger/10 data-[highlighted]:bg-ui-danger/10 disabled:opacity-50"
                                   onSelect={() => deleteRegistration(row)}
                                   disabled={deletingId === row.id}
                                 >

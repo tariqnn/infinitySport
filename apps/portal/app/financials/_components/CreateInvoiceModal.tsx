@@ -418,13 +418,13 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
     >
       <form id="create-invoice-form" onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
 
         {/* Student information */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Student</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Student information</h3>
@@ -481,7 +481,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Program details */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Program</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Program details</h3>
@@ -549,7 +549,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Billing / invoice meta */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Invoice</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Invoice settings</h3>
@@ -646,7 +646,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Line items */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Fees</p>
@@ -779,7 +779,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
                   {idx === 0 && (
                     <div className="block text-sm font-medium text-ui-textPrimary mb-1.5">Line total</div>
                   )}
-                  <div className="rounded-xl border border-ui-border bg-white px-3 py-2.5 text-sm text-ui-textPrimary shadow-sm">
+                  <div className="rounded-xl border border-ui-border bg-ui-surface px-3 py-2.5 text-sm text-ui-textPrimary shadow-sm">
                     {computed.lineTotals[idx]?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                 </div>
@@ -797,7 +797,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Totals + payment structure */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Payment</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Totals & payment structure</h3>
@@ -853,7 +853,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
             max={computed.total}
             disabled={useInstallments}
           />
-          <div className="rounded-xl border border-ui-border bg-white p-3">
+          <div className="rounded-xl border border-ui-border bg-ui-surface p-3">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Remaining</p>
             <p className="mt-1 text-sm font-semibold text-ui-textPrimary">
               {currency} {Math.max(0, computed.remaining).toFixed(2)}
@@ -865,7 +865,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
           </div>
 
           {useInstallments ? (
-            <div className="mt-4 rounded-2xl border border-ui-border bg-white p-4">
+            <div className="mt-4 rounded-2xl border border-ui-border bg-ui-surface p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-ui-textPrimary">Installments</p>
@@ -962,7 +962,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Payment details */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Payment details</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Bank & cash options</h3>
@@ -988,7 +988,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {/* Notes + templates */}
-        <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-sm">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ui-textMuted">Notes</p>
             <h3 className="mt-1 text-lg font-semibold text-ui-textPrimary">Policies & terms</h3>
@@ -1000,7 +1000,7 @@ export function CreateInvoiceModal({ open, onClose }: { open: boolean; onClose: 
                 key={tpl.id}
                 type="button"
                 onClick={() => setNote((prev) => (prev ? `${prev}\n\n${tpl.text}` : tpl.text))}
-                className="rounded-full border border-ui-border bg-white px-3 py-1.5 text-xs font-semibold text-ui-textPrimary transition hover:bg-ui-softBg"
+                className="rounded-full border border-ui-border bg-ui-surface px-3 py-1.5 text-xs font-semibold text-ui-textPrimary transition hover:bg-ui-softBg"
               >
                 + {tpl.label}
               </button>

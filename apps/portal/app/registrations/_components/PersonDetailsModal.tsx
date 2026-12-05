@@ -490,7 +490,7 @@ export function PersonDetailsModal({
   }
 
   async function deleteOldMonth(history: RegistrationRenewalHistoryRow) {
-    if (!confirm('Delete this old month record? Any historical receipt linked to it will be voided.')) return;
+    if (!confirm('Delete this archived history record? Any linked historical receipt will be voided.')) return;
     setHistoryError(null);
     try {
       await packageRegistrationsApi.deleteOldMonthHistory(history.id);
@@ -603,6 +603,10 @@ export function PersonDetailsModal({
           </style>
         </head>
         <body>
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
+            <img src="/infinity-logo.png" alt="Infinity Sports" style="width:64px;height:auto;object-fit:contain" />
+            <strong>Infinity Sports</strong>
+          </div>
           <h1>Player History</h1>
           <div class="muted">
             ${escapeHtml(fallback.customerName)}
@@ -676,7 +680,7 @@ export function PersonDetailsModal({
       </div>
 
       <p className="mb-3 text-sm text-ui-textMuted">Current registrations ({allRegistrations.length})</p>
-      <ul className="max-h-[26vh] space-y-2 overflow-y-auto rounded-lg border border-ui-border divide-y divide-ui-border">
+      <ul className="space-y-2 rounded-lg border border-ui-border divide-y divide-ui-border">
         {allRegistrations.map((registration) => {
           const collected = registration.collected ?? 0;
           const status = paymentStatusForRegistration(registration);
@@ -736,16 +740,16 @@ export function PersonDetailsModal({
             <Badge variant="neutral">{timeline.length} cycle{timeline.length === 1 ? '' : 's'}</Badge>
           </div>
         </div>
-        <div className="max-h-[36vh] space-y-2 overflow-y-auto p-3">
+        <div className="space-y-2 p-3">
           {loadingHistory ? (
             <p className="text-sm text-ui-textMuted">Loading player history...</p>
           ) : historyError ? (
-            <p className="text-sm text-amber-700">{historyError}</p>
+            <p className="text-sm text-ui-warning">{historyError}</p>
           ) : timeline.length === 0 ? (
             <p className="text-sm text-ui-textMuted">No player history found.</p>
           ) : (
             timeline.map((cycle) => (
-              <div key={cycle.id} className="rounded-lg border border-ui-border bg-white p-3">
+              <div key={cycle.id} className="rounded-lg border border-ui-border bg-ui-surface p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium text-ui-textPrimary">{cycle.packageName}</p>
@@ -776,18 +780,14 @@ export function PersonDetailsModal({
                       Edit
                     </Button>
                     {!cycle.isCurrent && cycle.history ? (
-                      <>
-                        {cycle.isOldMonth ? (
-                          <Button size="sm" variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => deleteOldMonth(cycle.history!)}>
-                            Delete
-                          </Button>
-                        ) : null}
-                      </>
+                      <Button size="sm" variant="ghost" className="text-ui-danger hover:bg-ui-danger/10" onClick={() => deleteOldMonth(cycle.history!)}>
+                        Delete
+                      </Button>
                     ) : null}
                   </div>
                 </div>
                 {editingHistoryId === cycle.id && editForm ? (
-                  <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                  <div className="mt-3 rounded-lg border border-brand-tealAccent/30 bg-brand-tealAccent/10 p-3">
                     <div className="grid gap-3 sm:grid-cols-2">
                       {editingMode === 'history' ? (
                         <>

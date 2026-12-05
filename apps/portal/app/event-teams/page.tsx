@@ -41,10 +41,10 @@ function formatDate(value: string) {
 }
 
 function statusClass(status: string) {
-  if (status === "CONFIRMED") return "bg-emerald-100 text-emerald-800";
-  if (status === "CANCELLED") return "bg-rose-100 text-rose-800";
-  if (status === "WAITLISTED") return "bg-amber-100 text-amber-800";
-  return "bg-blue-100 text-blue-800";
+  if (status === "CONFIRMED") return "bg-ui-success/10 text-ui-success";
+  if (status === "CANCELLED") return "bg-ui-danger/10 text-ui-danger";
+  if (status === "WAITLISTED") return "bg-ui-warning/10 text-ui-warning";
+  return "bg-brand-tealAccent/10 text-brand-tealAccent";
 }
 
 function exportEventTeamsExcel(rows: CompetitionRegistrationRow[]) {
@@ -225,7 +225,7 @@ function EditTeamModal({
     <Modal open={!!row} onClose={onClose} title="Edit team" size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error ? (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
@@ -456,7 +456,7 @@ export default function EventTeamsPage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Card><CardBody className="p-5"><TrophyIcon className="h-6 w-6 text-brand-primaryBlue" /><p className="mt-3 text-xs font-bold uppercase tracking-wider text-ui-textMuted">Teams</p><p className="mt-1 text-3xl font-extrabold text-ui-textPrimary">{rows.length}</p></CardBody></Card>
         <Card><CardBody className="p-5"><UserGroupIcon className="h-6 w-6 text-brand-primaryBlue" /><p className="mt-3 text-xs font-bold uppercase tracking-wider text-ui-textMuted">Players</p><p className="mt-1 text-3xl font-extrabold text-ui-textPrimary">{playerCount}</p></CardBody></Card>
-        <Card><CardBody className="p-5"><UserGroupIcon className="h-6 w-6 text-emerald-600" /><p className="mt-3 text-xs font-bold uppercase tracking-wider text-ui-textMuted">Confirmed</p><p className="mt-1 text-3xl font-extrabold text-ui-textPrimary">{confirmedCount}</p></CardBody></Card>
+        <Card><CardBody className="p-5"><UserGroupIcon className="h-6 w-6 text-ui-success" /><p className="mt-3 text-xs font-bold uppercase tracking-wider text-ui-textMuted">Confirmed</p><p className="mt-1 text-3xl font-extrabold text-ui-textPrimary">{confirmedCount}</p></CardBody></Card>
       </div>
 
       <Card>
@@ -470,27 +470,27 @@ export default function EventTeamsPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Team, player, phone, or division"
-                  className="min-h-12 w-full rounded-xl border-2 border-ui-border bg-white pl-11 pr-4 text-base outline-none focus:border-brand-primaryBlue/40"
+                  className="min-h-12 w-full rounded-xl border-2 border-ui-border bg-ui-surface pl-11 pr-4 text-base outline-none focus:border-brand-primaryBlue/40"
                 />
               </div>
             </label>
             <label className="block text-sm font-bold text-ui-textPrimary">
               Event
-              <select value={eventFilter} onChange={(event) => setEventFilter(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border-2 border-ui-border bg-white px-4 text-base outline-none focus:border-brand-primaryBlue/40">
+              <select value={eventFilter} onChange={(event) => setEventFilter(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border-2 border-ui-border bg-ui-surface px-4 text-base outline-none focus:border-brand-primaryBlue/40">
                 <option value="ALL">All 3x3 events</option>
                 {eventOptions.map((eventTitle) => <option key={eventTitle} value={eventTitle}>{eventTitle}</option>)}
               </select>
             </label>
             <label className="block text-sm font-bold text-ui-textPrimary">
               Division
-              <select value={divisionFilter} onChange={(event) => setDivisionFilter(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border-2 border-ui-border bg-white px-4 text-base outline-none focus:border-brand-primaryBlue/40">
+              <select value={divisionFilter} onChange={(event) => setDivisionFilter(event.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border-2 border-ui-border bg-ui-surface px-4 text-base outline-none focus:border-brand-primaryBlue/40">
                 <option value="ALL">All divisions</option>
                 {divisionOptions.map((division) => <option key={division} value={division}>{division}</option>)}
               </select>
             </label>
           </div>
 
-          {error ? <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{error}</p> : null}
+          {error ? <p role="alert" className="mt-5 rounded-xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm font-semibold text-ui-danger">{error}</p> : null}
 
           <div className="mt-6 hidden overflow-x-auto rounded-xl border-2 border-ui-border lg:block">
             <table className="w-full min-w-[1050px] text-left text-sm">
@@ -499,7 +499,7 @@ export default function EventTeamsPage() {
               </thead>
               <tbody className="divide-y divide-ui-border">
                 {filteredRows.map((row) => (
-                  <tr key={row.id} className="align-top hover:bg-slate-50/70">
+                  <tr key={row.id} className="align-top hover:bg-ui-subtle/70">
                     <td className="px-4 py-4 font-semibold text-ui-textPrimary">{row.eventTitle || "Untitled event"}</td>
                     <td className="px-4 py-4 font-extrabold text-ui-textPrimary">{row.teamName || "Unnamed team"}</td>
                     <td className="px-4 py-4 text-ui-textPrimary">{row.competitionType}</td>
@@ -507,7 +507,7 @@ export default function EventTeamsPage() {
                     <td className="px-4 py-4"><a href={`tel:${row.customerPhone || ""}`} className="font-semibold text-brand-primaryBlue hover:underline">{row.customerPhone || "—"}</a></td>
                     <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(row.status)}`}>{row.status}</span></td>
                     <td className="px-4 py-4 text-xs text-ui-textMuted">{formatDate(row.createdAt)}</td>
-                    <td className="sticky right-0 z-20 w-[72px] min-w-[72px] border-l border-ui-border bg-white px-2 py-4 text-center shadow-[-6px_0_10px_rgba(15,23,42,0.04)]">
+                    <td className="sticky right-0 z-20 w-[72px] min-w-[72px] border-l border-ui-border bg-ui-surface px-2 py-4 text-center shadow-[-6px_0_10px_rgba(15,23,42,0.04)]">
                       <DropdownMenu.Root>
                         <DropdownMenu.Trigger asChild>
                           <button
@@ -525,7 +525,7 @@ export default function EventTeamsPage() {
                             sideOffset={8}
                             avoidCollisions
                             collisionPadding={12}
-                            className="z-[60] min-w-[12rem] rounded-lg border border-ui-border bg-white py-1 text-left shadow-lg focus:outline-none"
+                            className="z-[60] min-w-[12rem] rounded-lg border border-ui-border bg-ui-surface py-1 text-left shadow-lg focus:outline-none"
                           >
                             <DropdownMenu.Item
                               className="cursor-pointer px-4 py-2 text-sm text-ui-textPrimary outline-none hover:bg-ui-softBg data-[highlighted]:bg-ui-softBg"
@@ -534,7 +534,7 @@ export default function EventTeamsPage() {
                               Edit team
                             </DropdownMenu.Item>
                             <DropdownMenu.Item
-                              className="cursor-pointer px-4 py-2 text-sm text-red-600 outline-none hover:bg-red-50 data-[highlighted]:bg-red-50 disabled:opacity-50"
+                              className="cursor-pointer px-4 py-2 text-sm text-ui-danger outline-none hover:bg-ui-danger/10 data-[highlighted]:bg-ui-danger/10 disabled:opacity-50"
                               onSelect={() => void deleteTeam(row)}
                               disabled={deletingId === row.id}
                             >
@@ -552,7 +552,7 @@ export default function EventTeamsPage() {
 
           <div className="mt-6 grid gap-4 lg:hidden">
             {filteredRows.map((row) => (
-              <article key={row.id} className="rounded-xl border-2 border-ui-border bg-white p-4">
+              <article key={row.id} className="rounded-xl border-2 border-ui-border bg-ui-surface p-4">
                 <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-brand-primaryBlue">{row.eventTitle || "Untitled event"}</p><h2 className="mt-1 text-lg font-extrabold text-ui-textPrimary">{row.teamName || "Unnamed team"}</h2><p className="mt-1 text-sm text-ui-textMuted">{row.competitionType}</p></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(row.status)}`}>{row.status}</span></div>
                 <ul className="mt-4 divide-y divide-ui-border rounded-xl bg-ui-softBg px-3">{teamPlayers(row).map((player, index) => <li key={`${player.name}-${index}`} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span className="font-semibold text-ui-textPrimary">{player.name}</span><span className="text-xs text-ui-textMuted">Age {player.age} · {player.jerseySize}</span></li>)}</ul>
                 <div className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-ui-textMuted"><a href={`tel:${row.customerPhone || ""}`} className="font-bold text-brand-primaryBlue">{row.customerPhone || "No contact"}</a><span>{formatDate(row.createdAt)}</span></div>

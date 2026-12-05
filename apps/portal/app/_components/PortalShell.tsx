@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
@@ -10,8 +10,20 @@ import { PortalTopbar } from "./PortalTopbar";
 export function PortalShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const previousPath = useRef(pathname);
   const isReceiptPage = pathname?.startsWith("/receipts/");
   const isInvoicePage = pathname?.startsWith("/invoices/");
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    const content = contentRef.current;
+    if (!content) return;
+    content.classList.remove("portal-page-transition");
+    void content.offsetWidth;
+    content.classList.add("portal-page-transition");
+  }, [pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -54,18 +66,18 @@ export function PortalShell({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   if (isReceiptPage || isInvoicePage) {
-    return <div className="min-h-screen bg-white">{children}</div>;
+    return <div className="min-h-screen print-document bg-white">{children}</div>;
   }
 
   return (
-    <div className="flex min-h-screen bg-ui-softBg">
+    <div className="portal-shell flex min-h-screen">
       <PortalSidebar variant="desktop" />
       {mobileSidebar}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <PortalTopbar onOpenSidebar={() => setMobileOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-7">
-          <div className="mx-auto w-full max-w-[1300px]">{children}</div>
+        <main className="portal-main flex-1 overflow-y-auto p-5 sm:p-7">
+          <div ref={contentRef} className="portal-content portal-page-transition mx-auto w-full max-w-[1500px]">{children}</div>
         </main>
       </div>
     </div>

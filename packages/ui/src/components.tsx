@@ -51,11 +51,12 @@ export function Button({
     return (
       <Slot
         className={clsx(
-          'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
+          'portal-button inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
           buttonStyles[variant],
           buttonSizes[size],
           className
         )}
+        data-portal-variant={variant}
         {...props}
       >
         {isLoading ? 'Loading…' : children}
@@ -65,11 +66,12 @@ export function Button({
   return (
     <button
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
+        'portal-button inline-flex items-center justify-center gap-2 rounded-full font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
         buttonStyles[variant],
         buttonSizes[size],
         className
       )}
+      data-portal-variant={variant}
       disabled={disabled || isLoading}
       {...props}
     >
@@ -124,7 +126,7 @@ export function Card({
   return (
     <div
       className={clsx(
-        'group relative overflow-hidden rounded-[28px] border border-white/12 bg-gradient-to-br from-white/18 via-white/8 to-white/4 px-8 py-10 sm:px-10 sm:py-12 shadow-[0_24px_80px_rgba(3,12,24,0.55)] backdrop-blur-2xl transition duration-500 hover:-translate-y-1 hover:border-primary-300/60 hover:shadow-[0_32px_90px_rgba(2,18,40,0.6)]',
+        'portal-card group relative overflow-hidden rounded-[28px] border border-white/12 bg-gradient-to-br from-white/18 via-white/8 to-white/4 px-8 py-10 sm:px-10 sm:py-12 shadow-[0_24px_80px_rgba(3,12,24,0.55)] backdrop-blur-2xl transition duration-500 hover:-translate-y-1 hover:border-primary-300/60 hover:shadow-[0_32px_90px_rgba(2,18,40,0.6)]',
         className
       )}
     >
@@ -247,13 +249,15 @@ export interface ModalProps {
 
 export function Modal({ title, description, open, onClose, children, footer }: ModalProps) {
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    const main = document.querySelector<HTMLElement>('.portal-main');
+    const previousMainOverflow = main?.style.overflowY;
+    document.body.style.overflow = 'hidden';
+    if (main) main.style.overflowY = 'hidden';
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
+      if (main && previousMainOverflow !== undefined) main.style.overflowY = previousMainOverflow;
     };
   }, [open]);
 
@@ -262,45 +266,46 @@ export function Modal({ title, description, open, onClose, children, footer }: M
       <Dialog as="div" className="relative z-[9999]" onClose={() => onClose()}>
         <Transition.Child
           as={Fragment}
-          enter="ease-out duration-200"
+          enter="ease-out duration-[220ms]"
           enterFrom="opacity-0"
           enterTo="opacity-100"
-          leave="ease-in duration-150"
+          leave="ease-in duration-[160ms]"
           leaveFrom="opacity-100"
           leaveTo="opacity-0"
         >
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+          <div className="fixed inset-0 bg-[#060a15]/58 backdrop-blur-[5px]" aria-hidden="true" />
         </Transition.Child>
 
         <div className="fixed inset-0 z-[10000] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <Transition.Child
               as={Fragment}
-              enter="ease-out duration-200"
+              enter="ease-out duration-[220ms]"
               enterFrom="opacity-0 scale-95"
               enterTo="opacity-100 scale-100"
-              leave="ease-in duration-150"
+              leave="ease-in duration-[160ms]"
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel 
-                className="relative z-[10001] w-full max-w-xl transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-2xl transition-all"
+              <Dialog.Panel
+                className="portal-modal-panel relative z-[10001] my-4 max-h-[calc(100dvh-4rem)] w-full max-w-xl transform overflow-hidden rounded-2xl border border-ui-border bg-ui-elevated p-4 text-left align-middle text-ui-textPrimary shadow-2xl transition-all sm:p-6"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-start justify-between gap-6 mb-6">
                   <div>
-                    {title ? <Dialog.Title className="text-xl font-semibold text-slate-900">{title}</Dialog.Title> : null}
-                    {description ? <Dialog.Description className="mt-2 text-sm text-slate-600">{description}</Dialog.Description> : null}
+                    {title ? <Dialog.Title className="text-xl font-semibold text-ui-textPrimary">{title}</Dialog.Title> : null}
+                    {description ? <Dialog.Description className="mt-2 text-sm text-ui-textMuted">{description}</Dialog.Description> : null}
                   </div>
                   <button 
                     aria-label="Close modal" 
-                    className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600" 
+                    type="button"
+                    className="rounded-xl border border-ui-border p-2 text-ui-textMuted transition hover:bg-ui-subtle hover:text-ui-textPrimary"
                     onClick={onClose}
                   >
                     <XMarkIcon className="h-5 w-5" />
                   </button>
                 </div>
-                <div>{children}</div>
+                <div className="max-h-[calc(100dvh-11rem)] overflow-y-auto">{children}</div>
                 {footer ? <div className="mt-6 flex justify-end gap-3">{footer}</div> : null}
               </Dialog.Panel>
             </Transition.Child>
@@ -351,7 +356,7 @@ export function Drawer({ open, onClose, title, description, children, position =
           leaveFrom="translate-x-0"
           leaveTo={clsx(position === 'right' ? 'translate-x-full' : '-translate-x-full')}
         >
-          <aside className={clsx('relative ml-auto flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl', position === 'left' && 'ml-0 mr-auto border-l-0 border-r')}>
+          <aside className={clsx('portal-modal-panel relative ml-auto flex h-full w-full max-w-md flex-col border-l', position === 'left' && 'ml-0 mr-auto border-l-0 border-r')}>
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-6">
               <div>
                 {title ? <h2 className="text-lg font-semibold text-slate-900">{title}</h2> : null}
@@ -425,7 +430,7 @@ export function Table<T extends { id: string }>({
   return (
     <div
       className={clsx(
-        'relative overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br from-white/18 via-white/8 to-white/4 p-6 sm:p-8 shadow-[0_18px_60px_rgba(2,10,24,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl',
+        'portal-surface relative overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br from-white/18 via-white/8 to-white/4 p-6 sm:p-8 shadow-[0_18px_60px_rgba(2,10,24,0.55),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-2xl',
         className
       )}
     >

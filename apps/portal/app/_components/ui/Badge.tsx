@@ -16,22 +16,22 @@ export function Badge({
     <span
       className={clsx(
         "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-bold",
-        variant === "success" && "border-[#bde8ce] bg-[#ecfff3] text-[#15703e]",
-        variant === "warning" && "border-[#ffdba8] bg-[#fff8ea] text-[#92400e]",
-        variant === "danger" && "border-[#fecaca] bg-[#fff1f2] text-[#991b1b]",
-        variant === "neutral" && "border-[#d8e0ec] bg-[#f8fafc] text-[#475569]",
-        variant === "info" && "border-[#c7d7ff] bg-[#f0f5ff] text-[#1e3a8a]",
+        variant === "success" && "border-ui-success/25 bg-ui-success/10 text-ui-success",
+        variant === "warning" && "border-ui-warning/25 bg-ui-warning/10 text-ui-warning",
+        variant === "danger" && "border-ui-danger/25 bg-ui-danger/10 text-ui-danger",
+        variant === "neutral" && "border-white/10 bg-white/5 text-slate-200",
+        variant === "info" && "border-brand-tealAccent/25 bg-brand-tealAccent/10 text-brand-tealAccent",
         className
       )}
     >
       <span
         className={clsx(
           "h-2 w-2 rounded-full",
-          variant === "success" && "bg-[#1fb261]",
-          variant === "warning" && "bg-[#d97706]",
-          variant === "danger" && "bg-[#dc2626]",
-          variant === "neutral" && "bg-[#94a3b8]",
-          variant === "info" && "bg-[#2563eb]"
+          variant === "success" && "bg-ui-success",
+          variant === "warning" && "bg-ui-warning",
+          variant === "danger" && "bg-ui-danger",
+          variant === "neutral" && "bg-ui-textMuted",
+          variant === "info" && "bg-brand-tealAccent"
         )}
       />
       {children}

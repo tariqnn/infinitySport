@@ -98,6 +98,13 @@ function getCourtRate(court: string | null | undefined, rates: Record<string, nu
   return DEFAULT_HOURLY_RATE_BY_COURT[court] ?? 30;
 }
 
+function bookingDiscount(baseAmount: number, type: string, value: number | null): number {
+  if (!value || value <= 0) return 0;
+  if (type === 'PERCENT') return Math.min(baseAmount, Math.round(baseAmount * Math.min(value, 100) / 100));
+  if (type === 'AMOUNT') return Math.min(baseAmount, Math.round(value));
+  return 0;
+}
+
 export async function listBookingsAction(params: BookingListParams = {}) {
   const where: {
     startTime?: {
@@ -128,7 +135,11 @@ export async function listBookingsAction(params: BookingListParams = {}) {
   return bookings.map((booking) => {
     const hours = bookingHoursBetween(booking.startTime, booking.endTime);
     const hourlyRate = getCourtRate(booking.facilityArea, rates);
-    const totalAmount = Math.max(0, Math.round(hours * hourlyRate));
+    const subtotalAmount = Math.max(0, Math.round(hours * hourlyRate));
+    const discountType = String(booking.discountType || 'NONE').toUpperCase();
+    const discountValue = booking.discountValue == null ? null : Number(booking.discountValue);
+    const discountAmount = bookingDiscount(subtotalAmount, discountType, discountValue);
+    const totalAmount = subtotalAmount - discountAmount;
     return {
       ...booking,
       startTime: booking.startTime.toISOString(),
@@ -137,6 +148,11 @@ export async function listBookingsAction(params: BookingListParams = {}) {
       updatedAt: booking.updatedAt.toISOString(),
       hourlyRate,
       totalAmount,
+      subtotalAmount,
+      discountType,
+      discountValue,
+      discountAmount,
+      discountReason: booking.discountReason,
       totalHours: hours,
     };
   });
@@ -245,10 +261,27 @@ export async function updateBookingAction(
       }
     }
 
-    const update: { status?: BookingStatusValue; isPaid: boolean; notes: string | null; facilityArea: string | null } = {
+    const rawDiscountType = (formData.get('discountType')?.toString() || 'NONE').toUpperCase();
+    const discountType = ['NONE', 'PERCENT', 'AMOUNT'].includes(rawDiscountType) ? rawDiscountType : 'NONE';
+    const rawDiscountValue = formData.get('discountValue')?.toString().trim() || '';
+    const parsedDiscountValue = rawDiscountValue === '' ? null : Number(rawDiscountValue);
+    if (parsedDiscountValue != null && (!Number.isFinite(parsedDiscountValue) || parsedDiscountValue < 0)) {
+      return { status: 'error', message: 'Discount must be a valid positive number.' };
+    }
+    if (discountType !== 'NONE' && parsedDiscountValue == null) {
+      return { status: 'error', message: 'Enter a discount value.' };
+    }
+    if (discountType === 'PERCENT' && parsedDiscountValue != null && parsedDiscountValue > 100) {
+      return { status: 'error', message: 'Percentage discount cannot exceed 100%.' };
+    }
+
+    const update: { status?: BookingStatusValue; isPaid: boolean; notes: string | null; facilityArea: string | null; discountType: string; discountValue: number | null; discountReason: string | null } = {
       isPaid,
       notes: notes === '' ? null : notes,
       facilityArea: nextFacility,
+      discountType: discountType === 'NONE' ? 'NONE' : discountType,
+      discountValue: discountType === 'NONE' ? null : (parsedDiscountValue == null ? null : Math.round(parsedDiscountValue)),
+      discountReason: discountType === 'NONE' ? null : (formData.get('discountReason')?.toString().trim() || null),
     };
 
     if (status && validStatuses.includes(status as BookingStatusValue)) update.status = status as BookingStatusValue;

@@ -274,7 +274,7 @@ export function ManagePackageSessionsModal({
       size="xl"
     >
       <div className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-ui-textMuted">
@@ -311,7 +311,7 @@ export function ManagePackageSessionsModal({
                         className={`w-full rounded-xl border px-3 py-3 text-left transition ${
                           active
                             ? 'border-brand-blue-primary bg-brand-blue-primary/5'
-                            : 'border-ui-border bg-white hover:border-brand-blue-primary/40'
+                            : 'border-ui-border bg-ui-surface hover:border-brand-blue-primary/40'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -334,7 +334,7 @@ export function ManagePackageSessionsModal({
             </div>
           </div>
 
-          <div className="rounded-xl border border-ui-border bg-white p-4">
+          <div className="rounded-xl border border-ui-border bg-ui-surface p-4">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-ui-textPrimary">
@@ -455,7 +455,7 @@ export function ManagePackageSessionsModal({
                 value={form.description}
                 onChange={(e) => updateForm('description', e.target.value)}
                 rows={4}
-                className="w-full rounded-xl border border-ui-border bg-white px-3 py-2.5 text-sm text-ui-textPrimary focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
+                className="w-full rounded-xl border border-ui-border bg-ui-surface px-3 py-2.5 text-sm text-ui-textPrimary focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
                 placeholder="Optional package description"
               />
             </div>

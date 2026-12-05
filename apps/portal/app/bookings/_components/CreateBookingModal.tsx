@@ -59,6 +59,9 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
         facilityArea: formData.get('facilityArea') ? String(formData.get('facilityArea')) : undefined,
         status: String(formData.get('status') || 'PENDING'),
         notes: formData.get('notes') ? String(formData.get('notes')) : undefined,
+        discountType: String(formData.get('discountType') || 'NONE'),
+        discountValue: formData.get('discountValue') ? Number(formData.get('discountValue')) : null,
+        discountReason: formData.get('discountReason') ? String(formData.get('discountReason')) : null,
         company: { connect: { id: company.id } },
         ...(formData.get('classId') && { class: { connect: { id: String(formData.get('classId')) } } }),
         ...(formData.get('coachId') && { coach: { connect: { id: String(formData.get('coachId')) } } }),
@@ -96,7 +99,7 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
     >
       <form id="create-booking-form" onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
@@ -142,6 +145,11 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
           ]}
           defaultValue="PENDING"
         />
+        <div className="grid grid-cols-2 gap-4">
+          <Select label="Discount" name="discountType" options={[{ value: 'NONE', label: 'No discount' }, { value: 'PERCENT', label: 'Percentage' }, { value: 'AMOUNT', label: 'Fixed JOD amount' }]} defaultValue="NONE" />
+          <Input label="Discount value" name="discountValue" type="number" min="0" step="1" placeholder="% or JOD" />
+        </div>
+        <Input label="Discount reason (Optional)" name="discountReason" placeholder="e.g. promotion" />
         <Textarea label="Notes" name="notes" rows={3} />
       </form>
     </Modal>

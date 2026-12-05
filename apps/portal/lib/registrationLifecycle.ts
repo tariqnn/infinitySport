@@ -369,7 +369,16 @@ export async function addRegistrationRenewalHistory(
         "snapshot",
         "createdAt"
       )
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
+      SELECT $1, $2, $3, $4, $5, $6::jsonb, NOW()
+      WHERE $5 <> 'REREGISTERED'
+         OR NOT EXISTS (
+           SELECT 1
+           FROM "RegistrationRenewalHistory" existing
+           WHERE existing."registrationId" = $2
+             AND existing."cycleNumber" = $4
+             AND existing."action" = $5
+             AND existing."snapshot"->>'periodStartsAt' = $6::jsonb->>'periodStartsAt'
+         )
     `,
     crypto.randomUUID(),
     input.registrationId,

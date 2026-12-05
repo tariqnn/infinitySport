@@ -195,15 +195,24 @@ async function ensureTrackerPlayerForRegistration(registrationId: string) {
     throw new Error('Could not build player profile from registration.');
   }
 
+  const trackerPlayer = trackerSummaryToPlayerInput(summary);
   const syncedPlayer = await syncTrackerPlayerProfile({
     firestore: getFirestore(),
-    player: trackerSummaryToPlayerInput(summary),
+    player: trackerPlayer,
   });
 
   return {
     playerId: syncedPlayer.id,
     registration,
-    membership: syncedPlayer.membership,
+    membership: {
+      ...syncedPlayer.membership,
+      isPaid: trackerPlayer.isPaid ?? null,
+      paymentStatus: trackerPlayer.paymentStatus ?? null,
+      finalPriceJod: trackerPlayer.finalPriceJod ?? null,
+      collectedJod: trackerPlayer.collectedJod ?? null,
+      remainingJod: trackerPlayer.remainingJod ?? null,
+      registrationStatus: trackerPlayer.registrationStatus ?? null,
+    },
     name: syncedPlayer.name,
   };
 }
@@ -378,7 +387,7 @@ export async function POST(request: NextRequest) {
     let name = requestedName;
     let email = requestedEmail;
     let resolvedPlayerId = providedPlayerId;
-    let playerRegistrationMembership: Result['membership'] | null = null;
+    let playerRegistrationMembership: Awaited<ReturnType<typeof ensureTrackerPlayerForRegistration>>['membership'] | null = null;
 
     if (role !== 'parent' && role !== 'coach' && role !== 'player') {
       return NextResponse.json({ error: 'Role must be "parent", "coach", or "player".' }, { status: 400 });
@@ -400,6 +409,12 @@ export async function POST(request: NextRequest) {
           pointsBalance: linkedPlayer.membership.pointsBalance,
           nextPaymentDate: toIsoDate(linkedPlayer.membership.nextPaymentDate),
           planLabel: linkedPlayer.membership.planLabel,
+          isPaid: linkedPlayer.membership.isPaid,
+          paymentStatus: linkedPlayer.membership.paymentStatus,
+          finalPriceJod: linkedPlayer.membership.finalPriceJod,
+          collectedJod: linkedPlayer.membership.collectedJod,
+          remainingJod: linkedPlayer.membership.remainingJod,
+          registrationStatus: linkedPlayer.membership.registrationStatus,
         };
       }
 

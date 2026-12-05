@@ -35,18 +35,18 @@ export function SectionHeader({
 
 export function StatCard({ label, value, delta, deltaTone = "neutral", description, icon }: StatCardProps) {
   return (
-    <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ui-textMuted">{label}</p>
-        {icon ? <div className="text-[#2558e8]">{icon}</div> : null}
+        {icon ? <div className="text-brand-tealAccent">{icon}</div> : null}
       </div>
       <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{value}</p>
       {delta ? (
         <p
           className={clsx(
             "mt-1 text-xs font-medium",
-            deltaTone === "up" && "text-[#10b981]",
-            deltaTone === "down" && "text-[#ef4444]",
+            deltaTone === "up" && "text-ui-success",
+            deltaTone === "down" && "text-ui-danger",
             deltaTone === "neutral" && "text-ui-textMuted"
           )}
         >
@@ -76,12 +76,12 @@ export function QuickAction({
       type="button"
       onClick={onClick}
       className={clsx(
-        "rounded-2xl border border-ui-border bg-white p-4 text-left transition hover:bg-[#f8fafc]",
+        "rounded-2xl border border-ui-border bg-ui-surface p-4 text-left transition hover:bg-ui-subtle",
         variant === "row" && "flex items-start gap-3",
         variant === "centered" && "flex flex-col items-center justify-center text-center"
       )}
     >
-      <div className={clsx("flex h-10 w-10 items-center justify-center rounded-xl bg-[#eef4ff] text-brand-primaryBlue", variant === "centered" && "mb-2")}>
+      <div className={clsx("flex h-10 w-10 items-center justify-center rounded-xl bg-brand-tealAccent/10 text-brand-primaryBlue", variant === "centered" && "mb-2")}>
         {icon}
       </div>
       <div>
@@ -104,7 +104,7 @@ export function DataCard({
   actions?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-ui-border bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <div className="rounded-2xl border border-ui-border bg-ui-surface p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           {subtitle ? <p className="text-xs uppercase tracking-[0.12em] text-ui-textMuted">{subtitle}</p> : null}
@@ -128,10 +128,10 @@ export function StatusBadge({
     <span
       className={clsx(
         "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold",
-        tone === "default" && "border-[#d8e0ec] bg-[#f8fafc] text-ui-textMuted",
-        tone === "green" && "border-[#bde8ce] bg-[#ecfff3] text-[#17834a]",
-        tone === "blue" && "border-[#c7d7ff] bg-[#f0f5ff] text-[#1e40af]",
-        tone === "amber" && "border-[#ffdba8] bg-[#fff8ea] text-[#a16207]"
+        tone === "default" && "border-ui-border bg-ui-subtle text-ui-textMuted",
+        tone === "green" && "border-ui-success/30 bg-ui-success/10 text-ui-success",
+        tone === "blue" && "border-brand-tealAccent/30 bg-brand-tealAccent/10 text-brand-tealAccent",
+        tone === "amber" && "border-ui-warning/30 bg-ui-warning/10 text-ui-warning"
       )}
     >
       {children}

@@ -353,6 +353,21 @@ service cloud.firestore {
       );
     }
 
+    // Public coach profiles are read directly by the anonymous mobile portal.
+    match /landingCoaches/{coachId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /portalLandingCoaches/{coachId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /coaches/{coachId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
     match /portalShopItems/{itemId} {
       allow read: if signedIn();
       allow create, update, delete: if false;

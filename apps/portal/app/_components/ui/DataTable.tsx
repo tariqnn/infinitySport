@@ -18,7 +18,7 @@ export function DataTable<T extends { id: string }>({
   onRowClick?: (row: T) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border-2 border-ui-border bg-white">
+    <div className="overflow-x-auto rounded-2xl border-2 border-ui-border bg-ui-surface">
       <table className="w-full min-w-[860px] border-separate border-spacing-0">
         <thead>
           <tr>
@@ -26,7 +26,7 @@ export function DataTable<T extends { id: string }>({
               <th
                 key={column.id}
                 className={clsx(
-                  "border-b-2 border-ui-border bg-[#f8fafc] px-5 py-4 text-left text-sm font-bold uppercase tracking-[0.08em] text-ui-textMuted",
+                  "border-b-2 border-ui-border bg-ui-subtle px-5 py-4 text-left text-sm font-bold uppercase tracking-[0.08em] text-ui-textMuted",
                   column.className
                 )}
               >
@@ -44,7 +44,7 @@ export function DataTable<T extends { id: string }>({
                 onClick={() => onRowClick?.(row)}
                 className={clsx(
                   "border-b border-ui-border",
-                  onRowClick ? "cursor-pointer transition hover:bg-[#f0f5ff]" : ""
+                  onRowClick ? "cursor-pointer transition hover:bg-brand-tealAccent/10" : ""
                 )}
               >
                 {columns.map((column) => (

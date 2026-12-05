@@ -3,28 +3,31 @@ import sharedPreset from '../../packages/config/tailwind.preset.cjs';
 
 const config: Config = {
   presets: [sharedPreset as Config],
-  content: ['./pages/**/*.{js,ts,jsx,tsx,mdx}', './components/**/*.{js,ts,jsx,tsx,mdx}', './app/**/*.{js,ts,jsx,tsx,mdx}'],
+  content: ['./pages/**/*.{js,ts,jsx,tsx,mdx}', './components/**/*.{js,ts,jsx,tsx,mdx}', './app/**/*.{js,ts,jsx,tsx,mdx}', '../../packages/ui/src/**/*.{js,ts,jsx,tsx,mdx}'],
   theme: {
     extend: {
       colors: {
         // Infinity Sport Brand Colors
         brand: {
-          primaryBlue: '#1D48FF',
-          primaryGreen: '#29C461',
-          tealAccent: '#00A3A3',
-          darkNavy: '#071427',
+          primaryBlue: 'var(--brand-primary-blue)',
+          primaryGreen: 'var(--brand-primary-green)',
+          tealAccent: 'var(--brand-teal-accent)',
+          darkNavy: 'var(--brand-dark-navy)',
         },
         ui: {
-          softBg: '#F4F6FA',
-          cardBg: '#FFFFFF',
-          border: '#E1E5EF',
-          textPrimary: '#0F172A',
-          textMuted: '#6B7280',
-          danger: '#EF4444',
-          warning: '#F97316',
-          success: '#22C55E',
+          softBg: 'var(--ui-soft-bg)',
+          cardBg: 'var(--ui-card-bg)',
+          surface: 'var(--glass-surface)',
+          elevated: 'var(--glass-elevated)',
+          subtle: 'var(--glass-subtle)',
+          border: 'var(--ui-border)',
+          textPrimary: 'var(--ui-text-primary)',
+          textMuted: 'var(--ui-text-muted)',
+          danger: 'var(--ui-danger)',
+          warning: 'var(--ui-warning)',
+          success: 'var(--ui-success)',
         },
-        // Legacy portal colors (for backward compatibility during transition)
+        // Brand and print compatibility colors.
         portal: {
           black: '#000000',
           blue: '#1D48FF',
@@ -38,13 +41,13 @@ const config: Config = {
         }
       },
       backgroundImage: {
-        'brand-gradient': 'linear-gradient(90deg, #1D48FF, #29C461)',
-        'alt-gradient': 'linear-gradient(135deg, #1D48FF, #00A3A3)',
+        'brand-gradient': 'linear-gradient(105deg, var(--brand-primary-blue), var(--brand-teal-accent))',
+        'alt-gradient': 'linear-gradient(135deg, #25c8c0, #387bff)',
       },
       boxShadow: {
-        'portal-card': '0 10px 25px rgba(15, 23, 42, 0.06)',
-        'portal-card-hover': '0 18px 45px rgba(15, 23, 42, 0.12)',
-        'brand-glow': '0 8px 32px rgba(29, 72, 255, 0.25)',
+        'portal-card': '0 16px 42px rgba(0, 0, 0, .18)',
+        'portal-card-hover': '0 24px 58px rgba(0, 0, 0, .3)',
+        'brand-glow': '0 8px 32px rgba(37, 200, 192, .2)',
       },
       borderRadius: {
         'portal-card': '16px',

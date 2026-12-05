@@ -66,19 +66,12 @@ export async function deleteNewsAction(_prev: { error?: string } | undefined, fo
   }
 }
 
-export async function updatePinAction(_prev: { error?: string } | undefined, formData: FormData) {
-  try {
-    const idValue = formData.get('id');
-    if (!idValue) {
-      return { error: 'Missing article id.' };
-    }
-    const pinned = formData.get('pinned') === 'on';
-    await updateNews(idValue.toString(), { pinned });
-    revalidatePath('/news');
-    return { error: undefined };
-  } catch {
-    return { error: 'Failed to update.' };
-  }
+export async function updatePinAction(formData: FormData): Promise<void> {
+  const idValue = formData.get('id');
+  if (!idValue) throw new Error('Missing article id.');
+  const pinned = formData.get('pinned') === 'on';
+  await updateNews(idValue.toString(), { pinned });
+  revalidatePath('/news');
 }
 
 

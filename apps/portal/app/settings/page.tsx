@@ -71,7 +71,7 @@ export default function SettingsPage() {
 
       {/* Organization Details */}
       <Card>
-        <CardHeader title="Organization Details" />
+        <CardHeader><h2 className="text-lg font-semibold text-ui-textPrimary">Organization Details</h2></CardHeader>
         <CardBody>
           <form
             onSubmit={(e) => {
@@ -112,7 +112,7 @@ export default function SettingsPage() {
 
       {/* Booking Rules */}
       <Card>
-        <CardHeader title="Booking Rules" />
+        <CardHeader><h2 className="text-lg font-semibold text-ui-textPrimary">Booking Rules</h2></CardHeader>
         <CardBody>
           <form
             onSubmit={(e) => {
@@ -145,7 +145,7 @@ export default function SettingsPage() {
 
       {/* Notifications */}
       <Card>
-        <CardHeader title="Notifications" />
+        <CardHeader><h2 className="text-lg font-semibold text-ui-textPrimary">Notifications</h2></CardHeader>
         <CardBody>
           <form
             onSubmit={(e) => {

@@ -39,21 +39,21 @@ export function CreateNewsModal({ open, onClose }: { open: boolean; onClose: () 
     <Modal open={open} onClose={onClose} title="Publish News">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
         
         <div className="grid grid-cols-2 gap-4">
-          <Input name="title" label="Title" placeholder="Announcement title" required className="text-gray-900 border-gray-300 bg-white" />
-          <Input name="author" label="Author" placeholder="Your name" required className="text-gray-900 border-gray-300 bg-white" />
+          <Input name="title" label="Title" placeholder="Announcement title" required className="text-ui-textPrimary border-ui-border bg-ui-surface" />
+          <Input name="author" label="Author" placeholder="Your name" required className="text-ui-textPrimary border-ui-border bg-ui-surface" />
         </div>
         
-        <Textarea name="body" label="Body" placeholder="Write the announcement..." rows={6} required className="text-gray-900 border-gray-300 bg-white" />
-        <Input name="tags" label="Tags (comma separated)" placeholder="finance, operations" className="text-gray-900 border-gray-300 bg-white" />
+        <Textarea name="body" label="Body" placeholder="Write the announcement..." rows={6} required className="text-ui-textPrimary border-ui-border bg-ui-surface" />
+        <Input name="tags" label="Tags (comma separated)" placeholder="finance, operations" className="text-ui-textPrimary border-ui-border bg-ui-surface" />
         
-        <label className="flex items-center gap-2 text-sm text-gray-700">
-          <input type="checkbox" name="pinned" className="rounded border-gray-300" />
+        <label className="flex items-center gap-2 text-sm text-ui-textMuted">
+          <input type="checkbox" name="pinned" className="rounded border-ui-border" />
           Pin to top
         </label>
         

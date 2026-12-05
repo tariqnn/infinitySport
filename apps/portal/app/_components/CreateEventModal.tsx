@@ -39,17 +39,17 @@ export function CreateEventModal({ open, onClose }: { open: boolean; onClose: ()
     <Modal open={open} onClose={onClose} title="Create Event">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
         
-        <Input name="title" label="Event title" placeholder="Event name" required className="text-gray-900 border-gray-300 bg-white" />
-        <Textarea name="description" label="Description" placeholder="Event details..." rows={4} className="text-gray-900 border-gray-300 bg-white" />
+        <Input name="title" label="Event title" placeholder="Event name" required className="text-ui-textPrimary border-ui-border bg-ui-surface" />
+        <Textarea name="description" label="Description" placeholder="Event details..." rows={4} className="text-ui-textPrimary border-ui-border bg-ui-surface" />
         
         <div className="grid grid-cols-2 gap-4">
-          <Input name="date" type="datetime-local" label="Date & time" required className="text-gray-900 border-gray-300 bg-white" />
-          <Input name="location" label="Location" placeholder="Infinity Campus" defaultValue="Infinity Campus" className="text-gray-900 border-gray-300 bg-white" />
+          <Input name="date" type="datetime-local" label="Date & time" required className="text-ui-textPrimary border-ui-border bg-ui-surface" />
+          <Input name="location" label="Location" placeholder="Infinity Campus" defaultValue="Infinity Campus" className="text-ui-textPrimary border-ui-border bg-ui-surface" />
         </div>
         
         <Select
@@ -63,7 +63,7 @@ export function CreateEventModal({ open, onClose }: { open: boolean; onClose: ()
             { value: 'meeting', label: 'Meeting' },
             { value: 'social', label: 'Social' }
           ]}
-          className="text-gray-900 border-gray-300 bg-white"
+          className="text-ui-textPrimary border-ui-border bg-ui-surface"
         />
         
         <div className="flex justify-end gap-3 pt-4">

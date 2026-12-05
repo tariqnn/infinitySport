@@ -72,14 +72,14 @@ export function CreateTaskModal({ open, onClose, companyId }: { open: boolean; o
       <Modal open={open} onClose={onClose} title="Add Task">
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
               {error}
             </div>
           )}
 
           {!currentCompanyId && (
-            <div className="rounded-lg bg-blue-50 p-4 border border-blue-200">
-              <p className="text-sm text-blue-800 mb-3">No company found. Please create a company first to add tasks.</p>
+            <div className="rounded-lg bg-brand-tealAccent/10 p-4 border border-brand-tealAccent/30">
+              <p className="text-sm text-brand-tealAccent mb-3">No company found. Please create a company first to add tasks.</p>
               <Button type="button" onClick={() => setShowCompanyModal(true)} className="w-full">
                 Create Company
               </Button>
@@ -87,23 +87,23 @@ export function CreateTaskModal({ open, onClose, companyId }: { open: boolean; o
           )}
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Task Title *</label>
-            <input name="title" required placeholder="e.g. Review equipment inventory" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">Task Title *</label>
+            <input name="title" required placeholder="e.g. Review equipment inventory" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-            <textarea name="description" rows={3} placeholder="Task details..." className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">Description</label>
+            <textarea name="description" rows={3} placeholder="Task details..." className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Assigned To</label>
-            <input name="assignedTo" placeholder="e.g. John Doe, Coach Smith" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">Assigned To</label>
+            <input name="assignedTo" placeholder="e.g. John Doe, Coach Smith" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Due Date</label>
-            <input name="dueDate" type="date" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">Due Date</label>
+            <input name="dueDate" type="date" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
           
           <div className="flex justify-end gap-3 pt-4">

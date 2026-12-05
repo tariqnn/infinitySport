@@ -44,9 +44,7 @@ export function MarkAsPaidModal({
     if (!open) return;
     setAmountPaid(registration?.finalPriceJod != null ? String(registration.finalPriceJod) : '');
     setPaymentPeriodKey(
-      toMonthInputValue(registration?.periodStartsAt)
-        || toMonthInputValue(registration?.createdAt)
-        || toMonthInputValue(new Date().toISOString())
+      toMonthInputValue(new Date().toISOString())
     );
     setPaymentMethod('CASH');
     setPrivateNote('');
@@ -94,7 +92,7 @@ export function MarkAsPaidModal({
     <Modal open={open} onClose={onClose} title="Mark as Paid" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>
         )}
         <p className="text-sm text-ui-textMuted">
           {isFreeRegistration ? 'Confirming a free registration for ' : 'Creating a receipt for '}

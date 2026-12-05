@@ -48,6 +48,7 @@ export const eventItemSchema = z.object({
   date: z.string(),
   location: z.string().optional(),
   description: z.string().optional(),
+  category: z.string().optional(),
 });
 export type EventItem = z.infer<typeof eventItemSchema>;
 

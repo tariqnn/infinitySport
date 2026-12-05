@@ -62,7 +62,7 @@ export default function ShopPage() {
   }, [load]);
 
   const categories = useMemo(
-    () => Array.from(new Set(items.map((item) => item.category).filter(Boolean))).sort(),
+    () => Array.from(new Set(items.map((item) => item.category).filter((category): category is string => Boolean(category)))).sort(),
     [items],
   );
 
@@ -210,7 +210,7 @@ export default function ShopPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Active items</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.active}</p>
             </div>
-            <div className="rounded-2xl bg-emerald-50 p-3 text-emerald-600">
+            <div className="rounded-2xl bg-ui-success/10 p-3 text-ui-success">
               <GiftTopIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -222,7 +222,7 @@ export default function ShopPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Featured</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.featured}</p>
             </div>
-            <div className="rounded-2xl bg-amber-50 p-3 text-amber-500">
+            <div className="rounded-2xl bg-ui-warning/10 p-3 text-ui-warning">
               <StarIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -280,7 +280,7 @@ export default function ShopPage() {
             <div className="w-full xl:w-56">
               <Select
                 label="Category"
-                value={categoryFilter}
+                value={categoryFilter ?? ''}
                 onChange={(e) => setCategoryFilter(e.target.value)}
               >
                 <option value="all">All categories</option>
@@ -296,13 +296,13 @@ export default function ShopPage() {
       </Card>
 
       {message ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-xl border border-ui-success/30 bg-ui-success/10 px-4 py-3 text-sm text-ui-success">
           {message}
         </div>
       ) : null}
 
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm text-ui-danger">
           {error}
         </div>
       ) : null}
@@ -319,8 +319,8 @@ export default function ShopPage() {
         </CardHeader>
         <CardBody>
           {filteredItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-ui-border bg-[#f8fafc] px-6 py-14 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-sm">
+            <div className="rounded-2xl border border-dashed border-ui-border bg-ui-subtle px-6 py-14 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ui-surface shadow-sm">
                 <GiftTopIcon className="h-7 w-7 text-ui-textMuted" />
               </div>
               <p className="mt-4 text-base font-semibold text-ui-textPrimary">No shop items found</p>
@@ -333,9 +333,9 @@ export default function ShopPage() {
               {filteredItems.map((item) => (
                 <div
                   key={item.id}
-                  className="overflow-hidden rounded-[24px] border border-ui-border bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)]"
+                  className="overflow-hidden rounded-[24px] border border-ui-border bg-ui-surface shadow-[0_8px_24px_rgba(15,23,42,0.06)]"
                 >
-                  <div className="relative h-48 bg-[linear-gradient(135deg,#eff6ff_0%,#f8fafc_100%)]">
+                  <div className="relative h-48 bg-[linear-gradient(135deg,rgba(37,200,192,.08)_0%,rgba(56,123,255,.08)_100%)]">
                     {item.imageUrl ? (
                       <img
                         src={item.imageUrl}
@@ -344,7 +344,7 @@ export default function ShopPage() {
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-ui-textMuted">
-                        <PhotoIcon className="h-12 w-12 text-[#94a3b8]" />
+                        <PhotoIcon className="h-12 w-12 text-ui-textMuted" />
                       </div>
                     )}
                     <div className="absolute left-4 top-4 flex flex-wrap gap-2">
@@ -371,7 +371,7 @@ export default function ShopPage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 rounded-2xl bg-[#f8fafc] p-3 text-sm">
+                    <div className="grid grid-cols-2 gap-3 rounded-2xl bg-ui-subtle p-3 text-sm">
                       <div>
                         <p className="text-xs uppercase tracking-[0.12em] text-ui-textMuted">Stock</p>
                         <p className="mt-1 font-semibold text-ui-textPrimary">
@@ -384,7 +384,7 @@ export default function ShopPage() {
                       </div>
                     </div>
 
-                    <div className="min-h-[40px] rounded-xl border border-ui-border bg-white px-3 py-2 text-sm text-ui-textMuted">
+                    <div className="min-h-[40px] rounded-xl border border-ui-border bg-ui-surface px-3 py-2 text-sm text-ui-textMuted">
                       {item.redemptionNote || 'No redemption notes.'}
                     </div>
 
@@ -405,7 +405,7 @@ export default function ShopPage() {
                         onClick={() => void handleDelete(item)}
                         disabled={deletingId === item.id}
                         leadingIcon={<TrashIcon className="h-4 w-4" />}
-                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                        className="text-ui-danger hover:bg-ui-danger/10 hover:text-ui-danger"
                       >
                         {deletingId === item.id ? 'Deleting...' : 'Delete'}
                       </Button>

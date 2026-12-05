@@ -33,11 +33,11 @@ export function KPIStatCard({
             <div
               className={clsx(
                 "flex h-11 w-11 items-center justify-center rounded-xl border-2",
-                iconTone === "green" && "border-[#c9f2d9] bg-[#effdf4] text-[#169a4f]",
-                iconTone === "amber" && "border-[#ffe2b5] bg-[#fff8e8] text-[#b7791f]",
-                iconTone === "red" && "border-[#fecaca] bg-[#fff1f2] text-[#b91c1c]",
-                iconTone === "slate" && "border-[#dbe3ef] bg-[#f8fafc] text-[#334155]",
-                iconTone === "blue" && "border-[#c9dbff] bg-[#eef4ff] text-[#2558e8]"
+                iconTone === "green" && "border-ui-success/30 bg-ui-success/10 text-ui-success",
+                iconTone === "amber" && "border-ui-warning/30 bg-ui-warning/10 text-ui-warning",
+                iconTone === "red" && "border-ui-danger/30 bg-ui-danger/10 text-ui-danger",
+                iconTone === "slate" && "border-ui-border bg-ui-subtle text-ui-textMuted",
+                iconTone === "blue" && "border-brand-tealAccent/30 bg-brand-tealAccent/10 text-brand-tealAccent"
               )}
             >
               {icon}
@@ -49,8 +49,8 @@ export function KPIStatCard({
           <p
             className={clsx(
               "mt-3 text-sm font-medium",
-              trend === "up" && "text-[#059669]",
-              trend === "down" && "text-[#dc2626]",
+              trend === "up" && "text-ui-success",
+              trend === "down" && "text-ui-danger",
               (!trend || trend === "neutral") && "text-ui-textMuted"
             )}
           >
@@ -62,10 +62,10 @@ export function KPIStatCard({
           <span
             className={clsx(
               "mt-3 inline-flex items-center rounded-full border-2 px-3 py-1 text-sm font-bold",
-              badgeTone === "green" && "border-[#bde8ce] bg-[#ecfff3] text-[#15703e]",
-              badgeTone === "amber" && "border-[#ffdbab] bg-[#fff8ea] text-[#92400e]",
-              badgeTone === "red" && "border-[#fecaca] bg-[#fff1f2] text-[#991b1b]",
-              badgeTone === "blue" && "border-[#c7d7ff] bg-[#f0f5ff] text-[#1e3a8a]",
+              badgeTone === "green" && "border-ui-success/30 bg-ui-success/10 text-ui-success",
+              badgeTone === "amber" && "border-ui-warning/30 bg-ui-warning/10 text-ui-warning",
+              badgeTone === "red" && "border-ui-danger/30 bg-ui-danger/10 text-ui-danger",
+              badgeTone === "blue" && "border-brand-tealAccent/30 bg-brand-tealAccent/10 text-brand-tealAccent",
               badgeTone === "neutral" && "border-ui-border bg-ui-softBg text-ui-textMuted"
             )}
           >

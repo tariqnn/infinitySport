@@ -139,8 +139,8 @@ export function ExportPlayerContactsModal({
             <label
               className={`cursor-pointer rounded-xl border-2 p-4 transition ${
                 audience === 'selected'
-                  ? 'border-brand-blue-primary bg-blue-50'
-                  : 'border-ui-border bg-white hover:bg-ui-softBg'
+                  ? 'border-brand-blue-primary bg-brand-tealAccent/10'
+                  : 'border-ui-border bg-ui-surface hover:bg-ui-softBg'
               }`}
             >
               <span className="flex items-start gap-3">
@@ -168,8 +168,8 @@ export function ExportPlayerContactsModal({
             <label
               className={`cursor-pointer rounded-xl border-2 p-4 transition ${
                 audience === 'package'
-                  ? 'border-brand-blue-primary bg-blue-50'
-                  : 'border-ui-border bg-white hover:bg-ui-softBg'
+                  ? 'border-brand-blue-primary bg-brand-tealAccent/10'
+                  : 'border-ui-border bg-ui-surface hover:bg-ui-softBg'
               }`}
             >
               <span className="flex items-start gap-3">
@@ -216,7 +216,7 @@ export function ExportPlayerContactsModal({
               {loadingPackage ? (
                 <span className="text-ui-textMuted">Loading package players...</span>
               ) : packageError ? (
-                <span className="font-medium text-red-700" role="alert">{packageError}</span>
+                <span className="font-medium text-ui-danger" role="alert">{packageError}</span>
               ) : packageName ? (
                 <span className="font-medium text-brand-blue-primary">
                   {exportData.contacts.length} contact{exportData.contacts.length === 1 ? '' : 's'} ready
@@ -234,7 +234,7 @@ export function ExportPlayerContactsModal({
             Contact names use the format <strong>Player name — Package name</strong>. Numbers are saved in international format so WhatsApp can recognize them.
           </p>
           {exportData.invalidPhoneCount > 0 ? (
-            <p className="mt-2 text-sm font-medium text-amber-800">
+            <p className="mt-2 text-sm font-medium text-ui-warning">
               {exportData.invalidPhoneCount} invalid or missing phone number{exportData.invalidPhoneCount === 1 ? '' : 's'} will be skipped.
             </p>
           ) : null}
@@ -257,12 +257,12 @@ export function ExportPlayerContactsModal({
           ) : null}
         </div>
 
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+        <div className="rounded-xl border border-brand-tealAccent/30 bg-brand-tealAccent/10 px-4 py-3 text-sm text-brand-tealAccent">
           <strong>On your phone:</strong> download the file, open it, choose “Add all contacts,” then open WhatsApp and search for the player’s name.
         </div>
 
         {downloadedCount !== null ? (
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" aria-live="polite">
+          <div className="flex items-start gap-2 rounded-xl border border-ui-success/30 bg-ui-success/10 px-4 py-3 text-sm font-medium text-ui-success" aria-live="polite">
             <CheckCircleIcon className="h-5 w-5 shrink-0" />
             Downloaded {downloadedCount} contact{downloadedCount === 1 ? '' : 's'}.
           </div>

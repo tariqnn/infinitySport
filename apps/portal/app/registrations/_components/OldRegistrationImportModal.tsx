@@ -126,10 +126,10 @@ function getRowErrors(row: Row) {
 }
 
 function resultTone(status: OldRegistrationImportResult['status']) {
-  if (status === 'created') return 'border-green-200 bg-green-50 text-green-800';
-  if (status === 'renewed') return 'border-blue-200 bg-blue-50 text-blue-800';
-  if (status === 'skipped') return 'border-amber-200 bg-amber-50 text-amber-800';
-  return 'border-red-200 bg-red-50 text-red-800';
+  if (status === 'created') return 'border-ui-success/30 bg-ui-success/10 text-ui-success';
+  if (status === 'renewed') return 'border-brand-tealAccent/30 bg-brand-tealAccent/10 text-brand-tealAccent';
+  if (status === 'skipped') return 'border-ui-warning/30 bg-ui-warning/10 text-ui-warning';
+  return 'border-ui-danger/30 bg-ui-danger/10 text-ui-danger';
 }
 
 export function OldRegistrationImportModal({
@@ -292,7 +292,7 @@ export function OldRegistrationImportModal({
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-ui-textMuted">
             <span className="font-semibold text-ui-textPrimary">{rows.length} row{rows.length === 1 ? '' : 's'}</span>
-            {invalidCount > 0 ? <span className="ml-2 text-red-600">{invalidCount} need attention</span> : null}
+            {invalidCount > 0 ? <span className="ml-2 text-ui-danger">{invalidCount} need attention</span> : null}
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
@@ -311,10 +311,10 @@ export function OldRegistrationImportModal({
               type="date"
               value={defaultStartDate}
               onChange={(event) => applyDefaultStartDate(event.target.value)}
-              className="mt-2 min-h-[44px] w-full rounded-lg border border-ui-border bg-white px-3 py-2 text-sm"
+              className="mt-2 min-h-[44px] w-full rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm"
             />
           </label>
-          <label className="flex min-h-[44px] items-start gap-3 rounded-lg border border-ui-border bg-white px-3 py-3 text-sm text-ui-textPrimary">
+          <label className="flex min-h-[44px] items-start gap-3 rounded-lg border border-ui-border bg-ui-surface px-3 py-3 text-sm text-ui-textPrimary">
             <input
               type="checkbox"
               checked={renewExisting}
@@ -332,14 +332,14 @@ export function OldRegistrationImportModal({
           <button
             type="button"
             onClick={() => setTab('manual')}
-            className={`min-h-[44px] flex-1 rounded-md px-4 py-2 text-sm font-semibold transition ${tab === 'manual' ? 'bg-white text-ui-textPrimary shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
+            className={`min-h-[44px] flex-1 rounded-md px-4 py-2 text-sm font-semibold transition ${tab === 'manual' ? 'bg-ui-surface text-ui-textPrimary shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
           >
             Manual grid
           </button>
           <button
             type="button"
             onClick={() => setTab('paste')}
-            className={`min-h-[44px] flex-1 rounded-md px-4 py-2 text-sm font-semibold transition ${tab === 'paste' ? 'bg-white text-ui-textPrimary shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
+            className={`min-h-[44px] flex-1 rounded-md px-4 py-2 text-sm font-semibold transition ${tab === 'paste' ? 'bg-ui-surface text-ui-textPrimary shadow-sm' : 'text-ui-textMuted hover:text-ui-textPrimary'}`}
           >
             Paste from sheet
           </button>
@@ -354,7 +354,7 @@ export function OldRegistrationImportModal({
                 setPastePreview(null);
               }}
               rows={8}
-              className="min-h-[180px] w-full resize-y rounded-xl border border-ui-border bg-white px-3 py-3 text-sm text-ui-textPrimary placeholder:text-ui-textMuted focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
+              className="min-h-[180px] w-full resize-y rounded-xl border border-ui-border bg-ui-surface px-3 py-3 text-sm text-ui-textPrimary placeholder:text-ui-textMuted focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
               placeholder={'Package\tName\tPhone\tEmail\tAge\tStart date\tDuration\tSessions\tPrice\tAmount paid\tMethod\tPaid month\tPrivate note'}
             />
             <div className="flex flex-wrap gap-2">
@@ -391,7 +391,7 @@ export function OldRegistrationImportModal({
                       return (
                         <tr key={row.id} className="border-b border-ui-border/60 hover:bg-ui-softBg/30">
                           <td className="px-3 py-2 align-top">
-                            <select value={row.packageName} onChange={(event) => updateRow(row.id, 'packageName', event.target.value)} className="min-h-[40px] w-[240px] rounded-lg border border-ui-border bg-white px-2 text-sm">
+                            <select value={row.packageName} onChange={(event) => updateRow(row.id, 'packageName', event.target.value)} className="min-h-[40px] w-[240px] rounded-lg border border-ui-border bg-ui-surface px-2 text-sm">
                               <option value="">Select package</option>
                               {packageOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                             </select>
@@ -406,17 +406,17 @@ export function OldRegistrationImportModal({
                           <td className="px-3 py-2 align-top"><input type="number" min={0} value={row.basePriceJod} onChange={(event) => updateRow(row.id, 'basePriceJod', event.target.value)} className="min-h-[40px] w-[92px] rounded-lg border border-ui-border px-2 text-sm" /></td>
                           <td className="px-3 py-2 align-top"><input type="number" min={0} value={row.amountPaid} onChange={(event) => updateRow(row.id, 'amountPaid', event.target.value)} className="min-h-[40px] w-[92px] rounded-lg border border-ui-border px-2 text-sm" /></td>
                           <td className="px-3 py-2 align-top">
-                            <select value={row.paymentMethod} onChange={(event) => updateRow(row.id, 'paymentMethod', event.target.value)} className="min-h-[40px] w-[110px] rounded-lg border border-ui-border bg-white px-2 text-sm">
+                            <select value={row.paymentMethod} onChange={(event) => updateRow(row.id, 'paymentMethod', event.target.value)} className="min-h-[40px] w-[110px] rounded-lg border border-ui-border bg-ui-surface px-2 text-sm">
                               {PAYMENT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
                             </select>
                           </td>
                           <td className="px-3 py-2 align-top"><input type="month" value={row.paymentPeriodKey} onChange={(event) => updateRow(row.id, 'paymentPeriodKey', event.target.value)} className="min-h-[40px] w-[125px] rounded-lg border border-ui-border px-2 text-sm" /></td>
                           <td className="px-3 py-2 align-top">
                             <input value={row.privateNote} onChange={(event) => updateRow(row.id, 'privateNote', event.target.value)} className="min-h-[40px] w-[210px] rounded-lg border border-ui-border px-2 text-sm" placeholder={Number(row.amountPaid || 0) > 0 ? 'Required' : 'Optional'} />
-                            {errors.length > 0 ? <p className="mt-1 text-xs text-red-600">Check: {errors.join(', ')}</p> : null}
+                            {errors.length > 0 ? <p className="mt-1 text-xs text-ui-danger">Check: {errors.join(', ')}</p> : null}
                           </td>
                           <td className="px-2 py-2 align-middle">
-                            <button type="button" onClick={() => removeRow(row.id)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ui-textMuted hover:bg-red-50 hover:text-red-600" aria-label="Remove import row">
+                            <button type="button" onClick={() => removeRow(row.id)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ui-textMuted hover:bg-ui-danger/10 hover:text-ui-danger" aria-label="Remove import row">
                               <TrashIcon className="h-4 w-4" />
                             </button>
                           </td>

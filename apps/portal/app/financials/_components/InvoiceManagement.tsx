@@ -341,7 +341,7 @@ export function InvoiceManagement() {
               variant="ghost"
               size="sm"
               onClick={() => markInvoicePaid(row)}
-              className="text-success hover:bg-green-50"
+              className="text-success hover:bg-ui-success/10"
             >
               Mark Paid
             </Button>
@@ -447,7 +447,7 @@ export function InvoiceManagement() {
               variant="ghost"
               size="sm"
               onClick={() => markInvoicePaid(row)}
-              className="text-success hover:bg-green-50"
+              className="text-success hover:bg-ui-success/10"
             >
               Mark Paid
             </Button>
@@ -471,7 +471,7 @@ export function InvoiceManagement() {
 
   return (
     <div className="space-y-6">
-      <div className="inline-flex rounded-2xl border border-ui-border bg-white p-1 shadow-sm">
+      <div className="inline-flex rounded-2xl border border-ui-border bg-ui-surface p-1 shadow-sm">
         {[
           { id: 'overview', label: 'Invoices' },
           { id: 'companies', label: 'Company Invoice Creation' },

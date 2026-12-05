@@ -346,7 +346,7 @@ export function CashBook() {
         id: 'amount',
         header: 'Amount',
         render: (row: CashBookTransactionRow) => (
-          <span className={clsx('font-semibold', row.type === 'INCOME' ? 'text-[#169a4f]' : 'text-[#b91c1c]')}>
+          <span className={clsx('font-semibold', row.type === 'INCOME' ? 'text-ui-success' : 'text-ui-danger')}>
             {row.type === 'INCOME' ? '+' : '-'}
             {formatCurrency(row.amount)}
           </span>
@@ -376,7 +376,7 @@ export function CashBook() {
         render: (row: CashBookTransactionRow) => {
           const balance = runningBalanceById[row.id] ?? 0;
           return (
-            <span className={clsx('font-semibold', balance >= 0 ? 'text-[#0b1f4f]' : 'text-[#b91c1c]')}>
+            <span className={clsx('font-semibold', balance >= 0 ? 'text-ui-textPrimary' : 'text-ui-danger')}>
               {balance < 0 ? '-' : ''}
               {formatCurrency(balance)}
             </span>
@@ -581,7 +581,7 @@ export function CashBook() {
 
   return (
     <div className="space-y-6">
-      {error ? <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
+      {error ? <div className="rounded-2xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm text-ui-danger">{error}</div> : null}
 
       <div className="grid gap-4 xl:grid-cols-4">
         <KPIStatCard
@@ -678,7 +678,7 @@ export function CashBook() {
                       'rounded-xl border px-4 py-2 text-sm font-semibold transition',
                       datePreset === preset.id
                         ? 'border-[#0a1d45] bg-[#0b1f4f] text-white'
-                        : 'border-ui-border bg-white text-ui-textPrimary hover:bg-[#f8fafc]',
+                        : 'border-ui-border bg-ui-surface text-ui-textPrimary hover:bg-ui-subtle',
                     )}
                   >
                     {preset.label}
@@ -757,9 +757,9 @@ export function CashBook() {
                     {monthlySummary.map((row) => (
                       <tr key={row.label} className="border-b border-ui-border/80">
                         <td className="py-3 pr-4 font-semibold text-ui-textPrimary">{row.label}</td>
-                        <td className="py-3 pr-4 font-semibold text-[#169a4f]">{formatCurrency(row.income)}</td>
-                        <td className="py-3 pr-4 font-semibold text-[#b91c1c]">{formatCurrency(row.expenses)}</td>
-                        <td className={clsx('py-3 font-semibold', row.net >= 0 ? 'text-[#0b1f4f]' : 'text-[#b91c1c]')}>
+                        <td className="py-3 pr-4 font-semibold text-ui-success">{formatCurrency(row.income)}</td>
+                        <td className="py-3 pr-4 font-semibold text-ui-danger">{formatCurrency(row.expenses)}</td>
+                        <td className={clsx('py-3 font-semibold', row.net >= 0 ? 'text-ui-textPrimary' : 'text-ui-danger')}>
                           {formatSignedCurrency(row.net)}
                         </td>
                       </tr>
@@ -789,7 +789,7 @@ export function CashBook() {
                       <p className="truncate font-semibold text-ui-textPrimary">{row.category}</p>
                       <p className="text-sm text-ui-textMuted">{row.share}% of filtered expenses</p>
                     </div>
-                    <p className="font-semibold text-[#b91c1c]">{formatCurrency(row.amount)}</p>
+                    <p className="font-semibold text-ui-danger">{formatCurrency(row.amount)}</p>
                   </div>
                   <div className="h-3 overflow-hidden rounded-full bg-ui-softBg">
                     <div

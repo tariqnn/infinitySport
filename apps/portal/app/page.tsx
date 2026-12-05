@@ -133,7 +133,7 @@ export default async function DashboardPage() {
   const { companyId, upcomingBookings, upcomingClasses, lowInventory, openTasks, outstandingAmount, outstandingInvoicesCount, activeMembersCount, summerCampMembersCount, bookingsToday, bookingsTodayPending } = data;
 
   return (
-    <div className="space-y-8">
+    <div className="portal-dashboard space-y-8">
       <div className="space-y-2">
         <h1 className="text-3xl font-extrabold tracking-tight text-ui-textPrimary sm:text-4xl">Dashboard</h1>
         <p className="text-base text-ui-textMuted">Welcome back. Here&apos;s what&apos;s happening today.</p>
@@ -209,11 +209,11 @@ export default async function DashboardPage() {
                       <th className="px-5 py-4 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-ui-border bg-white">
+                  <tbody className="divide-y divide-ui-border bg-ui-surface">
                     {upcomingClasses.map((classItem: any) => {
                       const startTime = new Date(classItem.startTime);
                       return (
-                        <tr key={classItem.id} className="hover:bg-[#f0f5ff]">
+                        <tr key={classItem.id} className="hover:bg-brand-tealAccent/10">
                           <td className="px-5 py-4 text-base font-semibold text-ui-textPrimary">{classItem.name}</td>
                           <td className="px-5 py-4 text-base text-ui-textMuted">
                             {classItem.coach ? `${classItem.coach.firstName} ${classItem.coach.lastName}` : '—'}
@@ -256,7 +256,7 @@ export default async function DashboardPage() {
                   return (
                     <div
                       key={booking.id}
-                      className="flex items-center justify-between rounded-xl border-2 border-ui-border bg-white px-5 py-4 shadow-sm hover:bg-[#f0f5ff]"
+                      className="flex items-center justify-between rounded-xl border-2 border-ui-border bg-ui-surface px-5 py-4 shadow-sm hover:bg-brand-tealAccent/10"
                     >
                       <div className="flex items-center gap-4">
                         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-ui-softBg text-sm font-bold text-ui-textPrimary">

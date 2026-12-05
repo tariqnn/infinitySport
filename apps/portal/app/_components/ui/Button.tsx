@@ -26,15 +26,15 @@ export function Button({
   return (
     <button
       className={clsx(
-        "inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-xl font-bold transition",
-        "focus:outline-none focus:ring-3 focus:ring-brand-primaryBlue/30",
+        "portal-button inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-xl font-bold transition",
+        "focus:outline-none focus:ring-2 focus:ring-brand-tealAccent/40",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variant === "primary" &&
-          "border-2 border-[#0a1d45] bg-[#0b1f4f] text-white shadow-[0_6px_16px_rgba(11,31,79,0.25)] hover:bg-[#0f275f]",
+          "portal-button-primary border border-brand-tealAccent/60 bg-brand-tealAccent text-[#071314] shadow-[0_8px_24px_rgba(37,200,192,0.18)] hover:brightness-110",
         variant === "secondary" &&
-          "border-2 border-ui-border bg-white text-ui-textPrimary shadow-sm hover:bg-[#f8fafc]",
+          "portal-button-secondary border border-ui-border bg-ui-surface text-ui-textPrimary shadow-sm hover:bg-ui-subtle",
         variant === "ghost" && "bg-transparent text-ui-textPrimary hover:bg-ui-softBg",
-        variant === "destructive" && "border-2 border-[#dc2626] bg-[#dc2626] text-white hover:bg-[#b91c1c]",
+        variant === "destructive" && "border border-ui-danger/60 bg-ui-danger text-[#21090b] hover:brightness-110",
         size === "sm" && "px-4 py-2 text-sm",
         size === "md" && "px-5 py-3 text-base",
         size === "lg" && "px-7 py-3.5 text-lg",

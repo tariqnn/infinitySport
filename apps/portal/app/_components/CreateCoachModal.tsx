@@ -74,14 +74,14 @@ export function CreateCoachModal({ open, onClose, companyId }: { open: boolean; 
       <Modal open={open} onClose={onClose} title="Add Coach">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
 
         {!currentCompanyId && (
-          <div className="rounded-lg bg-blue-50 p-4 border border-blue-200">
-            <p className="text-sm text-blue-800 mb-3">No company found. Please create a company first to add coaches.</p>
+          <div className="rounded-lg bg-brand-tealAccent/10 p-4 border border-brand-tealAccent/30">
+            <p className="text-sm text-brand-tealAccent mb-3">No company found. Please create a company first to add coaches.</p>
             <Button type="button" onClick={() => setShowCompanyModal(true)} className="w-full">
               Create Company
             </Button>
@@ -90,30 +90,30 @@ export function CreateCoachModal({ open, onClose, companyId }: { open: boolean; 
         
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">First Name *</label>
-            <input name="firstName" required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">First Name *</label>
+            <input name="firstName" required className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Last Name *</label>
-            <input name="lastName" required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+            <label className="block text-sm font-medium text-ui-textMuted mb-1">Last Name *</label>
+            <input name="lastName" required className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
           </div>
         </div>
         
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-          <input name="email" type="email" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Email</label>
+          <input name="email" type="email" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-          <input name="phone" type="tel" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Phone</label>
+          <input name="phone" type="tel" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Specialty</label>
-          <input name="specialty" placeholder="e.g. Basketball, Padel, Swimming" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Specialty</label>
+          <input name="specialty" placeholder="e.g. Basketball, Padel, Swimming" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Bio</label>
-          <textarea name="bio" rows={3} placeholder="Coach background and experience..." className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Bio</label>
+          <textarea name="bio" rows={3} placeholder="Coach background and experience..." className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         
         <div className="flex justify-end gap-3 pt-4">

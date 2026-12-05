@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, Table, Button } from '@infinity/ui';
 import { getEvents } from '@infinity/mock-api';
 import type { EventItem } from '@infinity/types';
 import { EventEditor } from './EventEditor';
 import { CreateEventModal } from '../_components/CreateEventModal';
+import { Button, Card, CardBody, CardHeader, DataTable, PageHeader } from '../_components/ui';
 
 type CalendarRow = {
   id: string;
@@ -18,13 +18,8 @@ type CalendarRow = {
 export default function CalendarPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
   useEffect(() => {
-    getEvents().then(data => {
-      setEvents(data);
-      setLoading(false);
-    });
+    setEvents(getEvents());
   }, [isModalOpen]);
 
   const rows: CalendarRow[] = events.map((event) => ({
@@ -36,22 +31,23 @@ export default function CalendarPage() {
   }));
 
   return (
-    <div className="space-y-12">
-      <Card 
-        title="Create event" 
-        description="Add a new event to the team calendar."
-        actions={
-          <Button onClick={() => setIsModalOpen(true)} className="btn-gradient">
-            Create Event
-          </Button>
-        }
+    <div className="space-y-6">
+      <PageHeader
+        title="Calendar"
+        subtitle="Manage team events and activities."
+        actions={<Button onClick={() => setIsModalOpen(true)}>Create event</Button>}
       />
 
-      <Card title="Team calendar" description="Manage upcoming events and activities.">
-        <Table
+      <Card>
+        <CardHeader className="px-5 py-4">
+          <h2 className="text-lg font-semibold text-ui-textPrimary">Team calendar</h2>
+          <p className="mt-1 text-sm text-ui-textMuted">Upcoming events and activities.</p>
+        </CardHeader>
+        <CardBody className="p-0">
+        <DataTable
           rows={rows}
           columns={[
-            { id: 'title', header: 'Event' },
+            { id: 'title', header: 'Event', render: (row: CalendarRow) => <span className="font-semibold">{row.title}</span> },
             { id: 'date', header: 'Date' },
             { id: 'location', header: 'Location' },
             {
@@ -61,6 +57,7 @@ export default function CalendarPage() {
             }
           ]}
         />
+        </CardBody>
       </Card>
 
       <CreateEventModal open={isModalOpen} onClose={() => setIsModalOpen(false)} />

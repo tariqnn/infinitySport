@@ -105,7 +105,7 @@ function parseRegistrationNotes(planLabel: string | null | undefined) {
 
 function DetailTile({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div className="rounded-lg border border-ui-border bg-white p-3">
+    <div className="rounded-lg border border-ui-border bg-ui-surface p-3">
       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ui-textMuted">{label}</p>
       <p className="mt-1 break-words text-sm font-medium text-ui-textPrimary">{value?.trim() || '-'}</p>
     </div>
@@ -128,7 +128,7 @@ function SummerCampNotes({ planLabel }: { planLabel: string }) {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ui-textMuted">Summer camp details</p>
             <p className="mt-1 text-sm text-ui-textMuted">Captured from the website registration form.</p>
           </div>
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-ui-textMuted">
+          <span className="rounded-full bg-ui-surface px-3 py-1 text-xs font-semibold text-ui-textMuted">
             Website form
           </span>
         </div>
@@ -149,7 +149,7 @@ function SummerCampNotes({ planLabel }: { planLabel: string }) {
         </div>
 
         {emergencyParts.length > 0 ? (
-          <div className="mt-3 rounded-lg border border-ui-border bg-white p-3">
+          <div className="mt-3 rounded-lg border border-ui-border bg-ui-surface p-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Emergency contact</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-3">
               <div>
@@ -390,15 +390,15 @@ export function RegistrationDetailsModal({
             <Badge variant={paymentBadgeVariant(paymentStatus)}>{paymentStatus}</Badge>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-ui-border bg-white p-3">
+            <div className="rounded-lg border border-ui-border bg-ui-surface p-3">
               <p className="text-xs uppercase tracking-[0.16em] text-ui-textMuted">Collected</p>
               <p className="mt-1 text-lg font-semibold text-ui-textPrimary">{collected} JOD</p>
             </div>
-            <div className="rounded-lg border border-ui-border bg-white p-3">
+            <div className="rounded-lg border border-ui-border bg-ui-surface p-3">
               <p className="text-xs uppercase tracking-[0.16em] text-ui-textMuted">Remaining</p>
               <p className="mt-1 text-lg font-semibold text-ui-textPrimary">{remaining} JOD</p>
             </div>
-            <div className="rounded-lg border border-ui-border bg-white p-3">
+            <div className="rounded-lg border border-ui-border bg-ui-surface p-3">
               <p className="text-xs uppercase tracking-[0.16em] text-ui-textMuted">Points balance</p>
               <p className="mt-1 text-lg font-semibold text-ui-textPrimary">{registration.pointsBalance ?? 0}</p>
             </div>
@@ -422,7 +422,7 @@ export function RegistrationDetailsModal({
             {historyLoading ? (
               <p className="text-ui-textMuted">Loading renewal history...</p>
             ) : historyError ? (
-              <p className="text-sm text-amber-700">{historyError}</p>
+              <p className="text-sm text-ui-warning">{historyError}</p>
             ) : history.length === 0 ? (
               <p className="text-ui-textMuted">No archived cycles yet.</p>
             ) : (
@@ -444,7 +444,7 @@ export function RegistrationDetailsModal({
                 const archivedSessions = readSnapshotNumber(snapshot, 'sessionsLeft');
                 const archivedSessionsUsed = readSnapshotNumber(snapshot, 'sessionsUsedOverride');
                 return (
-                  <div key={entry.id} className="rounded-xl border border-ui-border bg-white p-4">
+                  <div key={entry.id} className="rounded-xl border border-ui-border bg-ui-surface p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-ui-textPrimary">
@@ -463,7 +463,7 @@ export function RegistrationDetailsModal({
                             <Button type="button" variant="secondary" size="sm" onClick={() => startEditingOldMonth(entry)}>
                               Edit
                             </Button>
-                            <Button type="button" variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => deleteOldMonth(entry)}>
+                            <Button type="button" variant="ghost" size="sm" className="text-ui-danger hover:bg-ui-danger/10" onClick={() => deleteOldMonth(entry)}>
                               Delete
                             </Button>
                           </>
@@ -471,7 +471,7 @@ export function RegistrationDetailsModal({
                       </div>
                     </div>
                     {editingHistoryId === entry.id && editForm ? (
-                      <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                      <div className="mt-4 rounded-lg border border-brand-tealAccent/30 bg-brand-tealAccent/10 p-3">
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <Input label="Start" type="date" value={editForm.periodStartsAt} onChange={(e) => setEditForm({ ...editForm, periodStartsAt: e.target.value, paymentPeriodKey: e.target.value.slice(0, 7) })} />
                           <Input label="Months" type="number" min={1} value={editForm.durationMonths} onChange={(e) => setEditForm({ ...editForm, durationMonths: e.target.value })} />

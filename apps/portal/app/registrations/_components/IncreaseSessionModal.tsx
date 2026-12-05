@@ -45,7 +45,7 @@ export function IncreaseSessionModal({
   return (
     <Modal open={open} onClose={onClose} title="Increase Session (+1)" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
         <p className="text-sm text-ui-textMuted">
           Add 1 session for <strong>{registration.customerName}</strong> ({registration.packageName}). This will be logged.
         </p>

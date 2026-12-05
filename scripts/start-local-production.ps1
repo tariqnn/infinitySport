@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Both', 'Admin', 'Portal')]
     [string]$Open = 'Both',
     [switch]$NoBrowser
@@ -7,96 +7,77 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $runtimeDir = Join-Path $projectRoot '.local-runtime'
-$npmCommand = (Get-Command npm.cmd -ErrorAction Stop).Source
-
+$nodeDirectory = 'C:\Program Files\nodejs'
+if (Test-Path -LiteralPath (Join-Path $nodeDirectory 'npm.cmd')) {
+    $env:PATH = "$nodeDirectory;$env:PATH"
+    $npmCommand = Join-Path $nodeDirectory 'npm.cmd'
+} else {
+    $npmCommand = (Get-Command npm.cmd -ErrorAction Stop).Source
+}
 New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
 
-function Test-LocalPort {
-    param([int]$Port)
-
+Add-Type -AssemblyName System.Windows.Forms
+$form = $null
+$statusLabel = $null
+function Set-LaunchStatus([string]$Message) { }
+function Test-LocalPort([int]$Port) {
     $client = [System.Net.Sockets.TcpClient]::new()
     try {
         $async = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
         if (-not $async.AsyncWaitHandle.WaitOne(300)) { return $false }
         $client.EndConnect($async)
         return $true
-    }
-    catch {
-        return $false
-    }
-    finally {
-        $client.Dispose()
-    }
+    } catch { return $false } finally { $client.Dispose() }
 }
-
-function Start-InfinityService {
-    param(
-        [string]$Name,
-        [int]$Port,
-        [string]$BuildMarker,
-        [string]$NpmScript
-    )
-
-    if (Test-LocalPort -Port $Port) { return }
-
+function Start-InfinityService([string]$Name, [int]$Port, [string]$BuildMarker, [string]$NpmScript) {
+    if (Test-LocalPort $Port) { return }
     if (-not (Test-Path -LiteralPath $BuildMarker)) {
-        Add-Type -AssemblyName PresentationFramework
-        [System.Windows.MessageBox]::Show(
-            "$Name needs a production build. Run 'npm run build:$($Name.ToLower())' in the Infinity Sports folder, then try again.",
-            'Infinity Sports',
-            'OK',
-            'Warning'
-        ) | Out-Null
-        return
+        throw "$Name needs a production build. Run npm run build:$($Name.ToLower()) in the Infinity Sports folder."
     }
-
     $stdout = Join-Path $runtimeDir "$($Name.ToLower())-production.log"
     $stderr = Join-Path $runtimeDir "$($Name.ToLower())-production-error.log"
-    Start-Process -FilePath $npmCommand `
-        -ArgumentList @('run', $NpmScript) `
-        -WorkingDirectory $projectRoot `
-        -WindowStyle Hidden `
-        -RedirectStandardOutput $stdout `
-        -RedirectStandardError $stderr | Out-Null
+    $previousPortalBuildDir = $env:PORTAL_BUILD_DIR
+    if ($Name -eq 'Portal') { $env:PORTAL_BUILD_DIR = '.next-portal-cinematic-v20' }
+    try {
+        Start-Process -FilePath $npmCommand -ArgumentList @('run', $NpmScript) -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr | Out-Null
+    } finally {
+        if ($null -eq $previousPortalBuildDir) { Remove-Item Env:PORTAL_BUILD_DIR -ErrorAction SilentlyContinue }
+        else { $env:PORTAL_BUILD_DIR = $previousPortalBuildDir }
+    }
 }
-
-function Wait-LocalPort {
-    param([int]$Port, [int]$Seconds = 45)
-
+function Wait-LocalPort([int]$Port, [int]$Seconds = 90) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
-        if (Test-LocalPort -Port $Port) { return $true }
-        Start-Sleep -Milliseconds 500
+        if (Test-LocalPort $Port) { return $true }
+        Start-Sleep -Milliseconds 400
+        [System.Windows.Forms.Application]::DoEvents()
     }
     return $false
 }
-
-$adminBuild = Join-Path $projectRoot 'apps\admin\.next-admin\BUILD_ID'
-$portalBuild = Join-Path $projectRoot 'apps\portal\.next-portal-v2\BUILD_ID'
-
-Start-InfinityService -Name 'Admin' -Port 3001 -BuildMarker $adminBuild -NpmScript 'start:admin'
-Start-InfinityService -Name 'Portal' -Port 3002 -BuildMarker $portalBuild -NpmScript 'start:portal'
-
-if ($NoBrowser) { exit 0 }
-
-$browser = @(
-    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
-    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-
-function Open-InfinityApp {
-    param([string]$Url, [int]$Port)
-
-    if (-not (Wait-LocalPort -Port $Port)) { return }
-    if ($browser) {
-        Start-Process -FilePath $browser -ArgumentList "--app=$Url" | Out-Null
+$apps = @()
+if ($Open -in @('Both', 'Admin')) { $apps += @{ Name='Admin'; Port=3001; Marker=(Join-Path $projectRoot 'apps\admin\.next-admin-cinematic-v3\BUILD_ID'); Script='start:admin' } }
+if ($Open -in @('Both', 'Portal')) { $apps += @{ Name='Portal'; Port=3002; Marker=(Join-Path $projectRoot 'apps\portal\.next-portal-cinematic-v20\BUILD_ID'); Script='start:portal' } }
+try {
+    foreach ($app in $apps) {
+        Set-LaunchStatus "Starting $($app.Name)…"
+        Start-InfinityService $app.Name $app.Port $app.Marker $app.Script
     }
-    else {
-        Start-Process $Url | Out-Null
+    if ($NoBrowser) { exit 0 }
+    $browser = @(
+        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+        "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+        "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    foreach ($app in $apps) {
+        Set-LaunchStatus "Loading $($app.Name)…"
+        if (-not (Wait-LocalPort $app.Port)) { throw "$($app.Name) did not start. See .local-runtime\$($app.Name.ToLower())-production-error.log" }
+        $url = "http://localhost:$($app.Port)"
+        if ($browser) { Start-Process -FilePath $browser -ArgumentList "--app=$url" | Out-Null } else { Start-Process $url | Out-Null }
     }
+} catch {
+    if ($form) { $form.Close(); $form.Dispose(); $form = $null }
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Infinity Sports', 'OK', 'Error') | Out-Null
+    exit 1
 }
-
-if ($Open -in @('Both', 'Admin')) { Open-InfinityApp -Url 'http://localhost:3001' -Port 3001 }
-if ($Open -in @('Both', 'Portal')) { Open-InfinityApp -Url 'http://localhost:3002' -Port 3002 }
+if ($form) { $form.Close(); $form.Dispose() }

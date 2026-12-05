@@ -62,6 +62,7 @@ export function AddRegistrationModal({
   const [periodStartsAt, setPeriodStartsAt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [allowSharedPhone, setAllowSharedPhone] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -79,6 +80,7 @@ export function AddRegistrationModal({
     setDiscountReason('');
     setPeriodStartsAt(today);
     setError(null);
+    setAllowSharedPhone(false);
 
     if (initialPerson) {
       setCustomerName(initialPerson.customerName || '');
@@ -127,6 +129,17 @@ export function AddRegistrationModal({
       setNextPaymentDate(addDurationMonthsToDateInput(periodStartsAt, parsedDuration));
     }
   }, [durationMonths, open, periodStartsAt]);
+
+  useEffect(() => {
+    if (!open || !periodStartsAt.trim()) return;
+    const count = Math.max(0, Math.round(Number(sessionsLeft) || 0));
+    const weekly = Math.max(0, Math.round(Number(sessionsPerWeek) || 0));
+    if (!count || !weekly) return;
+    const end = new Date(`${periodStartsAt}T00:00:00.000Z`);
+    if (Number.isNaN(end.getTime())) return;
+    end.setUTCDate(end.getUTCDate() + Math.ceil(count / weekly) * 7 - 1);
+    setNextPaymentDate(`${end.getUTCFullYear()}-${String(end.getUTCMonth() + 1).padStart(2, '0')}-${String(end.getUTCDate()).padStart(2, '0')}`);
+  }, [open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
 
   const baseNumber = basePriceJod.trim() === '' ? 0 : parseInt(basePriceJod, 10) || 0;
   const discountNumber = discountType === 'NONE' ? 0 : parseFloat(discountValue) || 0;
@@ -178,29 +191,42 @@ export function AddRegistrationModal({
       return;
     }
 
+    const registrationData = {
+      packageName: packageName.trim(),
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      customerEmail: customerEmail.trim() || undefined,
+      customerAge: customerAge.trim() ? parseInt(customerAge, 10) : undefined,
+      durationMonths: parsedDurationMonths,
+      sessionsLeft: Math.max(0, parseInt(sessionsLeft, 10) || 0),
+      sessionsPerWeek: parsedSessionsPerWeek == null ? null : Math.round(parsedSessionsPerWeek),
+      nextPaymentDate: nextPaymentDate.trim(),
+      basePriceJod: hasDefaultPrice && base === 0 ? undefined : base,
+      discountType,
+      discountValue: discountType === 'NONE' ? null : discountNumber,
+      discountReason: discountType === 'NONE' ? undefined : discountReason.trim(),
+      periodStartsAt: periodStartsAt.trim() || undefined,
+      allowSharedPhone,
+    };
+
     setLoading(true);
     try {
-      await packageRegistrationsApi.create({
-        packageName: packageName.trim(),
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        customerEmail: customerEmail.trim() || undefined,
-        customerAge: customerAge.trim() ? parseInt(customerAge, 10) : undefined,
-        durationMonths: parsedDurationMonths,
-        sessionsLeft: Math.max(0, parseInt(sessionsLeft, 10) || 0),
-        sessionsPerWeek:
-          parsedSessionsPerWeek == null ? null : Math.round(parsedSessionsPerWeek),
-        nextPaymentDate: nextPaymentDate.trim(),
-        basePriceJod: hasDefaultPrice && base === 0 ? undefined : base,
-        discountType,
-        discountValue: discountType === 'NONE' ? null : discountNumber,
-        discountReason: discountType === 'NONE' ? undefined : discountReason.trim(),
-        periodStartsAt: periodStartsAt.trim() || undefined,
-      });
+      await packageRegistrationsApi.create(registrationData);
       onSuccess();
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to add registration');
+      const message = err instanceof Error ? err.message : 'Failed to add registration';
+      if (!allowSharedPhone && /Duplicate registration \(same package \+ phone\)/i.test(message)) {
+        if (window.confirm('Another player in this package uses this parent phone number. Save this player with the shared parent number?')) {
+          try {
+            await packageRegistrationsApi.create({ ...registrationData, allowSharedPhone: true });
+            onSuccess();
+            onClose();
+          } catch (retryError) {
+            setError(retryError instanceof Error ? retryError.message : 'Failed to add registration');
+          }
+        } else setError('Registration was not saved.');
+      } else setError(message);
     } finally {
       setLoading(false);
     }
@@ -209,7 +235,7 @@ export function AddRegistrationModal({
   return (
     <Modal open={open} onClose={onClose} title="Add registration" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
 
         <Select label="Package" value={packageName} onChange={(e) => setPackageName(e.target.value)} required>
           <option value="">Select package</option>

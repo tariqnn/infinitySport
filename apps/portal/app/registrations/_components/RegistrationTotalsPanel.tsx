@@ -27,11 +27,11 @@ function creditAmount(expected: number | null | undefined, collected: number | n
 }
 
 function metricToneClasses(tone: 'default' | 'success' | 'warning' | 'danger' | 'info') {
-  if (tone === 'success') return 'border-emerald-200 bg-emerald-50/70 text-emerald-800';
-  if (tone === 'warning') return 'border-amber-200 bg-amber-50/80 text-amber-900';
-  if (tone === 'danger') return 'border-rose-200 bg-rose-50/80 text-rose-900';
-  if (tone === 'info') return 'border-blue-200 bg-blue-50/70 text-blue-900';
-  return 'border-ui-border bg-white text-ui-textPrimary';
+  if (tone === 'success') return 'border-ui-success/30 bg-ui-success/10 text-ui-success';
+  if (tone === 'warning') return 'border-ui-warning/30 bg-ui-warning/10 text-ui-warning';
+  if (tone === 'danger') return 'border-ui-danger/30 bg-ui-danger/10 text-ui-danger';
+  if (tone === 'info') return 'border-brand-tealAccent/30 bg-brand-tealAccent/10 text-brand-tealAccent';
+  return 'border-ui-border bg-ui-surface text-ui-textPrimary';
 }
 
 function SummaryMetric({
@@ -206,7 +206,7 @@ export function RegistrationTotalsPanel({
                 />
               </div>
               <p className="mt-2 text-xs text-ui-textMuted">
-                Discounts: {money(totals.discountsTotal ?? 0)}. Credit is shown separately so "still due" never becomes negative.
+                Discounts: {money(totals.discountsTotal ?? 0)}. Credit is shown separately so &quot;still due&quot; never becomes negative.
               </p>
             </section>
 
@@ -222,7 +222,7 @@ export function RegistrationTotalsPanel({
                     type="month"
                     value={paymentMonth}
                     onChange={(event) => setPaymentMonth(event.target.value || currentMonthKey())}
-                    className="mt-1 block rounded-lg border border-ui-border bg-white px-3 py-2 text-sm text-ui-textPrimary focus:border-brand-blue-primary focus:outline-none focus:ring-2 focus:ring-brand-blue-primary/20"
+                    className="mt-1 block rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm text-ui-textPrimary focus:border-brand-blue-primary focus:outline-none focus:ring-2 focus:ring-brand-blue-primary/20"
                   />
                 </label>
               </div>
@@ -315,8 +315,8 @@ export function RegistrationTotalsPanel({
                             <td className="py-2 text-right">{row.registered}</td>
                             <td className="py-2 text-right">{money(row.expected)}</td>
                             <td className="py-2 text-right">{money(row.collected)}</td>
-                            <td className="py-2 text-right font-semibold text-amber-800">{money(packageDue)}</td>
-                            <td className="py-2 text-right text-blue-800">{money(packageCredit)}</td>
+                            <td className="py-2 text-right font-semibold text-ui-warning">{money(packageDue)}</td>
+                            <td className="py-2 text-right text-brand-tealAccent">{money(packageCredit)}</td>
                           </tr>
                         );
                       })}

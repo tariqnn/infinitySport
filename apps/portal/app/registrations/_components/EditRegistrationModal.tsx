@@ -72,6 +72,7 @@ export function EditRegistrationModal({
   const [status, setStatus] = useState('ACTIVE');
   const [planLabel, setPlanLabel] = useState('');
   const [isFrozen, setIsFrozen] = useState(false);
+  const [freezeUntilAt, setFreezeUntilAt] = useState('');
   const [durationMonths, setDurationMonths] = useState('');
   const [sessionsLeft, setSessionsLeft] = useState('');
   const [sessionsPerWeek, setSessionsPerWeek] = useState('');
@@ -98,6 +99,7 @@ export function EditRegistrationModal({
     setStatus(String(registration.status || 'ACTIVE').trim().toUpperCase() || 'ACTIVE');
     setPlanLabel(registration.planLabel || '');
     setIsFrozen(Boolean(registration.isFrozen));
+    setFreezeUntilAt(toDateInputValue(registration.freezeUntilAt));
     setDurationMonths(String(Math.max(1, Number(registration.durationMonths ?? 1) || 1)));
     const initialSessionsLeft =
       registration.sessionsLeft ??
@@ -189,6 +191,19 @@ export function EditRegistrationModal({
     setPeriodEndsAt(nextEndDate);
     setNextPaymentDate(nextEndDate);
   }, [defaultDurationMonthsByPackage, durationMonths, open, packageName, periodStartsAt, registration]);
+
+  useEffect(() => {
+    if (!open || !periodStartsAt.trim()) return;
+    const count = Math.max(0, Math.round(Number(sessionsLeft) || 0));
+    const weekly = Math.max(0, Math.round(Number(sessionsPerWeek) || 0));
+    if (!count || !weekly) return;
+    const end = new Date(`${periodStartsAt}T00:00:00.000Z`);
+    if (Number.isNaN(end.getTime())) return;
+    end.setUTCDate(end.getUTCDate() + Math.ceil(count / weekly) * 7 - 1);
+    const nextEnd = `${end.getUTCFullYear()}-${String(end.getUTCMonth() + 1).padStart(2, '0')}-${String(end.getUTCDate()).padStart(2, '0')}`;
+    setPeriodEndsAt(nextEnd);
+    setNextPaymentDate(nextEnd);
+  }, [open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
 
   const packageList = useMemo(() => {
     const names = new Set(packageOptions);
@@ -300,6 +315,7 @@ export function EditRegistrationModal({
         customerAge: agePayload,
         status: nextStatus,
         isFrozen,
+        freezeUntilAt: isFrozen ? freezeUntilAt || null : null,
         planLabel: planLabel.trim() || null,
         durationMonths: parsedDurationMonths,
         sessionsLeft: nextSessionsLeft,
@@ -336,7 +352,7 @@ export function EditRegistrationModal({
   return (
     <Modal open={open} onClose={onClose} title="Edit registration" size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
 
         <FormSection title="Player information">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -361,11 +377,26 @@ export function EditRegistrationModal({
             <input
               type="checkbox"
               checked={isFrozen}
-              onChange={(e) => setIsFrozen(e.target.checked)}
+              onChange={(e) => {
+                setIsFrozen(e.target.checked);
+                if (!e.target.checked) setFreezeUntilAt('');
+              }}
               className="rounded border-ui-border"
             />
             Freeze this registration
           </label>
+          <Input
+            label="Freeze through (optional)"
+            type="date"
+            value={freezeUntilAt}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFreezeUntilAt(value);
+              if (value) setIsFrozen(true);
+            }}
+            disabled={!isFrozen}
+            hint="Freeze through this date. Leave blank for the existing manual freeze/unfreeze behavior."
+          />
         </FormSection>
 
         <FormSection title="Package and dates">

@@ -249,12 +249,12 @@ export function ShopItemModal({
             placeholder="Pickup rules, size notes, or instructions for staff."
           />
 
-          <label className="flex items-center gap-3 rounded-xl border border-ui-border bg-[#f8fafc] px-4 py-3 text-sm text-ui-textPrimary">
+          <label className="flex items-center gap-3 rounded-xl border border-ui-border bg-ui-subtle px-4 py-3 text-sm text-ui-textPrimary">
             <input
               type="checkbox"
               checked={form.isFeatured}
               onChange={(e) => update('isFeatured', e.target.checked)}
-              className="h-4 w-4 rounded border-ui-border text-[#0b1f4f] focus:ring-[#0b1f4f]"
+              className="h-4 w-4 rounded border-ui-border text-ui-textPrimary focus:ring-[#0b1f4f]"
             />
             <span>
               Feature this item in the app
@@ -263,7 +263,7 @@ export function ShopItemModal({
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-2xl border border-dashed border-ui-border bg-[#f8fafc] p-4">
+          <div className="rounded-2xl border border-dashed border-ui-border bg-ui-subtle p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-ui-textPrimary">Item photo</p>
@@ -299,7 +299,7 @@ export function ShopItemModal({
               placeholder="/uploads/shop/..."
             />
 
-            <div className="mt-4 overflow-hidden rounded-2xl border border-ui-border bg-white">
+            <div className="mt-4 overflow-hidden rounded-2xl border border-ui-border bg-ui-surface">
               {form.imageUrl ? (
                 <img
                   src={form.imageUrl}
@@ -307,8 +307,8 @@ export function ShopItemModal({
                   className="h-56 w-full object-cover"
                 />
               ) : (
-                <div className="flex h-56 flex-col items-center justify-center gap-3 bg-[linear-gradient(135deg,#eff6ff_0%,#f8fafc_100%)] text-ui-textMuted">
-                  <PhotoIcon className="h-10 w-10 text-[#94a3b8]" />
+                <div className="flex h-56 flex-col items-center justify-center gap-3 bg-[linear-gradient(135deg,rgba(37,200,192,.08)_0%,rgba(56,123,255,.08)_100%)] text-ui-textMuted">
+                  <PhotoIcon className="h-10 w-10 text-ui-textMuted" />
                   <p className="text-sm">No photo yet</p>
                 </div>
               )}
@@ -329,7 +329,7 @@ export function ShopItemModal({
             ) : null}
           </div>
 
-          <div className="rounded-2xl border border-ui-border bg-white p-4">
+          <div className="rounded-2xl border border-ui-border bg-ui-surface p-4">
             <p className="text-sm font-semibold text-ui-textPrimary">Mobile app preview</p>
             <div className="mt-4 rounded-2xl border border-ui-border bg-[#071427] p-4 text-white">
               <div className="flex items-start justify-between gap-3">
@@ -354,7 +354,7 @@ export function ShopItemModal({
           </div>
 
           {error ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div className="rounded-xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm text-ui-danger">
               {error}
             </div>
           ) : null}

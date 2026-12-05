@@ -1,6 +1,7 @@
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
+import { formatAmmanDateKey } from "../../../../../../lib/ammanTime";
 import { getFirebaseAuth, getFirestore } from "../../../../lib/firebase-admin";
 import { loadTrackerReceiptSyncInputsForContact } from "../../../../lib/registrationReceiptSync";
 import {
@@ -90,6 +91,7 @@ type RegistrationInput = {
   discountReason?: string | null;
   periodStartsAt?: string | null;
   createdBy?: string | null;
+  allowSharedPhone?: boolean;
 };
 
 type OldRegistrationImportInput = RegistrationInput & {
@@ -625,7 +627,15 @@ function addCalendarMonths(date: Date, months: number): Date {
 function computeCyclePeriodEnd(
   cycleAnchor: Date,
   durationMonths: number,
+  sessionCount?: number | null,
+  sessionsPerWeek?: number | null,
 ): Date {
+  if (Number(sessionCount) > 0 && Number(sessionsPerWeek) > 0) {
+    const weeks = Math.ceil(Number(sessionCount) / Number(sessionsPerWeek));
+    const end = new Date(cycleAnchor);
+    end.setUTCDate(end.getUTCDate() + weeks * 7 - 1);
+    return end;
+  }
   return addCalendarMonths(cycleAnchor, durationMonths);
 }
 
@@ -730,6 +740,7 @@ function mapRegistrationRow(row: any) {
     periodEndsAt: row.periodEndsAt ?? null,
     isFrozen: row.isFrozen ?? false,
     frozenAt: row.frozenAt ?? null,
+    freezeUntilAt: row.freezeUntilAt ?? null,
     sessionsBonus: row.sessionsBonus ?? 0,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -952,6 +963,7 @@ async function syncRegistrationRealtimeById(
         periodEndsAt: serialized.periodEndsAt,
         isFrozen: serialized.isFrozen,
         frozenAt: serialized.frozenAt,
+        freezeUntilAt: serialized.freezeUntilAt,
         sessionsBonus: serialized.sessionsBonus,
         collected: serialized.collected,
         status: row.status,
@@ -1207,6 +1219,11 @@ type BookingPaymentRow = {
 
 type BookingFinancialSummary = {
   totalHours: number;
+  subtotalAmount: number;
+  discountAmount: number;
+  discountType: string;
+  discountValue: number | null;
+  discountReason: string | null;
   totalAmount: number;
   paidAmount: number;
   refundAmount: number;
@@ -1598,6 +1615,9 @@ async function syncBookingRealtimeById(
         endTime: true,
         status: true,
         isPaid: true,
+        discountType: true,
+        discountValue: true,
+        discountReason: true,
         customerName: true,
         customerPhone: true,
         customerEmail: true,
@@ -1618,6 +1638,9 @@ async function syncBookingRealtimeById(
         startTime: booking.startTime,
         endTime: booking.endTime,
         facilityArea: booking.facilityArea,
+        discountType: booking.discountType,
+        discountValue: booking.discountValue,
+        discountReason: booking.discountReason,
       },
       payments,
       rates,
@@ -1659,6 +1682,9 @@ async function maybeSyncAllBookingsToRealtime(force = false) {
         endTime: true,
         status: true,
         isPaid: true,
+        discountType: true,
+        discountValue: true,
+        discountReason: true,
         customerName: true,
         customerPhone: true,
         customerEmail: true,
@@ -1686,6 +1712,9 @@ async function maybeSyncAllBookingsToRealtime(force = false) {
             startTime: row.startTime,
             endTime: row.endTime,
             facilityArea: row.facilityArea,
+            discountType: row.discountType,
+            discountValue: row.discountValue,
+            discountReason: row.discountReason,
           },
           paymentsByBooking.get(row.id) || [],
           courtRates,
@@ -1895,6 +1924,9 @@ function computeBookingFinancials(
     startTime: Date;
     endTime: Date;
     facilityArea: string | null;
+    discountType?: string | null;
+    discountValue?: number | null;
+    discountReason?: string | null;
   },
   payments: BookingPaymentRow[],
   courtRates?: CourtRateMap,
@@ -1903,10 +1935,18 @@ function computeBookingFinancials(
     new Date(booking.startTime),
     new Date(booking.endTime),
   );
-  const totalAmount = Math.max(
+  const subtotalAmount = Math.max(
     0,
     Math.round(totalHours * getCourtRate(booking.facilityArea, courtRates)),
   );
+  const discountType = normalizeText(booking.discountType || "NONE").toUpperCase();
+  const discountValue = booking.discountValue == null ? null : Math.max(0, Math.round(Number(booking.discountValue)));
+  const discountAmount = discountType === "PERCENT" && discountValue != null
+    ? Math.min(subtotalAmount, Math.round(subtotalAmount * Math.min(100, discountValue) / 100))
+    : discountType === "AMOUNT" && discountValue != null
+      ? Math.min(subtotalAmount, discountValue)
+      : 0;
+  const totalAmount = Math.max(0, subtotalAmount - discountAmount);
   const paidAmount = payments
     .filter((row) => row.status === "PAID")
     .reduce((sum, row) => sum + Number(row.amount || 0), 0);
@@ -1932,6 +1972,11 @@ function computeBookingFinancials(
 
   return {
     totalHours,
+    subtotalAmount,
+    discountAmount,
+    discountType,
+    discountValue,
+    discountReason: booking.discountReason ?? null,
     totalAmount,
     paidAmount,
     refundAmount,
@@ -4050,6 +4095,7 @@ async function getInvoicePdf(id: string) {
   const memberName =
     `${row.member?.firstName || ""} ${row.member?.lastName || ""}`.trim();
   const lines = [
+    "INFINITY SPORTS",
     `Infinity Sports Invoice - ${row.number}`,
     `Issue Date: ${new Date(row.issuedAt).toLocaleDateString("en-GB")}`,
     `Due Date: ${row.dueDate ? new Date(row.dueDate).toLocaleDateString("en-GB") : "Not set"}`,
@@ -4111,6 +4157,7 @@ async function getMemberReceiptPdf(receiptId: string, request: NextRequest) {
 
   const { row, userEmail } = loaded;
   const lines = [
+    "INFINITY SPORTS",
     `Infinity Sports Receipt - ${row.receiptId}`,
     `Date: ${new Date(row.dateTimeIssued).toLocaleString("en-GB")}`,
     `Paid For Month: ${row.paymentPeriodKey || "-"}`,
@@ -4184,7 +4231,7 @@ async function createRegistrationReceiptAndUpdatePayment(params: {
 
   const paymentPeriodKey =
     normalizePaymentPeriodKey(params.paymentPeriodKey) ||
-    paymentPeriodKeyFromDate(registration.periodStartsAt ?? registration.createdAt);
+    paymentPeriodKeyFromDate(new Date());
   const paymentMethod = normalizeReceiptPaymentMethod(params.paymentMethod);
   const user = await findOrCreateUserFromRegistration(registration);
 
@@ -4307,6 +4354,17 @@ async function createPackageRegistration(payload: RegistrationInput) {
   if (!packageName) throw new Error("Package is required");
   if (!customerName) throw new Error("Customer name is required");
   if (!customerPhone) throw new Error("Customer phone is required");
+  const allowSharedPhone = Boolean(payload.allowSharedPhone);
+  const samePackagePhone = await prisma.packageRegistration.findMany({
+    where: { packageName, customerPhone },
+    select: { customerName: true },
+  });
+  const samePlayerAlreadyRegistered = samePackagePhone.some(
+    (row) => row.customerName.trim().toLocaleLowerCase() === customerName.toLocaleLowerCase(),
+  );
+  if (samePlayerAlreadyRegistered || (samePackagePhone.length > 0 && !allowSharedPhone)) {
+    throw new Error("Duplicate registration (same package + phone)");
+  }
 
   const packageDefaults = await getPackageDefaults(packageName);
   const basePriceJod =
@@ -4347,13 +4405,6 @@ async function createPackageRegistration(payload: RegistrationInput) {
     throw new Error("Invalid period start date");
   }
   const cycleAnchor = periodStartsAt;
-  const periodEndsAt = computeCyclePeriodEnd(cycleAnchor, durationMonths);
-  const nextPaymentDate = payload.nextPaymentDate
-    ? parseOptionalMembershipDate(payload.nextPaymentDate)
-    : computeCyclePeriodEnd(cycleAnchor, durationMonths);
-  if (payload.nextPaymentDate && !nextPaymentDate) {
-    throw new Error("Invalid next payment date");
-  }
   const sessionsLeft =
     payload.sessionsLeft == null
       ? defaultSessionsLeft
@@ -4366,6 +4417,13 @@ async function createPackageRegistration(payload: RegistrationInput) {
     payload.sessionsPerWeek == null
       ? null
       : Math.max(1, Math.round(Number(payload.sessionsPerWeek) || 1));
+  const periodEndsAt = computeCyclePeriodEnd(cycleAnchor, durationMonths, sessionsLeft, sessionsPerWeek);
+  const nextPaymentDate = payload.nextPaymentDate
+    ? parseOptionalMembershipDate(payload.nextPaymentDate)
+    : periodEndsAt;
+  if (payload.nextPaymentDate && !nextPaymentDate) {
+    throw new Error("Invalid next payment date");
+  }
   const planLabel = normalizeText(payload.planLabel) || packageName;
   const { billingPeriodKey, priceLockedUntil } = billingPeriodFromDate(now);
 
@@ -4437,7 +4495,39 @@ async function createPackageRegistration(payload: RegistrationInput) {
   };
 }
 
+async function unfreezeExpiredPackageRegistrations() {
+  const todayKey = formatAmmanDateKey(new Date());
+  const todayStart = new Date(`${todayKey}T00:00:00.000Z`);
+  const expired = await prisma.packageRegistration.findMany({
+    where: { isFrozen: true, freezeUntilAt: { lt: todayStart } },
+    select: { id: true, frozenAt: true, periodEndsAt: true, nextPaymentDate: true },
+  });
+
+  await Promise.all(expired.map(async (row) => {
+    const now = new Date();
+    const frozenMs = row.frozenAt
+      ? Math.max(0, now.getTime() - row.frozenAt.getTime())
+      : 0;
+    const updated = await prisma.packageRegistration.updateMany({
+      where: { id: row.id, isFrozen: true, freezeUntilAt: { lt: todayStart } },
+      data: {
+        isFrozen: false,
+        frozenAt: null,
+        freezeUntilAt: null,
+        ...(row.periodEndsAt
+          ? { periodEndsAt: new Date(row.periodEndsAt.getTime() + frozenMs) }
+          : {}),
+        ...(row.nextPaymentDate
+          ? { nextPaymentDate: new Date(row.nextPaymentDate.getTime() + frozenMs) }
+          : {}),
+      },
+    });
+    if (updated.count) await syncRegistrationRealtimeById(row.id, "ADMIN");
+  }));
+}
+
 async function listPackageRegistrations(request: NextRequest) {
+  await unfreezeExpiredPackageRegistrations();
   const packageNames = request.nextUrl.searchParams
     .getAll("packageName")
     .flatMap((value) => value.split(","))
@@ -5255,6 +5345,7 @@ async function removeShopItem(id: string) {
 async function bulkCreatePackageRegistrations(request: NextRequest) {
   const body = (await request.json()) as {
     startDate?: string | null;
+    allowSharedParentPhone?: boolean;
     registrations: RegistrationInput[];
   };
 
@@ -5268,7 +5359,7 @@ async function bulkCreatePackageRegistrations(request: NextRequest) {
     row?: number;
     error?: string;
   }> = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
 
   for (let i = 0; i < body.registrations.length; i += 1) {
     const item = body.registrations[i];
@@ -5285,21 +5376,19 @@ async function bulkCreatePackageRegistrations(request: NextRequest) {
       continue;
     }
 
-    if (seen.has(key)) {
-      results.push({
-        success: false,
-        row: i + 1,
-        error: "Duplicate phone in this batch",
-      });
+    const batchName = (item.customerName || "").trim().toLocaleLowerCase();
+    const previousName = seen.get(key);
+    if (previousName && (previousName === batchName || !body.allowSharedParentPhone)) {
+      results.push({ success: false, row: i + 1, error: "Duplicate phone in this batch" });
       continue;
     }
-    seen.add(key);
+    seen.set(key, batchName);
 
     const existing = await prisma.packageRegistration.findFirst({
       where: { packageName: pkg, customerPhone: phone },
-      select: { id: true },
+      select: { id: true, customerName: true },
     });
-    if (existing) {
+    if (existing && (existing.customerName.trim().toLocaleLowerCase() === batchName || !body.allowSharedParentPhone)) {
       results.push({
         success: false,
         row: i + 1,
@@ -5311,6 +5400,7 @@ async function bulkCreatePackageRegistrations(request: NextRequest) {
     try {
       const created = await createPackageRegistration({
         ...item,
+        allowSharedPhone: body.allowSharedParentPhone,
         periodStartsAt: item.periodStartsAt ?? body.startDate ?? null,
       });
       results.push({ success: true, id: created.id, row: i + 1 });
@@ -5385,7 +5475,12 @@ async function renewExistingRegistrationFromOldImport(
     item.durationMonths,
     packageDefaults.durationMonths,
   );
-  const periodEndsAt = computeCyclePeriodEnd(periodStartsAt, durationMonths);
+  const periodEndsAt = computeCyclePeriodEnd(
+    periodStartsAt,
+    durationMonths,
+    item.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
+    existing.sessionsPerWeek,
+  );
   const nextPaymentDate = item.nextPaymentDate
     ? parseOptionalMembershipDate(item.nextPaymentDate)
     : periodEndsAt;
@@ -5684,7 +5779,12 @@ async function bulkCreateForPerson(request: NextRequest) {
           throw new Error("Invalid period start date");
         }
         const cycleAnchor = periodStartsAt;
-        const periodEndsAt = computeCyclePeriodEnd(cycleAnchor, durationMonths);
+        const periodEndsAt = computeCyclePeriodEnd(
+          cycleAnchor,
+          durationMonths,
+          entry.sessionsLeft ?? defaultSessionsLeft,
+          entry.sessionsPerWeek ?? null,
+        );
         const nextPaymentDate = entry.nextPaymentDate
           ? parseOptionalMembershipDate(entry.nextPaymentDate)
           : periodEndsAt;
@@ -5805,6 +5905,7 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     createdBy?: string | null;
     periodStartsAt?: string | null;
     periodEndsAt?: string | null;
+    freezeUntilAt?: string | null;
   };
 
   const existing = await prisma.packageRegistration.findUnique({
@@ -5878,6 +5979,31 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     updateData.planLabel = normalizeText(body.planLabel) || null;
   }
   if (body.isPaid !== undefined) updateData.isPaid = Boolean(body.isPaid);
+
+  if (body.freezeUntilAt !== undefined) {
+    const freezeUntilKey = normalizeText(body.freezeUntilAt);
+    if (!freezeUntilKey) {
+      updateData.freezeUntilAt = null;
+    } else {
+      const parsedFreezeUntil = new Date(`${freezeUntilKey}T00:00:00.000Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(freezeUntilKey) ||
+        Number.isNaN(parsedFreezeUntil.getTime()) ||
+        parsedFreezeUntil.toISOString().slice(0, 10) !== freezeUntilKey
+      ) {
+        return jsonError("Invalid freeze end date");
+      }
+      if (freezeUntilKey < formatAmmanDateKey(new Date())) {
+        return jsonError("Freeze end date cannot be in the past");
+      }
+      updateData.freezeUntilAt = parsedFreezeUntil;
+      if (body.isFrozen === false) {
+        return jsonError("Keep the registration frozen to use an end date");
+      }
+      if (body.isFrozen === undefined) updateData.isFrozen = true;
+      if (!existing.isFrozen) updateData.frozenAt = new Date();
+    }
+  }
 
   const nextPackageName = (updateData.packageName ??
     existing.packageName) as string;
@@ -6073,6 +6199,26 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     }
   }
 
+  if (
+    body.periodEndsAt === undefined &&
+    (body.sessionsLeft !== undefined ||
+      body.sessionsPerWeek !== undefined ||
+      body.periodStartsAt !== undefined ||
+      body.durationMonths !== undefined ||
+      packageChanged)
+  ) {
+    const anchor = updateData.periodStartsAt instanceof Date
+      ? updateData.periodStartsAt
+      : getCycleAnchorDate({ periodStartsAt: existing.periodStartsAt, createdAt: existing.createdAt });
+    const effectiveSessions = Number(updateData.sessionsLeft ?? existing.sessionsLeft ?? nextPackageDefaults?.defaultSessionsLeft ?? 0);
+    const effectiveSessionsPerWeek = updateData.sessionsPerWeek === null
+      ? null
+      : Number(updateData.sessionsPerWeek ?? existing.sessionsPerWeek ?? 0) || null;
+    const computedEnd = computeCyclePeriodEnd(anchor, nextDurationMonths, effectiveSessions, effectiveSessionsPerWeek);
+    updateData.periodEndsAt = computedEnd;
+    if (body.nextPaymentDate === undefined) updateData.nextPaymentDate = computedEnd;
+  }
+
   const validationStart =
     updateData.periodStartsAt instanceof Date
       ? updateData.periodStartsAt
@@ -6096,7 +6242,9 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
   if (body.isFrozen !== undefined) {
     updateData.isFrozen = Boolean(body.isFrozen);
     if (body.isFrozen) {
-      updateData.frozenAt = new Date();
+      updateData.frozenAt = existing.isFrozen && existing.frozenAt
+        ? existing.frozenAt
+        : new Date();
     } else {
       if (existing.frozenAt) {
         const now = new Date();
@@ -6121,6 +6269,7 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
         updateData.periodEndsAt = new Date(currentEnd.getTime() + frozenMs);
       }
       updateData.frozenAt = null;
+      updateData.freezeUntilAt = null;
     }
   }
 
@@ -6336,7 +6485,12 @@ async function reregisterPackage(id: string, request: NextRequest) {
     body.durationMonths,
     packageDefaults.durationMonths,
   );
-  const periodEndsAt = computeCyclePeriodEnd(periodStartsAt, durationMonths);
+  const periodEndsAt = computeCyclePeriodEnd(
+    periodStartsAt,
+    durationMonths,
+    body.sessionsLeft ?? existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
+    body.sessionsPerWeek ?? existing.sessionsPerWeek ?? null,
+  );
   const nextPaymentDate = body.nextPaymentDate
     ? parseOptionalMembershipDate(body.nextPaymentDate)
     : periodEndsAt;
@@ -6403,7 +6557,7 @@ async function reregisterPackage(id: string, request: NextRequest) {
       amountPaid,
       paymentMethod: body.paymentMethod,
       paymentPeriodKey:
-        body.paymentPeriodKey || paymentPeriodKeyFromDate(periodStartsAt),
+        body.paymentPeriodKey || paymentPeriodKeyFromDate(new Date()),
       privateNote: body.privateNote,
       createdBy: body.createdBy ?? "missing-month-registration",
     });
@@ -6451,7 +6605,12 @@ async function startPackageRegistrationCycle(id: string, request: NextRequest) {
     existing.durationMonths,
     packageDefaults.durationMonths,
   );
-  const periodEndsAt = computeCyclePeriodEnd(startedAt, durationMonths);
+  const periodEndsAt = computeCyclePeriodEnd(
+    startedAt,
+    durationMonths,
+    existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
+    existing.sessionsPerWeek,
+  );
   const { billingPeriodKey, priceLockedUntil } = billingPeriodFromDate(startedAt);
 
   const row = await updatePackageRegistrationCompat({
@@ -6512,11 +6671,16 @@ async function recordOldRegistrationMonth(id: string, request: NextRequest) {
     body.durationMonths,
     packageDefaults.durationMonths,
   );
-  const periodEndsAt = computeCyclePeriodEnd(periodStartsAt, durationMonths);
   const sessionsLeft =
     body.sessionsLeft == null
       ? existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft
       : Math.max(0, Math.round(Number(body.sessionsLeft) || 0));
+  const periodEndsAt = computeCyclePeriodEnd(
+    periodStartsAt,
+    durationMonths,
+    sessionsLeft,
+    existing.sessionsPerWeek,
+  );
   const basePriceJod =
     body.basePriceJod != null
       ? clampNonNegative(Number(body.basePriceJod))
@@ -6799,13 +6963,6 @@ async function deleteOldMonthHistoryRecord(historyId: string) {
     return jsonError(error instanceof Error ? error.message : "History entry cannot be deleted", 400);
   }
   if (!entry) return jsonError("History entry not found", 404);
-  if (
-    entry.action !== "OLD_MONTH_RECORDED" &&
-    entry.action !== "IMPORTED_OLD_REGISTRATION"
-  ) {
-    return jsonError("Archived renewal cycles cannot be deleted", 400);
-  }
-
   const receiptId = normalizeText(entry.snapshot?.receiptId);
   if (receiptId) {
     await prisma.receipt.updateMany({
@@ -6849,9 +7006,7 @@ async function markRegistrationPaid(id: string, request: NextRequest) {
     return jsonError("Private note is required");
   const paymentPeriodKey = body.paymentPeriodKey
     ? normalizePaymentPeriodKey(body.paymentPeriodKey)
-    : paymentPeriodKeyFromDate(
-        registration.periodStartsAt ?? registration.createdAt,
-      );
+    : paymentPeriodKeyFromDate(new Date());
   if (!paymentPeriodKey) return jsonError("Invalid paid for month");
 
   await ensureRegistrationProfile(prisma, {
@@ -7631,11 +7786,20 @@ async function updateBookingCourtRates(request: NextRequest) {
 }
 
 async function getBookingOverview(request: NextRequest) {
-  await importPendingMobileBookingsFromFirestore();
-  const [courtRates, rewardPoints] = await Promise.all([
-    getEffectiveCourtRates(),
-    getEffectiveCourtRewardPoints(),
-  ]);
+  // Mobile inbox synchronization is independent of displaying the current
+  // database snapshot. Keep it running, but do not make filter changes wait on
+  // Firestore network latency.
+  void importPendingMobileBookingsFromFirestore();
+  const storedRates = await listStoredCourtRates();
+  const courtRates: CourtRateMap = { ...HOURLY_RATE_BY_COURT };
+  const rewardPoints: CourtRewardPointMap = { ...REWARD_POINTS_BY_COURT };
+  for (const rate of storedRates) {
+    courtRates[rate.courtType] = rate.hourlyRate;
+    rewardPoints[rate.courtType] = Math.max(
+      0,
+      Math.round(Number(rate.rewardPointsPerHour || rewardPoints[rate.courtType] || 0)),
+    );
+  }
   const { start, end } = parseOverviewDateRange(request);
   const companyId = request.nextUrl.searchParams.get("companyId") || undefined;
   const court = (request.nextUrl.searchParams.get("court") || "").trim();
@@ -7671,16 +7835,47 @@ async function getBookingOverview(request: NextRequest) {
     else bookingWhere.status = bookingStatus;
   }
 
-  const bookings = await prisma.booking.findMany({
-    where: bookingWhere,
-    include: {
-      member: { select: { id: true, firstName: true, lastName: true } },
-      class: { select: { id: true, name: true } },
-      coach: { select: { id: true, firstName: true, lastName: true } },
-      company: { select: { id: true, name: true } },
-    },
-    orderBy: { startTime: "asc" },
-  });
+  const [bookings, blockedSlots, exceptionRows] = await Promise.all([
+    prisma.booking.findMany({
+      where: bookingWhere,
+      include: {
+        member: { select: { id: true, firstName: true, lastName: true } },
+        class: { select: { id: true, name: true } },
+        coach: { select: { id: true, firstName: true, lastName: true } },
+        company: { select: { id: true, name: true } },
+      },
+      orderBy: { startTime: "asc" },
+    }),
+    prisma.blockedSlot.findMany({
+      where: {
+        ...(court && court !== "ALL" ? { courtType: court } : {}),
+        ...(labelFilter && labelFilter !== "ALL"
+          ? { label: { contains: labelFilter, mode: "insensitive" } }
+          : {}),
+      },
+      orderBy: [{ dayOfWeek: "asc" }, { time: "asc" }],
+    }),
+    prisma.$queryRawUnsafe(
+      `
+        SELECT "id", "courtType", "date", "openTime", "closeTime", "isClosed", "reason"
+        FROM "AvailabilityException"
+        WHERE "date" BETWEEN $1::date AND $2::date
+        ${court && court !== "ALL" ? `AND "courtType" = $3` : ""}
+        ORDER BY "date" ASC
+      `,
+      ...(court && court !== "ALL"
+        ? [toIsoDate(start), toIsoDate(end), court]
+        : [toIsoDate(start), toIsoDate(end)]),
+    ) as Promise<Array<{
+      id: string;
+      courtType: string;
+      date: Date | string;
+      openTime: string | null;
+      closeTime: string | null;
+      isClosed: boolean;
+      reason: string | null;
+    }>>,
+  ]);
 
   const payments = await listPaymentsForBookingIds(
     bookings.map((row) => row.id),
@@ -7698,6 +7893,9 @@ async function getBookingOverview(request: NextRequest) {
         startTime: row.startTime,
         endTime: row.endTime,
         facilityArea: row.facilityArea,
+        discountType: row.discountType,
+        discountValue: row.discountValue,
+        discountReason: row.discountReason,
       },
       paymentsByBooking.get(row.id) || [],
       courtRates,
@@ -7773,38 +7971,6 @@ async function getBookingOverview(request: NextRequest) {
 
   const rowIds = new Set(rows.map((row) => row.id));
   const filteredPayments = payments.filter((row) => rowIds.has(row.bookingId));
-
-  const blockedSlots = await prisma.blockedSlot.findMany({
-    where: {
-      ...(court && court !== "ALL" ? { courtType: court } : {}),
-      ...(labelFilter && labelFilter !== "ALL"
-        ? { label: { contains: labelFilter, mode: "insensitive" } }
-        : {}),
-    },
-    orderBy: [{ dayOfWeek: "asc" }, { time: "asc" }],
-  });
-
-  await ensureBookingInfrastructure();
-  const exceptionRows = (await prisma.$queryRawUnsafe(
-    `
-      SELECT "id", "courtType", "date", "openTime", "closeTime", "isClosed", "reason"
-      FROM "AvailabilityException"
-      WHERE "date" BETWEEN $1::date AND $2::date
-      ${court && court !== "ALL" ? `AND "courtType" = $3` : ""}
-      ORDER BY "date" ASC
-    `,
-    ...(court && court !== "ALL"
-      ? [toIsoDate(start), toIsoDate(end), court]
-      : [toIsoDate(start), toIsoDate(end)]),
-  )) as Array<{
-    id: string;
-    courtType: string;
-    date: Date | string;
-    openTime: string | null;
-    closeTime: string | null;
-    isClosed: boolean;
-    reason: string | null;
-  }>;
 
   const calendarEvents: Array<Record<string, unknown>> = [];
   for (const row of rows) {
@@ -8035,8 +8201,9 @@ async function getBookingOverview(request: NextRequest) {
     })
     .sort(compareByDateDesc);
 
-  await syncBookingRealtimeCourts(courtRates, rewardPoints);
-  await maybeSyncAllBookingsToRealtime();
+  // Keep this read endpoint read-only and responsive. Firestore synchronization
+  // is performed by booking mutations and the dedicated sync paths; doing it on
+  // every overview request made filter changes wait on external writes.
 
   return NextResponse.json({
     range: { start: start.toISOString(), end: end.toISOString() },
@@ -8097,6 +8264,9 @@ async function getBookingPayments(bookingId: string) {
       startTime: booking.startTime,
       endTime: booking.endTime,
       facilityArea: booking.facilityArea,
+      discountType: booking.discountType,
+      discountValue: booking.discountValue,
+      discountReason: booking.discountReason,
     },
     payments,
     courtRates,
@@ -8141,6 +8311,9 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
       endTime: true,
       facilityArea: true,
       isPaid: true,
+      discountType: true,
+      discountValue: true,
+      discountReason: true,
     },
   });
   if (!booking) return jsonError("Booking not found", 404);
@@ -8170,6 +8343,9 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
       startTime: booking.startTime,
       endTime: booking.endTime,
       facilityArea: booking.facilityArea,
+      discountType: booking.discountType,
+      discountValue: booking.discountValue,
+      discountReason: booking.discountReason,
     },
     payments,
     courtRates,
@@ -8257,6 +8433,9 @@ async function getBookingCustomerProfile(customerKey: string) {
         startTime: row.startTime,
         endTime: row.endTime,
         facilityArea: row.facilityArea,
+        discountType: row.discountType,
+        discountValue: row.discountValue,
+        discountReason: row.discountReason,
       },
       paymentsByBooking.get(row.id) || [],
       courtRates,
@@ -9003,6 +9182,15 @@ async function dispatchPost(request: NextRequest, params: Params) {
       notes: notesWithNoShow,
     };
 
+    const discountType = normalizeText(body.discountType || "NONE").toUpperCase();
+    const discountValue = body.discountValue == null || body.discountValue === "" ? null : Number(body.discountValue);
+    if (!["NONE", "PERCENT", "AMOUNT"].includes(discountType)) return jsonError("Invalid discount type");
+    if (discountValue != null && (!Number.isFinite(discountValue) || discountValue < 0 || (discountType === "PERCENT" && discountValue > 100))) return jsonError("Invalid discount value");
+    if (discountType !== "NONE" && discountValue == null) return jsonError("Discount value is required");
+    data.discountType = discountType;
+    data.discountValue = discountType === "NONE" || discountValue == null ? null : Math.round(discountValue);
+    data.discountReason = discountType === "NONE" ? null : normalizeText(body.discountReason) || null;
+
     const classId =
       extractConnectId(body, "class") || extractConnectId(body, "classId");
     const coachId =
@@ -9268,6 +9456,17 @@ async function dispatchPatch(request: NextRequest, params: Params) {
       ) as any;
     }
     if (body.isPaid !== undefined) data.isPaid = Boolean(body.isPaid);
+    if (body.discountType !== undefined || body.discountValue !== undefined || body.discountReason !== undefined) {
+      const discountType = normalizeText(body.discountType ?? existing.discountType ?? "NONE").toUpperCase();
+      const rawValue = body.discountValue === "" ? null : body.discountValue;
+      const discountValue = rawValue == null ? (body.discountType === undefined ? existing.discountValue : null) : Number(rawValue);
+      if (!["NONE", "PERCENT", "AMOUNT"].includes(discountType)) return jsonError("Invalid discount type");
+      if (discountValue != null && (!Number.isFinite(discountValue) || discountValue < 0 || (discountType === "PERCENT" && discountValue > 100))) return jsonError("Invalid discount value");
+      if (discountType !== "NONE" && discountValue == null) return jsonError("Discount value is required");
+      data.discountType = discountType;
+      data.discountValue = discountType === "NONE" || discountValue == null ? null : Math.round(discountValue);
+      data.discountReason = discountType === "NONE" ? null : (normalizeText(body.discountReason ?? existing.discountReason) || null);
+    }
     if (body.notes !== undefined)
       data.notes = (body.notes as string | null) ?? null;
     if (body.customerName !== undefined)

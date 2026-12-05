@@ -33,7 +33,7 @@ export function Input({
         id={id}
         className={clsx(
           "control-field",
-          error ? "border-ui-danger bg-red-50" : "border-ui-border bg-white text-ui-textPrimary",
+          error ? "border-ui-danger bg-ui-danger/10" : "border-ui-border bg-ui-surface text-ui-textPrimary",
           className
         )}
         {...props}
@@ -70,7 +70,7 @@ export function Textarea({
         id={id}
         className={clsx(
           "control-field min-h-28 resize-none py-3",
-          error ? "border-ui-danger bg-red-50" : "border-ui-border bg-white text-ui-textPrimary",
+          error ? "border-ui-danger bg-ui-danger/10" : "border-ui-border bg-ui-surface text-ui-textPrimary",
           className
         )}
         {...props}
@@ -111,7 +111,7 @@ export function Select({
         id={id}
         className={clsx(
           "control-field",
-          error ? "border-ui-danger bg-red-50" : "border-ui-border bg-white text-ui-textPrimary",
+          error ? "border-ui-danger bg-ui-danger/10" : "border-ui-border bg-ui-surface text-ui-textPrimary",
           className
         )}
         {...props}

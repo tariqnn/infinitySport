@@ -198,7 +198,7 @@ export function ReRegisterModal({
       size="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div> : null}
+        {error ? <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div> : null}
 
         <div className="grid gap-3 rounded-lg border border-ui-border bg-ui-softBg/50 px-3 py-3 text-sm text-ui-textPrimary sm:grid-cols-2">
           <div>
@@ -211,7 +211,7 @@ export function ReRegisterModal({
             <div className="font-semibold">{registration.packageName}</div>
             <div className="text-ui-textMuted">{registration.customerEmail || 'No email'}</div>
           </div>
-          <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 sm:col-span-2">
+          <div className="rounded-lg border border-brand-tealAccent/30 bg-brand-tealAccent/10 px-3 py-2 text-sm text-brand-tealAccent sm:col-span-2">
             Current cycle stays at Cycle {registration.currentCycle ?? 1}. Added rows become old-month history records and optional historical receipts.
           </div>
         </div>
@@ -308,7 +308,7 @@ export function ReRegisterModal({
                       <button
                         type="button"
                         onClick={() => removeRow(row.id)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ui-textMuted hover:bg-red-50 hover:text-red-600"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ui-textMuted hover:bg-ui-danger/10 hover:text-ui-danger"
                         aria-label="Remove old month row"
                       >
                         <TrashIcon className="h-4 w-4" />

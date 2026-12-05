@@ -64,7 +64,7 @@ export function CancelSessionDayModal({
         <p className="text-sm text-ui-textMuted">
           Sessions on this date will not decrement remaining sessions for registered students.
         </p>
-        {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
         <Select
           label="Package"
           value={packageName}

@@ -610,6 +610,7 @@ export function RegistrationsPageClient({
                 ...x,
                 isFrozen: updated.isFrozen,
                 frozenAt: updated.frozenAt ?? null,
+                freezeUntilAt: updated.freezeUntilAt ?? null,
                 periodEndsAt: updated.periodEndsAt ?? null,
               }
             : x
@@ -729,7 +730,12 @@ export function RegistrationsPageClient({
   }
 
   function renderRemainingShort(row: Registration) {
-    if (row.isFrozen) return <Badge variant="neutral">Frozen</Badge>;
+    if (row.isFrozen) return (
+      <span>
+        <Badge variant="neutral">Frozen</Badge>
+        {row.freezeUntilAt ? <span className="mt-1 block text-xs text-ui-textMuted">Through {new Date(row.freezeUntilAt).toLocaleDateString()}</span> : null}
+      </span>
+    );
     const end = getPeriodEnd(row);
     const sessions = getSessionsRemaining(row);
     if (!isCycleStarted(row)) {
@@ -982,7 +988,7 @@ export function RegistrationsPageClient({
                 variant="secondary"
                 onClick={() => setWhatsAppModalOpen(true)}
                 leadingIcon={<ChatBubbleLeftRightIcon className="h-4 w-4" />}
-                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                className="border-ui-success/30 text-ui-success hover:bg-ui-success/10"
               >
                 Message players{selectedCount ? ` (${selectedCount} selected)` : ''}
               </Button>
@@ -999,7 +1005,7 @@ export function RegistrationsPageClient({
                 isLoading={sendingToCashBook}
                 disabled={selectedCount === 0 || sendingToCashBook}
                 leadingIcon={<BanknotesIcon className="h-4 w-4" />}
-                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                className="border-ui-success/30 text-ui-success hover:bg-ui-success/10"
               >
                 Copy selected to Cash Book{selectedCount ? ` (${selectedCount})` : ''}
               </Button>
@@ -1043,14 +1049,19 @@ export function RegistrationsPageClient({
                         : 'UNKNOWN';
 
                   const remainingDisplay = (() => {
-                    if (r.isFrozen) return 'Frozen';
+                    if (r.isFrozen) return r.freezeUntilAt ? `Frozen through ${r.freezeUntilAt.slice(0, 10)}` : 'Frozen';
                     if (isNewCycleDue(r as Registration)) return 'New cycle due';
                     if (sessions) {
                       if (sessions.remaining <= 0) return 'No sessions left';
                       return `${sessions.remaining}/${sessions.total} sessions`;
                     }
                     if (daysRemaining != null) {
-                      return daysRemaining <= 0 ? 'Expired' : `${daysRemaining} days`;
+                      if (daysRemaining <= 0) return 'Expired';
+                      const months = Math.floor(daysRemaining / 30);
+                      const days = daysRemaining % 30;
+                      if (months === 0) return `${daysRemaining} days`;
+                      if (days === 0) return `${months} month${months === 1 ? '' : 's'}`;
+                      return `${months} month${months === 1 ? '' : 's'} ${days} days`;
                     }
                     return '';
                   })();
@@ -1080,6 +1091,7 @@ export function RegistrationsPageClient({
                     daysRemaining: daysRemaining != null ? String(daysRemaining) : '',
                     remainingDisplay,
                     isFrozen: r.isFrozen ? 'Yes' : 'No',
+                    freezeUntilAt: r.freezeUntilAt || '',
                     registeredDate: formatDateForExcel(createdAt),
                     registeredTime: formatTimeForExcel(createdAt),
                     registeredDateTime: formatDateTimeForExcel(createdAt),
@@ -1109,6 +1121,7 @@ export function RegistrationsPageClient({
                   'daysRemaining',
                   'remainingDisplay',
                   'isFrozen',
+                  'freezeUntilAt',
                   'registeredDate',
                   'registeredTime',
                   'registeredDateTime',
@@ -1138,8 +1151,8 @@ export function RegistrationsPageClient({
             <div
               className={`mx-5 mb-4 rounded-xl border px-4 py-3 text-sm font-medium ${
                 cashBookCopyError
-                  ? 'border-red-200 bg-red-50 text-red-700'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  ? 'border-ui-danger/30 bg-ui-danger/10 text-ui-danger'
+                  : 'border-ui-success/30 bg-ui-success/10 text-ui-success'
               }`}
               role="status"
             >
@@ -1148,7 +1161,7 @@ export function RegistrationsPageClient({
           )}
           <div className="max-h-[65vh] overflow-auto">
             <table className="min-w-[1180px] w-full border-collapse text-left table-fixed" style={{ tableLayout: 'fixed' }}>
-              <thead className="sticky top-0 z-10 border-b border-ui-border bg-slate-50 shadow-sm">
+              <thead className="registrations-table-header sticky top-0 z-10 border-b border-ui-border bg-[#101c2b] shadow-md">
                 <tr>
                   <th className="w-[52px] min-w-[52px] px-4 py-3 text-center text-sm font-semibold text-ui-textPrimary whitespace-nowrap">
                     <input
@@ -1188,7 +1201,7 @@ export function RegistrationsPageClient({
                       Remaining{renderSortLabel('remaining')}
                     </button>
                   </th>
-                  <th className="w-[72px] min-w-[72px] sticky right-0 z-30 border-l border-ui-border bg-slate-50 px-2 py-3 text-center text-sm font-semibold text-ui-textPrimary whitespace-nowrap shadow-[-6px_0_10px_rgba(15,23,42,0.06)]">Actions</th>
+                  <th className="w-[72px] min-w-[72px] border-l border-ui-border px-2 py-3 text-center text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ui-border">
@@ -1208,7 +1221,7 @@ export function RegistrationsPageClient({
                   const renewalDue = isNewCycleDue(row);
                   const paymentStatus = getPaymentStatus(row);
                   return (
-                    <tr key={row.id} className="group hover:bg-slate-50/70">
+                    <tr key={row.id} className="group hover:bg-ui-subtle/70">
                       <td className="px-4 py-3 text-center">
                         <input
                           type="checkbox"
@@ -1236,7 +1249,7 @@ export function RegistrationsPageClient({
                               type="button"
                               onClick={() => handleStartCycle(row)}
                               disabled={startingCycleId === row.id}
-                              className="inline-flex min-h-[32px] items-center rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                              className="inline-flex min-h-[32px] items-center rounded-lg bg-ui-success text-[#062016] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-ui-success/90 disabled:cursor-not-allowed disabled:opacity-60"
                               aria-label={`Start cycle for ${row.customerName}`}
                             >
                               {startingCycleId === row.id ? 'Starting...' : 'Start'}
@@ -1246,7 +1259,7 @@ export function RegistrationsPageClient({
                               type="button"
                               onClick={() => handleStartNewCycle(row)}
                               disabled={startingCycleId === row.id}
-                              className="inline-flex min-h-[32px] items-center rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                              className="inline-flex min-h-[32px] items-center rounded-lg bg-ui-success text-[#062016] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-ui-success/90 disabled:cursor-not-allowed disabled:opacity-60"
                               aria-label={`Start new cycle for ${row.customerName}`}
                             >
                               {startingCycleId === row.id ? 'Starting...' : 'New cycle'}
@@ -1273,7 +1286,7 @@ export function RegistrationsPageClient({
                             {paymentStatus === 'PAID' ? 'Paid' : paymentStatus === 'PARTIAL' ? 'Partial' : 'Unpaid'}
                           </Badge>
                           {renewalDue ? (
-                            <span className="text-xs font-medium text-red-600">New cycle due</span>
+                            <span className="text-xs font-medium text-ui-danger">New cycle due</span>
                           ) : null}
                           {collected > 0 && (
                             <span className="text-xs text-ui-textMuted">
@@ -1291,10 +1304,10 @@ export function RegistrationsPageClient({
                         ) : null}
                       </td>
                       <td className="px-4 py-3 min-w-0">{renderRemainingShort(row)}</td>
-                      <td className="sticky right-0 z-20 w-[72px] min-w-[72px] border-l border-ui-border bg-white px-2 py-3 text-center shadow-[-6px_0_10px_rgba(15,23,42,0.04)] group-hover:bg-slate-50">
+                      <td className="w-[72px] min-w-[72px] border-l border-ui-border px-2 py-3 text-center">
                         <DropdownMenu.Root>
                           <DropdownMenu.Trigger asChild>
-                            <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted outline-none transition hover:bg-white hover:text-ui-textPrimary focus-visible:ring-2 focus-visible:ring-brand-blue-primary/40" aria-label={`Actions for ${row.customerName}`}>
+                            <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#17263a] text-white shadow-sm outline-none transition-colors hover:bg-[#243a52] focus-visible:ring-2 focus-visible:ring-brand-blue-primary/50" aria-label={`Actions for ${row.customerName}`}>
                               <EllipsisVerticalIcon className="h-5 w-5" />
                             </button>
                           </DropdownMenu.Trigger>
@@ -1305,7 +1318,7 @@ export function RegistrationsPageClient({
                               sideOffset={8}
                               avoidCollisions
                               collisionPadding={12}
-                              className="z-[60] min-w-[14rem] rounded-lg border border-ui-border bg-white py-1 shadow-lg focus:outline-none"
+                              className="z-[60] min-w-[14rem] rounded-lg border border-white/15 bg-[#101c2b] py-1 text-white shadow-2xl focus:outline-none"
                             >
                               {!renewalDue && paymentStatus !== 'PAID' && (
                                 <DropdownMenu.Item
@@ -1325,7 +1338,7 @@ export function RegistrationsPageClient({
                               )}
                               {false && !renewalDue && (paymentStatus === 'PAID' || paymentStatus === 'PARTIAL') && (
                                 <DropdownMenu.Item
-                                  className="cursor-pointer px-4 py-2 text-sm text-amber-700 outline-none hover:bg-amber-50 data-[highlighted]:bg-amber-50 disabled:opacity-50"
+                                  className="cursor-pointer px-4 py-2 text-sm text-ui-warning outline-none hover:bg-ui-warning/10 data-[highlighted]:bg-ui-warning/10 disabled:opacity-50"
                                   onSelect={() => handleMarkUnpaid(row)}
                                   disabled={markingUnpaidId === row.id}
                                 >
@@ -1354,7 +1367,7 @@ export function RegistrationsPageClient({
                                   <DropdownMenu.SubContent
                                     sideOffset={8}
                                     alignOffset={-4}
-                                    className="z-[70] min-w-[13rem] rounded-lg border border-ui-border bg-white py-1 shadow-lg focus:outline-none"
+                                    className="z-[70] min-w-[13rem] rounded-lg border border-white/15 bg-[#101c2b] py-1 text-white shadow-2xl focus:outline-none"
                                   >
                                     <DropdownMenu.Item
                                       className="cursor-pointer px-4 py-2 text-sm text-ui-textPrimary outline-none hover:bg-ui-softBg data-[highlighted]:bg-ui-softBg disabled:opacity-50"
@@ -1386,7 +1399,7 @@ export function RegistrationsPageClient({
                                       <>
                                         <DropdownMenu.Separator className="my-1 h-px bg-ui-border" />
                                         <DropdownMenu.Item
-                                          className="cursor-pointer px-4 py-2 text-sm text-amber-700 outline-none hover:bg-amber-50 data-[highlighted]:bg-amber-50 disabled:opacity-50"
+                                          className="cursor-pointer px-4 py-2 text-sm text-ui-warning outline-none hover:bg-ui-warning/10 data-[highlighted]:bg-ui-warning/10 disabled:opacity-50"
                                           onSelect={() => handleMarkUnpaid(row)}
                                           disabled={markingUnpaidId === row.id}
                                         >
@@ -1406,7 +1419,7 @@ export function RegistrationsPageClient({
                                   <DropdownMenu.SubContent
                                     sideOffset={8}
                                     alignOffset={-4}
-                                    className="z-[70] min-w-[13rem] rounded-lg border border-ui-border bg-white py-1 shadow-lg focus:outline-none"
+                                    className="z-[70] min-w-[13rem] rounded-lg border border-ui-border bg-ui-surface py-1 shadow-lg focus:outline-none"
                                   >
                                     <DropdownMenu.Item
                                       className="cursor-pointer px-4 py-2 text-sm text-indigo-700 outline-none hover:bg-indigo-50 data-[highlighted]:bg-indigo-50"
@@ -1428,7 +1441,7 @@ export function RegistrationsPageClient({
                               </DropdownMenu.Sub>
                               <DropdownMenu.Separator className="my-1 h-px bg-ui-border" />
                               <DropdownMenu.Item
-                                className="cursor-pointer px-4 py-2 text-sm text-red-600 outline-none hover:bg-red-50 data-[highlighted]:bg-red-50 disabled:opacity-50"
+                                className="cursor-pointer px-4 py-2 text-sm text-ui-danger outline-none hover:bg-ui-danger/10 data-[highlighted]:bg-ui-danger/10 disabled:opacity-50"
                                 onSelect={() => handleDelete(row)}
                                 disabled={deletingId === row.id}
                               >
@@ -1664,7 +1677,7 @@ export function RegistrationsPageClient({
       />
 
       {bulkCreatedCount != null && bulkCreatedCount > 0 && (
-        <div className="fixed bottom-6 right-6 z-[100] rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800 shadow-lg">
+        <div className="fixed bottom-6 right-6 z-[100] rounded-lg border border-ui-success/30 bg-ui-success/10 px-4 py-3 text-sm font-medium text-ui-success shadow-lg">
           Created {bulkCreatedCount} registration{bulkCreatedCount !== 1 ? 's' : ''}
         </div>
       )}

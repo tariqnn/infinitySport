@@ -13,7 +13,7 @@ export function Card({
   return (
     <div
       className={clsx(
-        "rounded-2xl border-2 border-ui-border bg-white shadow-[0_2px_6px_rgba(15,23,42,0.04)]",
+        "portal-card rounded-2xl border border-ui-border bg-ui-surface shadow-[0_2px_6px_rgba(15,23,42,0.04)]",
         hover && "transition hover:-translate-y-[2px] hover:shadow-[0_10px_28px_rgba(15,23,42,0.10)]",
         className
       )}

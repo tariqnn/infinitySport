@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Button, Card, Table } from '@infinity/ui';
 import { getNews } from '@infinity/mock-api';
 import type { NewsItem } from '@infinity/types';
 import { updatePinAction } from './actions';
 import { NewsEditor } from './NewsEditor';
 import { CreateNewsModal } from '../_components/CreateNewsModal';
+import { Button, Card, CardBody, CardHeader, DataTable, PageHeader } from '../_components/ui';
 
 
 type NewsRow = {
@@ -21,13 +21,8 @@ type NewsRow = {
 export default function NewsPage() {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
   useEffect(() => {
-    getNews().then(data => {
-      setNews(data);
-      setLoading(false);
-    });
+    setNews(getNews());
   }, [isModalOpen]);
 
   const rows: NewsRow[] = news.map((item) => ({
@@ -40,19 +35,20 @@ export default function NewsPage() {
   }));
 
   return (
-    <div className="space-y-12">
-      <Card 
-        title="Publish news" 
-        description="Create an announcement for staff and coaches."
-        actions={
-          <Button onClick={() => setIsModalOpen(true)} className="btn-gradient">
-            Publish News
-          </Button>
-        }
+    <div className="space-y-6">
+      <PageHeader
+        title="News"
+        subtitle="Publish and manage announcements for staff and coaches."
+        actions={<Button onClick={() => setIsModalOpen(true)}>Publish news</Button>}
       />
 
-      <Card title="News feed" description="Manage existing announcements">
-        <Table
+      <Card>
+        <CardHeader className="px-5 py-4">
+          <h2 className="text-lg font-semibold text-ui-textPrimary">News feed</h2>
+          <p className="mt-1 text-sm text-ui-textMuted">Manage current announcements.</p>
+        </CardHeader>
+        <CardBody className="p-0">
+        <DataTable
           rows={rows}
           columns={[
             { id: 'title', header: 'Title' },
@@ -65,7 +61,7 @@ export default function NewsPage() {
                 <form action={updatePinAction} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={row.id} />
                   <input type="checkbox" name="pinned" defaultChecked={row.pinned === 'Yes'} />
-                  <Button size="sm" type="submit" variant="outline">
+                  <Button size="sm" type="submit" variant="secondary">
                     Save
                   </Button>
                 </form>
@@ -78,6 +74,7 @@ export default function NewsPage() {
             }
           ]}
         />
+        </CardBody>
       </Card>
 
       <CreateNewsModal open={isModalOpen} onClose={() => setIsModalOpen(false)} />

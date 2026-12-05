@@ -26,6 +26,11 @@ interface Booking {
   createdAt: string;
   hourlyRate?: number;
   totalAmount?: number;
+  subtotalAmount?: number;
+  discountType?: string;
+  discountValue?: number | null;
+  discountAmount?: number;
+  discountReason?: string | null;
   totalHours?: number;
 }
 
@@ -45,6 +50,9 @@ type EditForm = {
   facilityArea: string;
   startTime: string;
   endTime: string;
+  discountType: string;
+  discountValue: string;
+  discountReason: string;
 };
 
 type ActionMenuPosition = {
@@ -396,6 +404,10 @@ export function BookingsManager() {
     const totalAmountForReceipt = Number.isFinite(booking.totalAmount)
       ? Number(booking.totalAmount)
       : Math.max(0, Math.round(totalHoursForReceipt * ratePerHour));
+    const subtotalForReceipt = Number.isFinite(booking.subtotalAmount)
+      ? Number(booking.subtotalAmount)
+      : totalAmountForReceipt + Number(booking.discountAmount || 0);
+    const discountForReceipt = Math.max(0, subtotalForReceipt - totalAmountForReceipt);
     const issuedAt = `${formatDate(booking.createdAt)} ${formatTime(booking.createdAt)}`;
     const paidToDate = booking.isPaid ? totalAmountForReceipt : 0;
     const remaining = Math.max(0, totalAmountForReceipt - paidToDate);
@@ -412,6 +424,7 @@ export function BookingsManager() {
         .sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm; box-sizing: border-box; }
         .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
         .logo { display:flex; align-items:center; gap:10px; }
+        .logo img { width:48px; height:48px; object-fit:contain; }
         .logo-badge { width:44px; height:44px; border-radius:10px; background:#003DA5; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; }
         .muted { color:#475569; }
         .line { height:1px; background:#cbd5e1; margin:18px 0; }
@@ -429,7 +442,7 @@ export function BookingsManager() {
       <div class="sheet">
         <div class="top">
           <div class="logo">
-            <div class="logo-badge">IS</div>
+            <img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" />
             <div>
               <div style="font-size:15px; font-weight:800">${escapeHtml(RECEIPT_COMPANY.name)}</div>
               <div class="muted" style="font-size:12px">${escapeHtml(RECEIPT_COMPANY.address)}</div>
@@ -467,13 +480,16 @@ export function BookingsManager() {
           <thead><tr><th>Description</th><th style="text-align:right">Amount</th></tr></thead>
           <tbody>
             <tr>
-              <td>Booking total - ${escapeHtml(booking.id)}</td>
-              <td style="text-align:right; font-weight:700">${totalAmountForReceipt.toFixed(2)} JOD</td>
+              <td>Booking subtotal - ${escapeHtml(booking.id)}</td>
+              <td style="text-align:right; font-weight:700">${subtotalForReceipt.toFixed(2)} JOD</td>
             </tr>
+            ${discountForReceipt > 0 ? `<tr><td>Discount${booking.discountReason ? ` - ${escapeHtml(booking.discountReason)}` : ''}</td><td style="text-align:right; font-weight:700">-${discountForReceipt.toFixed(2)} JOD</td></tr>` : ''}
           </tbody>
         </table>
 
         <div class="totals">
+          <div class="totals-row"><span class="muted">Subtotal</span><strong>${subtotalForReceipt.toFixed(2)} JOD</strong></div>
+          ${discountForReceipt > 0 ? `<div class="totals-row"><span class="muted">Discount</span><strong>-${discountForReceipt.toFixed(2)} JOD</strong></div>` : ''}
           <div class="totals-row"><span class="muted">Booking Total</span><strong>${totalAmountForReceipt.toFixed(2)} JOD</strong></div>
           <div class="totals-row"><span class="muted">Paid to Date</span><strong>${paidToDate.toFixed(2)} JOD</strong></div>
           <div class="totals-row"><span class="muted">Remaining</span><strong>${remaining.toFixed(2)} JOD</strong></div>
@@ -505,6 +521,9 @@ export function BookingsManager() {
       facilityArea: booking.facilityArea ?? '',
       startTime: toDateTimeInputValue(booking.startTime),
       endTime: toDateTimeInputValue(booking.endTime),
+      discountType: booking.discountType || 'NONE',
+      discountValue: booking.discountValue == null ? '' : String(booking.discountValue),
+      discountReason: booking.discountReason || '',
     });
   }
 
@@ -721,9 +740,13 @@ export function BookingsManager() {
                         <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-[var(--text-primary)]">
                           {formatCurrency(totalAmount)}
                         </span>
-                        <div className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">
-                          {hourlyRate.toFixed(0)} JOD/h
-                        </div>
+                        {Number(booking.discountAmount || 0) > 0 ? (
+                          <div className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">
+                            <span className="line-through">{formatCurrency(Number(booking.subtotalAmount || totalAmount))}</span> · save {formatCurrency(Number(booking.discountAmount))}
+                          </div>
+                        ) : (
+                          <div className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">{hourlyRate.toFixed(0)} JOD/h</div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
@@ -844,7 +867,7 @@ export function BookingsManager() {
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setEditing(null)} role="presentation">
-          <div className="glass-card w-full max-w-md p-6 shadow-lg" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="edit-booking-title">
+          <div className="glass-card max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto p-6 shadow-lg" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="edit-booking-title">
             <h3 id="edit-booking-title" className="text-lg font-bold text-[var(--text-primary)]">Edit booking</h3>
             <form action={editAction} className="mt-4 space-y-4">
               <input type="hidden" name="bookingId" value={editing.bookingId} />
@@ -906,6 +929,22 @@ export function BookingsManager() {
                   className={`w-full rounded-xl border bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:outline-none focus:ring-2 ${availabilityInputToneClass}`}
                   placeholder="e.g. Court 1"
                 />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount type</label>
+                  <select name="discountType" value={editing.discountType} onChange={(e) => setEditing((f) => (f ? { ...f, discountType: e.target.value } : null))} className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)]">
+                    <option value="NONE">No discount</option><option value="PERCENT">Percentage</option><option value="AMOUNT">Fixed amount (JOD)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount value</label>
+                  <input type="number" min="0" max={editing.discountType === 'PERCENT' ? 100 : undefined} step="1" name="discountValue" value={editing.discountValue} onChange={(e) => setEditing((f) => (f ? { ...f, discountValue: e.target.value } : null))} disabled={editing.discountType === 'NONE'} placeholder={editing.discountType === 'PERCENT' ? 'e.g. 10%' : 'JOD'} className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] disabled:opacity-50" />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount note</label>
+                <input name="discountReason" value={editing.discountReason} onChange={(e) => setEditing((f) => (f ? { ...f, discountReason: e.target.value } : null))} disabled={editing.discountType === 'NONE'} placeholder="Optional reason" className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] disabled:opacity-50" />
               </div>
               <div className={`rounded-xl border px-3 py-2 text-sm ${availabilityToneClass}`}>
                 <p className="font-semibold">Live overlap check</p>

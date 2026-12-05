@@ -100,11 +100,11 @@ export function CreatePlayerAccountModal({ open, onClose, registration }: Props)
     >
       {result ? (
         <div className="space-y-4">
-          <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-            <p className="font-semibold text-green-800">
+          <div className="rounded-lg border border-ui-success/30 bg-ui-success/10 p-4">
+            <p className="font-semibold text-ui-success">
               {result.created ? 'Player account created successfully' : 'Player account reset successfully'}
             </p>
-            <p className="mt-1 text-sm text-green-700">
+            <p className="mt-1 text-sm text-ui-success">
               Share these credentials with the player.
             </p>
           </div>
@@ -175,7 +175,7 @@ export function CreatePlayerAccountModal({ open, onClose, registration }: Props)
           />
 
           {error ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            <div className="rounded-lg border border-ui-danger/30 bg-ui-danger/10 p-3 text-sm text-ui-danger">
               {error}
             </div>
           ) : null}

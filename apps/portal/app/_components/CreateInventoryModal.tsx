@@ -73,14 +73,14 @@ export function CreateInventoryModal({ open, onClose, companyId }: { open: boole
       <Modal open={open} onClose={onClose} title="New Purchase Order / Inventory Item">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
 
         {!currentCompanyId && (
-          <div className="rounded-lg bg-blue-50 p-4 border border-blue-200">
-            <p className="text-sm text-blue-800 mb-3">No company found. Please create a company first to add inventory items.</p>
+          <div className="rounded-lg bg-brand-tealAccent/10 p-4 border border-brand-tealAccent/30">
+            <p className="text-sm text-brand-tealAccent mb-3">No company found. Please create a company first to add inventory items.</p>
             <Button type="button" onClick={() => setShowCompanyModal(true)} className="w-full">
               Create Company
             </Button>
@@ -88,24 +88,24 @@ export function CreateInventoryModal({ open, onClose, companyId }: { open: boole
         )}
         
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Item Name *</label>
-          <input name="name" required placeholder="e.g. Match basketballs" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Item Name *</label>
+          <input name="name" required placeholder="e.g. Match basketballs" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-          <input name="category" placeholder="e.g. Equipment, Supplies" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Category</label>
+          <input name="category" placeholder="e.g. Equipment, Supplies" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Quantity *</label>
-          <input name="quantity" type="number" required min="0" defaultValue="0" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Quantity *</label>
+          <input name="quantity" type="number" required min="0" defaultValue="0" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
-          <input name="location" placeholder="e.g. Equipment room, Court 1" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Location</label>
+          <input name="location" placeholder="e.g. Equipment room, Court 1" className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-          <textarea name="notes" rows={3} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900" />
+          <label className="block text-sm font-medium text-ui-textMuted mb-1">Notes</label>
+          <textarea name="notes" rows={3} className="w-full rounded-lg border border-ui-border px-3 py-2 text-ui-textPrimary" />
         </div>
         
         <div className="flex justify-end gap-3 pt-4">

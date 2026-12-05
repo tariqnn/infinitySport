@@ -204,7 +204,7 @@ export function RegisterPersonMultiPackageModal({
 
   return (
     <Modal open={open} onClose={onClose} title="Add package(s) to player" size="xl">
-      {error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+      {error && <div className="mb-4 rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div>}
 
       {step === 1 && (
         <>
@@ -332,7 +332,7 @@ export function RegisterPersonMultiPackageModal({
                           placeholder="Enter price"
                         />
                       ) : (
-                        <div className="rounded-xl border border-ui-border bg-white px-3 py-2.5 text-sm text-ui-textPrimary">
+                        <div className="rounded-xl border border-ui-border bg-ui-surface px-3 py-2.5 text-sm text-ui-textPrimary">
                           {config.basePriceJod !== '' ? `${config.basePriceJod} JOD` : '-'}
                         </div>
                       )}

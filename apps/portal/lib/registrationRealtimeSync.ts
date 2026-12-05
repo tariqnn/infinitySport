@@ -41,6 +41,7 @@ export type RegistrationRealtimeRecordInput = {
   periodEndsAt?: string | Date | admin.firestore.Timestamp | null;
   isFrozen?: boolean | null;
   frozenAt?: string | Date | admin.firestore.Timestamp | null;
+  freezeUntilAt?: string | Date | admin.firestore.Timestamp | null;
   sessionsBonus?: number | null;
   collected?: number | null;
   status?: string | null;
@@ -190,6 +191,8 @@ function serializeRegistration(input: RegistrationRealtimeRecordInput) {
     isFrozen: normalizeBoolean(input.isFrozen, false),
     frozenAt: toTimestamp(input.frozenAt),
     frozenAtIso: toIsoString(input.frozenAt),
+    freezeUntilAt: toTimestamp(input.freezeUntilAt),
+    freezeUntilAtIso: toIsoDate(input.freezeUntilAt),
     sessionsBonus: Math.max(0, normalizeInteger(input.sessionsBonus) ?? 0),
     collected: Math.max(0, normalizeNumber(input.collected) ?? 0),
     status: normalizeText(input.status || "ACTIVE"),

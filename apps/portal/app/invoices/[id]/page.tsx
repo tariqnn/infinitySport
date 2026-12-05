@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
+import Image from "next/image";
 import { financeApi } from "../../../lib/portalApi";
 import { Button } from "../../_components/ui";
-import { downloadInvoicePdf } from "../../financials/_components/invoiceUtils";
 
 type InvoiceLineItem = {
   description?: string | null;
@@ -71,9 +71,7 @@ function formatDate(value: string | null | undefined) {
 function LogoBlock() {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#003DA5] text-white">
-        <span className="text-lg font-extrabold">IS</span>
-      </div>
+      <Image src="/infinity-logo.png" alt="Infinity Sports" width={180} height={120} className="h-12 w-auto max-w-[180px] object-contain" />
       <div className="leading-tight">
         <div className="text-sm font-extrabold tracking-wide text-ui-textPrimary">Infinity Sport</div>
         <div className="text-xs text-ui-textMuted">Learn, Adapt, Evolve</div>
@@ -176,17 +174,7 @@ export default function InvoicePrintPage() {
           </Button>
           <Button
             variant="secondary"
-            onClick={async () => {
-              if (!invoice) return;
-              const ok = await downloadInvoicePdf({
-                number: invoice.number ?? undefined,
-                pdfPath: invoice.pdfPath ?? undefined,
-                description: invoice.description ?? undefined,
-              });
-              if (!ok) {
-                alert("Failed to download invoice PDF.");
-              }
-            }}
+            onClick={() => window.print()}
           >
             Download PDF
           </Button>
@@ -196,7 +184,7 @@ export default function InvoicePrintPage() {
         </div>
 
         <div
-          className="a4-sheet mx-auto rounded-2xl border border-ui-border bg-white shadow-[0_18px_60px_rgba(15,23,42,0.12)]"
+          className="print-document a4-sheet mx-auto rounded-2xl border border-ui-border bg-white shadow-[0_18px_60px_rgba(15,23,42,0.12)]"
           style={{
             width: "210mm",
             minHeight: "297mm",

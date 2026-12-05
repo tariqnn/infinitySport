@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Card,
   CardBody,
@@ -38,6 +39,7 @@ import {
   FunnelIcon,
   PencilSquareIcon,
   PlusIcon,
+  PrinterIcon,
   ReceiptPercentIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -348,6 +350,7 @@ function buildBookingReceiptHtml(input: {
         .sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm; box-sizing: border-box; }
         .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
         .logo { display:flex; align-items:center; gap:10px; }
+        .logo img { width:48px; height:48px; object-fit:contain; }
         .logo-badge { width:44px; height:44px; border-radius:10px; background:#003DA5; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; }
         .muted { color:#475569; }
         .line { height:1px; background:#cbd5e1; margin:18px 0; }
@@ -365,7 +368,7 @@ function buildBookingReceiptHtml(input: {
       <div class="sheet">
         <div class="top">
           <div class="logo">
-            <div class="logo-badge">IS</div>
+            <img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" />
             <div>
               <div style="font-size:15px; font-weight:800">${escapeHtml(INVOICE_CONFIG.companyName)}</div>
               <div class="muted" style="font-size:12px">${escapeHtml(INVOICE_CONFIG.companyAddress)}</div>
@@ -408,6 +411,8 @@ function buildBookingReceiptHtml(input: {
         </table>
 
         <div class="totals">
+          <div class="totals-row"><span class="muted">Subtotal</span><strong>${financials.subtotalAmount.toFixed(2)} JOD</strong></div>
+          ${financials.discountAmount > 0 ? `<div class="totals-row"><span class="muted">Discount${financials.discountReason ? ` — ${escapeHtml(financials.discountReason)}` : ''}</span><strong>-${financials.discountAmount.toFixed(2)} JOD</strong></div>` : ''}
           <div class="totals-row"><span class="muted">Booking Total</span><strong>${financials.totalAmount.toFixed(2)} JOD</strong></div>
           <div class="totals-row"><span class="muted">Paid to Date</span><strong>${runningPaid.toFixed(2)} JOD</strong></div>
           <div class="totals-row"><span class="muted">Remaining</span><strong>${remaining.toFixed(2)} JOD</strong></div>
@@ -415,6 +420,35 @@ function buildBookingReceiptHtml(input: {
       </div>
     </body>
   </html>`;
+}
+
+function buildBookingSummaryReceiptHtml(booking: BookingOverviewRow): string {
+  const issuedAt = formatDateTime(new Date().toISOString());
+  const dateKey = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const receiptNo = `BK-${dateKey}-${booking.id.slice(-8).toUpperCase()}`;
+  const financials = booking.financials;
+  const customer = customerName(booking);
+  const discountLine = financials.discountAmount > 0
+    ? `<tr class="discount"><td>Discount${financials.discountReason ? ` · ${escapeHtml(financials.discountReason)}` : ''}</td><td>−${formatCurrency(financials.discountAmount)}</td></tr>`
+    : '';
+
+  return `<!doctype html>
+  <html><head><meta charset="utf-8" /><title>${escapeHtml(receiptNo)}</title><style>
+    @page{size:A4;margin:16mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#142033;font:14px/1.5 Arial,sans-serif}
+    .sheet{max-width:820px;margin:0 auto;padding:30px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+    .brand{display:flex;align-items:center;gap:12px}.brand img{width:58px;height:58px;object-fit:contain}.company{font-size:17px;font-weight:800}.muted{color:#617086;font-size:12px}
+    .title{text-align:right}.title h1{margin:0;font-size:25px;letter-spacing:.05em}.title p{margin:3px 0 0}.rule{height:2px;margin:22px 0;background:linear-gradient(90deg,#25c8c0,#387bff,#e4eaf2)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{padding:15px;border:1px solid #dce4ee;border-radius:12px;background:#f8fafc}.card h2{margin:0 0 9px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#607087}
+    .card p{margin:3px 0}.table{width:100%;border-collapse:collapse;margin-top:22px}.table th{padding:10px;background:#10253d;color:#fff;text-align:left;font-size:12px}.table td{padding:11px 10px;border-bottom:1px solid #e3e9f1}.table th:last-child,.table td:last-child{text-align:right}
+    .totals{max-width:360px;margin:18px 0 0 auto}.row{display:flex;justify-content:space-between;gap:20px;margin:7px 0}.discount{color:#07856f}.grand{margin-top:10px;padding-top:10px;border-top:1px solid #cbd5e1;font-size:17px;font-weight:800}.due{margin-top:8px;padding:12px;border-radius:10px;background:#eef7f7;color:#123a3b}.foot{margin-top:35px;padding-top:12px;border-top:1px solid #e3e9f1;text-align:center;color:#617086;font-size:11px}
+    @media print{.sheet{padding:0}.card{break-inside:avoid}}
+  </style></head><body><main class="sheet">
+    <header class="top"><div class="brand"><img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" /><div><div class="company">${escapeHtml(INVOICE_CONFIG.companyName)}</div><div class="muted">${escapeHtml(INVOICE_CONFIG.companyAddress)}</div><div class="muted">${escapeHtml(INVOICE_CONFIG.companyPhone)} · ${escapeHtml(INVOICE_CONFIG.companyEmail)}</div></div></div><div class="title"><h1>BOOKING RECEIPT</h1><p class="muted">${escapeHtml(receiptNo)}</p><p class="muted">Issued ${escapeHtml(issuedAt)}</p></div></header>
+    <div class="rule"></div><section class="grid"><article class="card"><h2>Customer</h2><p><strong>${escapeHtml(customer)}</strong></p><p class="muted">${escapeHtml(booking.customerPhone || booking.customerEmail || '—')}</p></article><article class="card"><h2>Booking</h2><p>${escapeHtml(booking.facilityArea || 'Court not selected')}</p><p>${escapeHtml(formatDate(booking.startTime))} · ${escapeHtml(formatTime(booking.startTime))}–${escapeHtml(formatTime(booking.endTime))}</p><p class="muted">${financials.totalHours.toFixed(2)} hours · ${escapeHtml(statusLabel(booking.status, booking.notes))}</p><p class="muted">Booking ID: ${escapeHtml(booking.id)}</p></article></section>
+    <table class="table"><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>Court booking · ${financials.totalHours.toFixed(2)} hours</td><td>${formatCurrency(financials.subtotalAmount)}</td></tr>${discountLine}</tbody></table>
+    <section class="totals"><div class="row"><span class="muted">Subtotal</span><strong>${formatCurrency(financials.subtotalAmount)}</strong></div>${financials.discountAmount > 0 ? `<div class="row discount"><span>Discount${financials.discountReason ? ` · ${escapeHtml(financials.discountReason)}` : ''}</span><strong>−${formatCurrency(financials.discountAmount)}</strong></div>` : ''}<div class="row grand"><span>Total</span><strong>${formatCurrency(financials.totalAmount)}</strong></div><div class="due"><div class="row"><span>Paid to date</span><strong>${formatCurrency(financials.netPaid)}</strong></div><div class="row"><span>Balance due</span><strong>${formatCurrency(financials.remainingAmount)}</strong></div></div></section>
+    <footer class="foot">Thank you for choosing ${escapeHtml(INVOICE_CONFIG.companyName)}.</footer>
+  </main></body></html>`;
 }
 
 function enumerateDays(rangeStartIso: string, rangeEndIso: string): Date[] {
@@ -530,28 +564,28 @@ function eventMatchesQuickFilter(event: BookingCalendarEvent, filter: CalendarEv
 
 function badgeDotClass(status: string): string {
   const normalized = String(status || '').toUpperCase();
-  if (normalized === 'CONFIRMED' || normalized === 'COMPLETED') return 'bg-emerald-500';
-  if (normalized === 'PENDING' || normalized === 'PARTIAL') return 'bg-amber-500';
-  if (normalized === 'CANCELLED' || normalized === 'NO_SHOW' || normalized === 'REFUNDED') return 'bg-rose-500';
-  if (normalized === 'PAID') return 'bg-emerald-500';
+  if (normalized === 'CONFIRMED' || normalized === 'COMPLETED') return 'bg-ui-success/100';
+  if (normalized === 'PENDING' || normalized === 'PARTIAL') return 'bg-ui-warning/100';
+  if (normalized === 'CANCELLED' || normalized === 'NO_SHOW' || normalized === 'REFUNDED') return 'bg-ui-danger/100';
+  if (normalized === 'PAID') return 'bg-ui-success/100';
   if (normalized === 'UNPAID') return 'bg-slate-400';
   return 'bg-slate-400';
 }
 
 function eventBarColor(color: BookingCalendarEvent['color']): string {
-  if (color === 'green') return 'bg-emerald-500';
-  if (color === 'red') return 'bg-rose-500';
+  if (color === 'green') return 'bg-ui-success/100';
+  if (color === 'red') return 'bg-ui-danger/100';
   if (color === 'gray') return 'bg-slate-400';
-  if (color === 'orange') return 'bg-orange-500';
-  return 'bg-blue-500';
+  if (color === 'orange') return 'bg-ui-warning';
+  return 'bg-brand-tealAccent/100';
 }
 
 function eventSurfaceColor(color: BookingCalendarEvent['color']): string {
-  if (color === 'green') return 'border-emerald-200 bg-emerald-50/85';
-  if (color === 'red') return 'border-rose-200 bg-rose-50/85';
-  if (color === 'gray') return 'border-slate-200 bg-slate-50/90';
-  if (color === 'orange') return 'border-orange-200 bg-orange-50/85';
-  return 'border-blue-200 bg-blue-50/85';
+  if (color === 'green') return 'border-ui-success/30 bg-ui-success/10';
+  if (color === 'red') return 'border-ui-danger/30 bg-ui-danger/10';
+  if (color === 'gray') return 'border-slate-200 bg-ui-subtle/90';
+  if (color === 'orange') return 'border-ui-warning/30 bg-ui-warning/10/85';
+  return 'border-brand-tealAccent/30 bg-brand-tealAccent/10/85';
 }
 
 function SideDrawer({
@@ -569,12 +603,12 @@ function SideDrawer({
   children: React.ReactNode;
   width?: string;
 }) {
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[70]">
-      <button type="button" aria-label="Close drawer" onClick={onClose} className="absolute inset-0 bg-slate-900/35" />
-      <aside className={`absolute right-0 top-0 h-full ${width} max-w-full overflow-y-auto border-l border-ui-border bg-white p-5 shadow-2xl`}>
+      <button type="button" aria-label="Close drawer" onClick={onClose} className="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px]" />
+      <aside role="dialog" aria-modal="true" aria-label={title} className={`absolute right-0 top-0 h-dvh ${width} max-w-full overflow-y-auto border-l border-ui-border bg-[#101c2b] p-5 shadow-2xl`}>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-bold text-ui-textPrimary">{title}</h3>
@@ -586,7 +620,8 @@ function SideDrawer({
         </div>
         {children}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -602,6 +637,7 @@ function EventDetailsDrawer(props: {
   onClose: () => void;
   onStatusChange: (bookingId: string, nextStatus: string) => void;
   onOpenPayments: (bookingId: string) => void;
+  onPrintReceipt: (booking: BookingOverviewRow) => void;
   onEditBooking: (booking: BookingOverviewRow) => void;
   onDeleteBooking: (bookingId: string) => void;
   onMarkPaid: () => void;
@@ -624,6 +660,7 @@ function EventDetailsDrawer(props: {
     onClose,
     onStatusChange,
     onOpenPayments,
+    onPrintReceipt,
     onEditBooking,
     onDeleteBooking,
     onMarkPaid,
@@ -655,7 +692,7 @@ function EventDetailsDrawer(props: {
           <div className="rounded-xl border border-ui-border bg-ui-softBg p-3 text-sm">
             <div className="flex items-start justify-between gap-2">
               <p className="font-semibold text-ui-textPrimary">{customerName(booking)}</p>
-              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+              <span className="rounded-full border border-slate-200 bg-ui-surface px-2 py-0.5 text-[10px] font-semibold text-ui-textMuted">
                 {booking.financials.paymentStatus === 'PAID' ? 'Paid' : statusLabel(booking.status, booking.notes)}
               </span>
             </div>
@@ -671,6 +708,12 @@ function EventDetailsDrawer(props: {
             <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
               <p className="text-ui-textMuted">Total</p>
               <p className="text-right font-semibold text-ui-textPrimary">{formatCurrency(booking.financials.totalAmount)}</p>
+              {booking.financials.discountAmount > 0 ? <>
+                <p className="text-ui-textMuted">Subtotal</p>
+                <p className="text-right text-ui-textSecondary">{formatCurrency(booking.financials.subtotalAmount)}</p>
+                <p className="text-ui-textMuted">Discount{booking.financials.discountReason ? ` · ${booking.financials.discountReason}` : ''}</p>
+                <p className="text-right font-medium text-ui-success">−{formatCurrency(booking.financials.discountAmount)}</p>
+              </> : null}
               <p className="text-ui-textMuted">Paid</p>
               <p className="text-right font-semibold text-ui-textPrimary">{formatCurrency(booking.financials.netPaid)}</p>
               <p className="text-ui-textMuted">Remaining</p>
@@ -681,6 +724,7 @@ function EventDetailsDrawer(props: {
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => onOpenPayments(booking.id)}>View</Button>
             <Button variant="secondary" onClick={() => onEditBooking(booking)}>Edit</Button>
+            <Button variant="secondary" className="col-span-2" onClick={() => onPrintReceipt(booking)} leadingIcon={<PrinterIcon className="h-4 w-4" />}>Print Receipt</Button>
             <Button variant="secondary" onClick={() => onStatusChange(booking.id, 'CONFIRMED')}>Confirm</Button>
             <Button variant="secondary" onClick={() => onStatusChange(booking.id, 'CANCELLED')}>Cancel</Button>
             <Button variant="secondary" onClick={onMarkPaid} disabled={booking.financials.remainingAmount <= 0 || paymentsLoading}>Mark Paid</Button>
@@ -704,7 +748,7 @@ function EventDetailsDrawer(props: {
           <div className="rounded-xl border border-ui-border bg-ui-softBg p-3 text-sm">
             <div className="flex items-start justify-between gap-2">
               <p className="font-semibold text-ui-textPrimary">{blockEvent?.title || 'Recurring Event'}</p>
-              <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+              <span className="rounded-full border border-slate-200 bg-ui-surface px-2 py-0.5 text-[10px] font-semibold text-ui-textMuted">
                 {eventTypeLabel(blockEvent?.type || 'RECURRING_BLOCK')}
               </span>
             </div>
@@ -762,6 +806,7 @@ export default function BookingsPage() {
   const [overview, setOverview] = useState<BookingOverviewResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const overviewRequestId = useRef(0);
 
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [editingBooking, setEditingBooking] = useState<BookingOverviewRow | null>(null);
@@ -810,7 +855,7 @@ export default function BookingsPage() {
 
   const courtOptions = useMemo<Array<{ name: string; hourlyRate: number }>>(() => {
     if ((overview?.courts || []).length > 0) {
-      return [{ name: 'ALL', hourlyRate: 0 }, ...overview.courts];
+      return [{ name: 'ALL', hourlyRate: 0 }, ...(overview?.courts ?? [])];
     }
     const values = new Set<string>();
     (overview?.bookings || []).forEach((row) => {
@@ -844,6 +889,7 @@ export default function BookingsPage() {
 
   const loadOverview = useCallback(async () => {
     if (!companyId) return;
+    const requestId = ++overviewRequestId.current;
     setLoading(true);
     setError(null);
 
@@ -861,11 +907,13 @@ export default function BookingsPage() {
         source: filters.source,
         search: filters.search,
       });
-      setOverview(payload);
+      if (requestId === overviewRequestId.current) setOverview(payload);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load bookings overview');
+      if (requestId === overviewRequestId.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load bookings overview');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === overviewRequestId.current) setLoading(false);
     }
   }, [companyId, filters]);
 
@@ -907,7 +955,8 @@ export default function BookingsPage() {
 
   useEffect(() => {
     if (!companyId) return;
-    void loadOverview();
+    const timer = window.setTimeout(() => void loadOverview(), 180);
+    return () => window.clearTimeout(timer);
   }, [companyId, loadOverview]);
 
   const paymentRows = overview?.paymentReport.rows || [];
@@ -1246,11 +1295,11 @@ export default function BookingsPage() {
 
   const bookingCount = overview?.bookings.length || 0;
   const kpiCards = [
-    { key: 'collected', label: 'Total Collected', value: formatCurrency(overview?.kpis.totalCollected || 0), tone: 'border-emerald-500', iconTone: 'bg-emerald-100 text-emerald-700', icon: <BanknotesIcon className="h-5 w-5" /> },
-    { key: 'pending', label: 'Total Pending', value: formatCurrency(overview?.kpis.totalPending || 0), tone: 'border-orange-500', iconTone: 'bg-orange-100 text-orange-700', icon: <ClockIcon className="h-5 w-5" /> },
-    { key: 'refunds', label: 'Total Refunds', value: formatCurrency(overview?.kpis.totalRefunds || 0), tone: 'border-rose-500', iconTone: 'bg-rose-100 text-rose-700', icon: <ReceiptPercentIcon className="h-5 w-5" /> },
-    { key: 'revenue', label: 'Total Revenue', value: formatCurrency(overview?.kpis.totalRevenue || 0), tone: 'border-blue-500', iconTone: 'bg-blue-100 text-blue-700', icon: <CurrencyDollarIcon className="h-5 w-5" /> },
-    { key: 'bookings', label: 'Bookings Count', value: String(overview?.kpis.bookingsCount || 0), tone: 'border-slate-400', iconTone: 'bg-slate-100 text-slate-700', icon: <CalendarDaysIcon className="h-5 w-5" /> },
+    { key: 'collected', label: 'Total Collected', value: formatCurrency(overview?.kpis.totalCollected || 0), tone: 'border-emerald-500', iconTone: 'bg-ui-success/10 text-ui-success', icon: <BanknotesIcon className="h-5 w-5" /> },
+    { key: 'pending', label: 'Total Pending', value: formatCurrency(overview?.kpis.totalPending || 0), tone: 'border-ui-warning', iconTone: 'bg-ui-warning/10 text-ui-warning', icon: <ClockIcon className="h-5 w-5" /> },
+    { key: 'refunds', label: 'Total Refunds', value: formatCurrency(overview?.kpis.totalRefunds || 0), tone: 'border-ui-danger', iconTone: 'bg-ui-danger/10 text-ui-danger', icon: <ReceiptPercentIcon className="h-5 w-5" /> },
+    { key: 'revenue', label: 'Total Revenue', value: formatCurrency(overview?.kpis.totalRevenue || 0), tone: 'border-blue-500', iconTone: 'bg-brand-tealAccent/10 text-brand-tealAccent', icon: <CurrencyDollarIcon className="h-5 w-5" /> },
+    { key: 'bookings', label: 'Bookings Count', value: String(overview?.kpis.bookingsCount || 0), tone: 'border-slate-400', iconTone: 'bg-ui-subtle text-ui-textMuted', icon: <CalendarDaysIcon className="h-5 w-5" /> },
     { key: 'hours', label: 'Total Hours Booked', value: String(overview?.kpis.totalHoursBooked || 0), tone: 'border-cyan-500', iconTone: 'bg-cyan-100 text-cyan-700', icon: <ClockIcon className="h-5 w-5" /> },
     { key: 'utilization', label: 'Utilization %', value: `${Number(overview?.kpis.utilizationPercent || 0).toFixed(2)}%`, tone: 'border-indigo-500', iconTone: 'bg-indigo-100 text-indigo-700', icon: <ChartBarIcon className="h-5 w-5" />, caption: `Available hours: ${overview?.kpis.availableHours || 0}` },
   ];
@@ -1353,7 +1402,7 @@ export default function BookingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-8 bg-slate-50/45 pb-10">
+    <div className="mx-auto w-full max-w-[1400px] space-y-8 pb-10">
       <div className="mb-8 border-b border-ui-border pb-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -1361,8 +1410,8 @@ export default function BookingsPage() {
             <p className="mt-1 text-sm text-ui-textMuted">Calendar, bookings, payments, and settlement in one page.</p>
           </div>
           <div className="flex items-center gap-2 lg:justify-end">
-            <Button variant="secondary" onClick={() => void loadOverview()} leadingIcon={<ArrowPathIcon className="h-4 w-4" />}>
-              Refresh
+            <Button variant="secondary" onClick={() => void loadOverview()} disabled={loading} leadingIcon={<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}>
+              {loading ? 'Updating…' : 'Refresh'}
             </Button>
             <Button onClick={() => setShowCreateModal(true)} leadingIcon={<PlusIcon className="h-5 w-5" />}>
               New Booking
@@ -1371,15 +1420,18 @@ export default function BookingsPage() {
         </div>
       </div>
 
-      <Card className="rounded-xl border border-ui-border bg-white shadow-sm">
-        <CardBody className="rounded-xl bg-slate-100/45 p-6">
-          <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-ui-textPrimary">
-            <FunnelIcon className="h-4 w-4" />
-            Global Filters
+      <Card className="rounded-xl border border-ui-border bg-ui-surface shadow-sm">
+        <CardBody className="rounded-xl p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ui-textPrimary">
+              <FunnelIcon className="h-4 w-4" />
+              Global Filters
+            </div>
+            {loading ? <span className="inline-flex items-center gap-2 text-xs font-medium text-brand-tealAccent" role="status"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-tealAccent" />Updating booking data…</span> : null}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
-            <div>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="min-w-0">
               <label className="control-label">Date range</label>
               <select value={filters.view} onChange={(e) => handleViewChange(e.target.value as ViewPreset)} className="control-field h-10">
                 <option value="day">Day</option>
@@ -1389,7 +1441,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Court</label>
               <select value={filters.court} onChange={(e) => setFilters((prev) => ({ ...prev, court: e.target.value }))} className="control-field h-10">
                 {courtOptions.map((court) => (
@@ -1400,7 +1452,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Label / Club</label>
               <select value={filters.label} onChange={(e) => setFilters((prev) => ({ ...prev, label: e.target.value }))} className="control-field h-10">
                 {labelOptions.map((label) => (
@@ -1411,7 +1463,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Booking status</label>
               <select value={filters.bookingStatus} onChange={(e) => setFilters((prev) => ({ ...prev, bookingStatus: e.target.value as BookingStatusFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
@@ -1423,7 +1475,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Payment status</label>
               <select value={filters.paymentStatus} onChange={(e) => setFilters((prev) => ({ ...prev, paymentStatus: e.target.value as PaymentStatusFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
@@ -1433,7 +1485,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Payment method</label>
               <select value={filters.paymentMethod} onChange={(e) => setFilters((prev) => ({ ...prev, paymentMethod: e.target.value as PaymentMethodFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
@@ -1444,7 +1496,7 @@ export default function BookingsPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="control-label">Source</label>
               <select value={filters.source} onChange={(e) => setFilters((prev) => ({ ...prev, source: e.target.value as 'ALL' | BookingSource }))} className="control-field h-10">
                 <option value="ALL">All</option>
@@ -1489,7 +1541,7 @@ export default function BookingsPage() {
               Edit Rates
             </Button>
             {(overview?.courts || []).map((court) => (
-              <span key={court.name} className="rounded-full border border-ui-border bg-white px-3 py-1 text-xs font-semibold text-ui-textPrimary">
+              <span key={court.name} className="rounded-full border border-ui-border bg-ui-surface px-3 py-1 text-xs font-semibold text-ui-textPrimary">
                 {court.name}: {formatHourlyRate(court.hourlyRate)}
               </span>
             ))}
@@ -1498,16 +1550,16 @@ export default function BookingsPage() {
       </Card>
 
       {error ? (
-        <Card className="rounded-xl border border-rose-200 bg-rose-50 shadow-sm">
+        <Card className="rounded-xl border border-ui-danger/30 bg-ui-danger/10 shadow-sm">
           <CardBody>
-            <p className="text-sm text-rose-700">{error}</p>
+            <p className="text-sm text-ui-danger">{error}</p>
           </CardBody>
         </Card>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpiCards.map((item) => (
-          <Card key={item.key} className={`rounded-xl border border-ui-border bg-white p-0 shadow-sm transition hover:shadow-md ${item.tone} border-l-4`}>
+          <Card key={item.key} className={`rounded-xl border border-ui-border bg-ui-surface p-0 shadow-sm transition hover:shadow-md ${item.tone} border-l-4`}>
             <CardBody className="p-6">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ui-textMuted">{item.label}</p>
@@ -1521,7 +1573,7 @@ export default function BookingsPage() {
       </div>
 
       <div className="mb-4 mt-6">
-        <div className="inline-flex rounded-xl border border-ui-border bg-white p-1 shadow-sm">
+        <div className="inline-flex rounded-xl border border-ui-border bg-ui-surface p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setSection('overview')}
@@ -1541,12 +1593,12 @@ export default function BookingsPage() {
 
             {section === 'overview' ? (
         <>
-          <Card className="min-w-0 rounded-xl border border-ui-border bg-white shadow-sm">
+          <Card className="min-w-0 rounded-xl border border-ui-border bg-ui-surface shadow-sm">
             <CardHeader className="border-b border-ui-border px-6 py-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-semibold text-ui-textPrimary">Bookings Table</h2>
-                  <span className="rounded-full border border-ui-border bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ui-textMuted">{bookingCount} bookings</span>
+                  <span className="rounded-full border border-ui-border bg-ui-subtle px-2.5 py-1 text-xs font-semibold text-ui-textMuted">{bookingCount} bookings</span>
                 </div>
                 <Button variant="secondary" onClick={() => setCalendarPanelOpen(true)} leadingIcon={<CalendarDaysIcon className="h-4 w-4" />}>
                   Open Calendar
@@ -1554,7 +1606,23 @@ export default function BookingsPage() {
               </div>
             </CardHeader>
             <CardBody className="h-[720px] p-0">
-              {bookingCount === 0 ? (
+              {!overview && loading ? (
+                <div className="h-full space-y-3 p-5" role="status" aria-label="Loading bookings">
+                  <div className="flex items-center gap-3 rounded-xl border border-ui-border bg-ui-subtle/60 px-4 py-3 text-sm text-ui-textMuted">
+                    <ArrowPathIcon className="h-4 w-4 animate-spin text-brand-tealAccent" />
+                    Loading bookings and calendar activity…
+                  </div>
+                  {Array.from({ length: 7 }, (_, index) => (
+                    <div key={index} className="grid grid-cols-5 gap-3 rounded-lg border border-ui-border/70 px-4 py-4" aria-hidden="true">
+                      <span className="h-3 animate-pulse rounded bg-white/10" />
+                      <span className="h-3 animate-pulse rounded bg-white/10" />
+                      <span className="h-3 animate-pulse rounded bg-white/10" />
+                      <span className="h-3 animate-pulse rounded bg-white/10" />
+                      <span className="h-3 animate-pulse rounded bg-white/10" />
+                    </div>
+                  ))}
+                </div>
+              ) : bookingCount === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
                   <CalendarDaysIcon className="h-10 w-10 text-slate-400" />
                   <p className="text-base font-semibold text-ui-textPrimary">No bookings for selected range</p>
@@ -1568,7 +1636,7 @@ export default function BookingsPage() {
                 <div className="h-full overflow-x-hidden overflow-y-auto">
                   <div className="hidden 2xl:block">
                     <table className="w-full table-fixed">
-                      <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur">
+                      <thead className="sticky top-0 z-10 bg-ui-subtle/95 backdrop-blur">
                         <tr className="text-[11px] uppercase tracking-[0.12em] text-ui-textMuted">
                           <th className="w-[120px] px-3 py-3 text-left font-semibold">Court</th>
                           <th className="w-[180px] px-3 py-3 text-left font-semibold">Customer</th>
@@ -1584,7 +1652,7 @@ export default function BookingsPage() {
                           <tr
                             key={row.id}
                             onClick={() => void openBookingDrawer(row.id)}
-                            className={`cursor-pointer border-t border-ui-border text-sm text-ui-textPrimary transition hover:bg-sky-50/60 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}`}
+                            className={`cursor-pointer border-t border-ui-border text-sm text-ui-textPrimary transition hover:bg-sky-50/60 ${index % 2 === 0 ? 'bg-ui-surface' : 'bg-ui-subtle/40'}`}
                           >
                             <td className="truncate whitespace-nowrap px-3 py-3" title={row.facilityArea || '-'}>{row.facilityArea || '-'}</td>
                             <td className="px-3 py-3">
@@ -1602,7 +1670,10 @@ export default function BookingsPage() {
                                 <Badge variant={bookingStatusBadgeVariant(row.status)}>{statusLabel(row.status, row.notes)}</Badge>
                               </span>
                             </td>
-                            <td className="truncate whitespace-nowrap px-3 py-3 text-right font-semibold">{formatCurrency(row.financials.totalAmount)}</td>
+                            <td className="truncate whitespace-nowrap px-3 py-3 text-right font-semibold">
+                              {formatCurrency(row.financials.totalAmount)}
+                              {row.financials.discountAmount > 0 ? <span className="block text-[11px] font-normal text-ui-success">−{formatCurrency(row.financials.discountAmount)} discount</span> : null}
+                            </td>
                             <td className="truncate whitespace-nowrap px-3 py-3 text-right font-semibold">{formatCurrency(row.financials.netPaid)}</td>
                             <td className="px-3 py-3 text-center">
                               <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); void openBookingDrawer(row.id); }}>View</Button>
@@ -1620,7 +1691,7 @@ export default function BookingsPage() {
 
                   <div className="space-y-2 p-3 2xl:hidden">
                     {(overview?.bookings || []).map((row, index) => (
-                      <div key={row.id} onClick={() => void openBookingDrawer(row.id)} className={`cursor-pointer rounded-xl border border-ui-border p-3 transition hover:border-slate-300 hover:shadow-sm ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
+                      <div key={row.id} onClick={() => void openBookingDrawer(row.id)} className={`cursor-pointer rounded-xl border border-ui-border p-3 transition hover:border-slate-300 hover:shadow-sm ${index % 2 === 0 ? 'bg-ui-surface' : 'bg-ui-subtle/50'}`}>
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-semibold text-ui-textPrimary">{row.facilityArea || '-'}</p>
                           <Badge variant={bookingStatusBadgeVariant(row.status)}>{statusLabel(row.status, row.notes)}</Badge>
@@ -1633,6 +1704,7 @@ export default function BookingsPage() {
                           <p className="font-semibold text-ui-textPrimary">{formatCurrency(row.financials.totalAmount)}</p>
                           <Badge variant={paymentStatusBadgeVariant(row.financials.paymentStatus)}>{row.financials.paymentStatus}</Badge>
                         </div>
+                        {row.financials.discountAmount > 0 ? <p className="text-right text-xs text-ui-success">{formatCurrency(row.financials.subtotalAmount)} subtotal · {formatCurrency(row.financials.discountAmount)} discount</p> : null}
                         <div className="mt-2">
                           <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); void openBookingDrawer(row.id); }}>View Details</Button>
                         </div>
@@ -1653,11 +1725,11 @@ export default function BookingsPage() {
           >
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px] font-semibold">
-                <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">Recurring</span>
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700">Booking</span>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">Paid</span>
-                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700">Cancelled</span>
-                <span className="rounded-full border border-orange-200 bg-orange-50 px-2 py-1 text-orange-700">Exception</span>
+                <span className="rounded-full border border-slate-200 bg-ui-subtle px-2 py-1 text-ui-textMuted">Recurring</span>
+                <span className="rounded-full border border-brand-tealAccent/30 bg-brand-tealAccent/10 px-2 py-1 text-brand-tealAccent">Booking</span>
+                <span className="rounded-full border border-ui-success/30 bg-ui-success/10 px-2 py-1 text-ui-success">Paid</span>
+                <span className="rounded-full border border-ui-danger/30 bg-ui-danger/10 px-2 py-1 text-ui-danger">Cancelled</span>
+                <span className="rounded-full border border-ui-warning/30 bg-ui-warning/10 px-2 py-1 text-ui-warning">Exception</span>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
@@ -1713,7 +1785,7 @@ export default function BookingsPage() {
                     className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
                       calendarQuickFilter === value
                         ? 'border-[#0b1f4f] bg-[#0b1f4f] text-white'
-                        : 'border-ui-border bg-white text-ui-textMuted hover:border-slate-300 hover:text-ui-textPrimary'
+                        : 'border-ui-border bg-ui-surface text-ui-textMuted hover:border-slate-300 hover:text-ui-textPrimary'
                     }`}
                   >
                     {label}
@@ -1729,10 +1801,10 @@ export default function BookingsPage() {
                   const key = localDayKey(day);
                   const items = (eventsByDay[key] || []).filter((event) => eventMatchesQuickFilter(event, calendarQuickFilter));
                   return (
-                    <section key={key} className="rounded-xl border border-ui-border bg-white shadow-sm">
-                      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-ui-border bg-white px-4 py-2.5">
+                    <section key={key} className="rounded-xl border border-ui-border bg-ui-surface shadow-sm">
+                      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-ui-border bg-ui-surface px-4 py-2.5">
                         <p className="text-[15px] font-semibold text-ui-textPrimary">{day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</p>
-                        <span className="rounded-full border border-ui-border bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-ui-textMuted">{items.length} events</span>
+                        <span className="rounded-full border border-ui-border bg-ui-subtle px-2 py-0.5 text-[11px] font-semibold text-ui-textMuted">{items.length} events</span>
                       </div>
 
                       <div className="space-y-1.5 p-3">
@@ -1750,7 +1822,7 @@ export default function BookingsPage() {
                             <span className={`absolute left-0 top-0 h-full w-1 rounded-l-lg ${eventBarColor(event.color)}`} />
                             <div className="flex items-center justify-between gap-2">
                               <p className="pr-2 text-[12px] font-semibold text-ui-textPrimary">{event.title}</p>
-                              <span className="rounded-full border border-white/70 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{eventBadgeLabel(event)}</span>
+                              <span className="rounded-full border border-white/70 bg-ui-surface/80 px-2 py-0.5 text-[10px] font-semibold text-ui-textMuted">{eventBadgeLabel(event)}</span>
                             </div>
                             <p className="mt-1 truncate text-[11px] text-ui-textMuted">
                               {formatTime(event.startTime)} - {formatTime(event.endTime)} | {event.court || 'Court not set'}
@@ -1766,7 +1838,7 @@ export default function BookingsPage() {
           </SideDrawer>
         </>
       ) : (
-        <Card className="rounded-xl border border-ui-border bg-white shadow-sm">
+        <Card className="rounded-xl border border-ui-border bg-ui-surface shadow-sm">
           <CardHeader className="border-b border-ui-border px-6 py-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1784,7 +1856,7 @@ export default function BookingsPage() {
               {(['CASH', 'CARD', 'ONLINE', 'TRANSFER'] as const).map((method) => {
                 const totals = overview?.paymentReport.byMethod[method] || { paid: 0, refunded: 0, net: 0 };
                 return (
-                  <Card key={method} className="rounded-xl border border-ui-border bg-white shadow-sm">
+                  <Card key={method} className="rounded-xl border border-ui-border bg-ui-surface shadow-sm">
                     <CardBody className="p-6">
                       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ui-textMuted">{method}</p>
                       <p className="mt-2 text-2xl font-bold text-ui-textPrimary">{formatCurrency(totals.net)}</p>
@@ -1858,6 +1930,7 @@ export default function BookingsPage() {
           setPaymentsDrawerOpen(true);
           void loadBookingPayments(bookingId);
         }}
+        onPrintReceipt={(booking) => openHtmlDocument(buildBookingSummaryReceiptHtml(booking), true)}
         onEditBooking={(booking) => setEditingBooking(booking)}
         onDeleteBooking={(bookingId) => {
           void deleteBookingFromPortal(bookingId);
@@ -2098,7 +2171,7 @@ export default function BookingsPage() {
                     onClick={() =>
                       setCourtRatesDraft((prev) => prev.filter((_, itemIndex) => itemIndex !== index))
                     }
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ui-border text-ui-textMuted transition hover:bg-white"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ui-border text-ui-textMuted transition hover:bg-ui-surface"
                   >
                     <XMarkIcon className="h-4 w-4" />
                   </button>
@@ -2132,6 +2205,7 @@ export default function BookingsPage() {
         <EditBookingModal
           open={!!editingBooking}
           booking={editingBooking}
+          onPrintReceipt={() => openHtmlDocument(buildBookingSummaryReceiptHtml(editingBooking), true)}
           onClose={() => {
             setEditingBooking(null);
             void refreshAll();
@@ -2140,7 +2214,7 @@ export default function BookingsPage() {
       ) : null}
 
       {loading ? (
-        <div className="fixed bottom-6 right-6 z-30 rounded-full border border-ui-border bg-white px-4 py-2 text-xs font-semibold text-ui-textMuted shadow-lg">
+        <div className="fixed bottom-6 right-6 z-30 rounded-full border border-ui-border bg-ui-surface px-4 py-2 text-xs font-semibold text-ui-textMuted shadow-lg">
           Loading filtered bookings...
         </div>
       ) : null}

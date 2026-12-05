@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   // NOTE: On Windows + OneDrive, `.next/trace` can become locked (EPERM/Access denied),
   // which prevents Next from writing build artifacts and causes `_next/static` 404s.
   // Use a separate dist directory to avoid the locked `.next` folder.
-  distDir: '.next-admin',
+  distDir: '.next-admin-cinematic-v3',
   experimental: {
     optimizePackageImports: ['lucide-react']
   },

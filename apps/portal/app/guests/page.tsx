@@ -153,7 +153,7 @@ export default function GuestAccountsPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Total points</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.totalPoints}</p>
             </div>
-            <div className="rounded-2xl bg-emerald-50 p-3 text-emerald-600">
+            <div className="rounded-2xl bg-ui-success/10 p-3 text-ui-success">
               <WalletIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -165,7 +165,7 @@ export default function GuestAccountsPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Booking rewards</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.rewardPoints}</p>
             </div>
-            <div className="rounded-2xl bg-amber-50 p-3 text-amber-600">
+            <div className="rounded-2xl bg-ui-warning/10 p-3 text-ui-warning">
               <GiftTopIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -196,7 +196,7 @@ export default function GuestAccountsPage() {
       </Card>
 
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm text-ui-danger">
           {error}
         </div>
       ) : null}
@@ -224,7 +224,7 @@ export default function GuestAccountsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full table-fixed text-sm">
-                <thead className="bg-[#f8fafc] text-xs uppercase tracking-[0.14em] text-ui-textMuted">
+                <thead className="bg-ui-subtle text-xs uppercase tracking-[0.14em] text-ui-textMuted">
                   <tr>
                     <th className="px-4 py-3 text-left">Guest</th>
                     <th className="px-4 py-3 text-left">Bookings</th>
@@ -240,7 +240,7 @@ export default function GuestAccountsPage() {
                   {rows.map((row, index) => (
                     <tr
                       key={guestAccountRowKey(row)}
-                      className={`border-t border-ui-border ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}`}
+                      className={`border-t border-ui-border ${index % 2 === 0 ? 'bg-ui-surface' : 'bg-ui-subtle/40'}`}
                     >
                       <td className="px-4 py-4">
                         <p className="font-medium text-ui-textPrimary">{row.name || 'Guest booking account'}</p>

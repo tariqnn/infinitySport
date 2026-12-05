@@ -179,8 +179,8 @@ export function BulkWhatsAppModal({
             <label
               className={`cursor-pointer rounded-xl border-2 p-4 transition ${
                 audience === 'selected'
-                  ? 'border-emerald-600 bg-emerald-50'
-                  : 'border-ui-border bg-white hover:bg-ui-softBg'
+                  ? 'border-emerald-600 bg-ui-success/10'
+                  : 'border-ui-border bg-ui-surface hover:bg-ui-softBg'
               }`}
             >
               <span className="flex items-start gap-3">
@@ -194,7 +194,7 @@ export function BulkWhatsAppModal({
                     setError(null);
                     setResult(null);
                   }}
-                  className="mt-1 h-4 w-4 border-ui-border text-emerald-600 focus:ring-emerald-600"
+                  className="mt-1 h-4 w-4 border-ui-border text-ui-success focus:ring-emerald-600"
                 />
                 <span>
                   <span className="flex items-center gap-2 font-bold text-ui-textPrimary">
@@ -213,8 +213,8 @@ export function BulkWhatsAppModal({
             <label
               className={`cursor-pointer rounded-xl border-2 p-4 transition ${
                 audience === 'package'
-                  ? 'border-emerald-600 bg-emerald-50'
-                  : 'border-ui-border bg-white hover:bg-ui-softBg'
+                  ? 'border-emerald-600 bg-ui-success/10'
+                  : 'border-ui-border bg-ui-surface hover:bg-ui-softBg'
               }`}
             >
               <span className="flex items-start gap-3">
@@ -228,7 +228,7 @@ export function BulkWhatsAppModal({
                     setError(null);
                     setResult(null);
                   }}
-                  className="mt-1 h-4 w-4 border-ui-border text-emerald-600 focus:ring-emerald-600"
+                  className="mt-1 h-4 w-4 border-ui-border text-ui-success focus:ring-emerald-600"
                 />
                 <span>
                   <span className="flex items-center gap-2 font-bold text-ui-textPrimary">
@@ -267,9 +267,9 @@ export function BulkWhatsAppModal({
               {loadingPackageCount ? (
                 <span className="text-ui-textMuted">Counting package recipients...</span>
               ) : packageCountError ? (
-                <span className="font-medium text-red-700">{packageCountError}</span>
+                <span className="font-medium text-ui-danger">{packageCountError}</span>
               ) : packageName ? (
-                <span className="font-medium text-emerald-700">
+                <span className="font-medium text-ui-success">
                   {packageRecipientCount} unique WhatsApp recipient
                   {packageRecipientCount === 1 ? '' : 's'}
                 </span>
@@ -294,7 +294,7 @@ export function BulkWhatsAppModal({
           className="resize-y"
         />
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-ui-warning/30 bg-ui-warning/10 px-4 py-3 text-sm text-ui-warning">
           <div className="flex items-start gap-2">
             <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
             <p>
@@ -305,7 +305,7 @@ export function BulkWhatsAppModal({
         </div>
 
         {error ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">
+          <div className="rounded-xl border border-ui-danger/30 bg-ui-danger/10 px-4 py-3 text-sm font-medium text-ui-danger" role="alert">
             {error}
           </div>
         ) : null}
@@ -314,15 +314,15 @@ export function BulkWhatsAppModal({
           <div
             className={`rounded-xl border px-4 py-4 ${
               result.failed || result.sent === 0
-                ? 'border-amber-200 bg-amber-50'
-                : 'border-emerald-200 bg-emerald-50'
+                ? 'border-ui-warning/30 bg-ui-warning/10'
+                : 'border-ui-success/30 bg-ui-success/10'
             }`}
             aria-live="polite"
           >
             <div className="flex items-start gap-3">
               <CheckCircleIcon
                 className={`h-6 w-6 shrink-0 ${
-                  result.failed || result.sent === 0 ? 'text-amber-700' : 'text-emerald-700'
+                  result.failed || result.sent === 0 ? 'text-ui-warning' : 'text-ui-success'
                 }`}
               />
               <div>
@@ -339,7 +339,7 @@ export function BulkWhatsAppModal({
                     : ''}
                 </p>
                 {result.failures.length ? (
-                  <ul className="mt-3 max-h-32 space-y-1 overflow-y-auto text-sm text-red-700">
+                  <ul className="mt-3 max-h-32 space-y-1 overflow-y-auto text-sm text-ui-danger">
                     {result.failures.map((failure) => (
                       <li key={`${failure.registrationId}-${failure.customerPhone}`}>
                         <strong>{failure.customerName}:</strong> {failure.message}
@@ -362,7 +362,7 @@ export function BulkWhatsAppModal({
             isLoading={sending}
             loadingLabel="Sending messages..."
             leadingIcon={<ChatBubbleLeftRightIcon className="h-5 w-5" />}
-            className="border-emerald-700 bg-emerald-700 hover:bg-emerald-800"
+            className="border-ui-success/50 bg-ui-success text-[#062016] hover:bg-ui-success/90"
           >
             Send to {recipientCount} player{recipientCount === 1 ? '' : 's'}
           </Button>

@@ -186,6 +186,9 @@ export type BookingOverviewRow = {
   customerName: string | null;
   customerPhone: string | null;
   customerEmail: string | null;
+  discountType?: string;
+  discountValue?: number | null;
+  discountReason?: string | null;
   notes: string | null;
   source: BookingSource;
   member: { id: string; firstName: string; lastName: string } | null;
@@ -193,6 +196,11 @@ export type BookingOverviewRow = {
   coach: { id: string; firstName: string; lastName: string } | null;
   financials: {
     totalHours: number;
+    subtotalAmount: number;
+    discountAmount: number;
+    discountType: string;
+    discountValue: number | null;
+    discountReason: string | null;
     totalAmount: number;
     paidAmount: number;
     refundAmount: number;
@@ -799,6 +807,7 @@ export type PackageRegistrationRow = {
   periodEndsAt: string | null;
   isFrozen: boolean;
   frozenAt: string | null;
+  freezeUntilAt: string | null;
   sessionsBonus: number;
   collected?: number; // sum of active receipts (from API when available)
   createdAt: string;
@@ -943,6 +952,7 @@ export const packageRegistrationsApi = {
     discountValue?: number | null;
     discountReason?: string | null;
     periodStartsAt?: string | null;
+    allowSharedPhone?: boolean;
   }) =>
     portalDbFetch<PackageRegistrationRow>('/portal/package-registrations', { method: 'POST', body: JSON.stringify(data) }),
   startCycle: (id: string, data?: { startedAt?: string | null }) =>
@@ -970,7 +980,7 @@ export const packageRegistrationsApi = {
     const query = params.toString() ? `?${params.toString()}` : '';
     return portalDbFetch<RegistrationTotals>(`/portal/package-registrations/totals${query}`);
   },
-  bulkCreate: (data: { startDate?: string | null; registrations: Array<{ packageName: string; customerName: string; customerPhone: string; customerEmail?: string | null; customerAge?: number | null; sessionsLeft?: number | null; nextPaymentDate?: string | null; planLabel?: string | null; basePriceJod?: number; periodStartsAt?: string | null }> }) =>
+  bulkCreate: (data: { startDate?: string | null; allowSharedParentPhone?: boolean; registrations: Array<{ packageName: string; customerName: string; customerPhone: string; customerEmail?: string | null; customerAge?: number | null; sessionsLeft?: number | null; nextPaymentDate?: string | null; planLabel?: string | null; basePriceJod?: number; periodStartsAt?: string | null }> }) =>
     portalDbFetch<{ results: Array<{ success: boolean; id?: string; row?: number; error?: string }> }>('/portal/package-registrations/bulk', { method: 'POST', body: JSON.stringify(data) }),
   oldImport: (data: { renewExisting?: boolean; registrations: OldRegistrationImportRow[] }) =>
     portalDbFetch<{ results: OldRegistrationImportResult[] }>('/portal/package-registrations/old-import', { method: 'POST', body: JSON.stringify(data) }),
@@ -1021,6 +1031,7 @@ export const packageRegistrationsApi = {
     discountReason?: string | null;
     periodStartsAt?: string | null;
     periodEndsAt?: string | null;
+    freezeUntilAt?: string | null;
   }) =>
     portalDbFetch<PackageRegistrationRow>(`/portal/package-registrations/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: string) => portalDbFetch<void>(`/portal/package-registrations/${id}`, { method: 'DELETE' }),

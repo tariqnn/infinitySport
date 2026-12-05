@@ -24,7 +24,7 @@ function New-InfinityShortcut {
     $shortcut.Save()
 }
 
-$appIcon = Join-Path $projectRoot 'apps\portal\app\favicon.ico'
+$appIcon = Join-Path $projectRoot 'apps\portal\app\infinity-sports.ico'
 $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 $icon = if (Test-Path -LiteralPath $appIcon) { "$appIcon,0" } elseif (Test-Path -LiteralPath $chrome) { "$chrome,0" } elseif (Test-Path -LiteralPath $edge) { "$edge,0" } else { "$powershell,0" }

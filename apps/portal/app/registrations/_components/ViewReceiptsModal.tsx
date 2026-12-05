@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { Modal, Button } from '../../_components/ui';
 import { packageRegistrationsApi, receiptsApi, type PackageRegistrationRow, type ReceiptRow } from '../../../lib/portalApi';
 
@@ -65,7 +66,7 @@ export function ViewReceiptsModal({
             {receipts.map((r) => (
               <li
                 key={r.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ui-border bg-white p-3"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ui-border bg-ui-surface p-3"
               >
                 <div>
                   <span className="font-semibold text-ui-textPrimary">{r.receiptId}</span>
@@ -151,9 +152,12 @@ export function ReceiptDetailModal({
           <p className="text-ui-textMuted">Receipt not found.</p>
         ) : (
           <>
-            <div id="receipt-print-area" className="rounded-xl border border-ui-border bg-white p-6 text-ui-textPrimary print:border-0 print:shadow-none">
+            <div id="receipt-print-area" className="rounded-xl border border-ui-border bg-ui-surface p-6 text-ui-textPrimary print:border-0 print:shadow-none">
               <div className="mb-4 border-b border-ui-border pb-3">
-                <h3 className="text-lg font-bold">Infinity Sports</h3>
+                <div className="flex items-center gap-3">
+                  <Image src="/infinity-logo.png" alt="Infinity Sports" width={120} height={80} className="h-12 w-auto object-contain" />
+                  <h3 className="text-lg font-bold">Infinity Sports</h3>
+                </div>
                 <p className="text-sm text-ui-textMuted">Receipt {receipt.receiptId}</p>
               </div>
               {(receipt as { user?: { email: string } }).user && (

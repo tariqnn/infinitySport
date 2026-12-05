@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ChartBarIcon,
   UserGroupIcon,
@@ -15,6 +16,8 @@ import {
   GiftTopIcon,
   TrophyIcon,
   SunIcon,
+  ChevronDoubleLeftIcon,
+  ChevronDoubleRightIcon,
 } from "@heroicons/react/24/outline";
 import clsx from "clsx";
 import { prefetchPortalRouteData } from "../../lib/portalApi";
@@ -60,6 +63,7 @@ export function PortalSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const isDesktop = variant === "desktop";
+  const [collapsed, setCollapsed] = useState(false);
   const navHrefs = useMemo(
     () => NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href)),
     [],
@@ -93,21 +97,26 @@ export function PortalSidebar({
   return (
     <aside
       className={clsx(
-        "w-[280px] shrink-0 flex-col border-r border-[#13274f] bg-[#050b1f] text-slate-100",
+        "portal-sidebar shrink-0 flex-col text-slate-100",
+        isDesktop && (collapsed ? "w-[68px]" : "w-[232px]"),
+        !isDesktop && "w-[272px]",
         isDesktop ? "hidden md:flex" : "flex"
       )}
     >
-      <div className="flex h-[80px] items-center gap-3 border-b border-[#13274f] px-6">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1e63ff] text-sm font-extrabold text-white">
-          oo
-        </div>
-        <p className="text-xl font-bold text-white">InfinitySport</p>
+      <div className={clsx("portal-brand flex h-[68px] items-center gap-3 px-4", collapsed && isDesktop && "justify-center px-2")}>
+        <Image src="/infinity-logo.png" alt="Infinity Sports" width={154} height={103} priority className={clsx("h-11 w-auto object-contain", collapsed && isDesktop ? "max-w-[46px]" : "max-w-[154px]")} />
+        {!collapsed || !isDesktop ? <span className="portal-brand-mark">PORTAL</span> : null}
+        {isDesktop ? (
+          <button type="button" className="portal-collapse-button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} onClick={() => setCollapsed((value) => !value)}>
+            {collapsed ? <ChevronDoubleRightIcon className="h-4 w-4" /> : <ChevronDoubleLeftIcon className="h-4 w-4" />}
+          </button>
+        ) : null}
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-4 py-6">
         {NAV_SECTIONS.map((section) => (
           <div key={section.label} className="space-y-1.5">
-            <p className="px-3 pb-1.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-400">
+            <p className={clsx("px-3 pb-1.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-400", collapsed && isDesktop && "sr-only")}>
               {section.label}
             </p>
             {section.items.map((item) => {
@@ -122,15 +131,17 @@ export function PortalSidebar({
                   onClick={() => onNavigate?.()}
                   onMouseEnter={() => prefetchItem(item.href)}
                   onFocus={() => prefetchItem(item.href)}
+                  title={collapsed && isDesktop ? item.label : undefined}
                   className={clsx(
-                    "group flex items-center gap-3.5 rounded-xl px-4 py-3 text-base font-semibold transition",
+                    "group flex items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition",
+                    collapsed && isDesktop ? "justify-center px-2" : "px-3",
                     active
-                      ? "bg-[#1e63ff] text-white shadow-[0_8px_18px_rgba(30,99,255,0.35)]"
-                      : "text-slate-200 hover:bg-white/10 hover:text-white"
+                      ? "bg-[rgba(37,200,192,.16)] text-white shadow-[0_8px_18px_rgba(37,200,192,0.12)]"
+                      : "text-slate-200 hover:bg-ui-surface/10 hover:text-white"
                   )}
                 >
-                  <Icon className={clsx("h-6 w-6 shrink-0", active ? "text-white" : "text-slate-300 group-hover:text-white")} />
-                  <span>{item.label}</span>
+                  <Icon className={clsx("h-5 w-5 shrink-0", active ? "text-white" : "text-slate-300 group-hover:text-white")} />
+                  {!collapsed || !isDesktop ? <span>{item.label}</span> : <span className="sr-only">{item.label}</span>}
                 </Link>
               );
             })}
@@ -138,15 +149,15 @@ export function PortalSidebar({
         ))}
       </nav>
 
-      <div className="border-t border-[#13274f] p-4">
-        <div className="flex items-center gap-3 rounded-xl bg-[#081432] px-4 py-3">
+      <div className="portal-profile-wrap p-4">
+        <div className="portal-profile flex items-center gap-3 rounded-2xl px-4 py-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2a426f] text-sm font-bold text-white">
             AP
           </div>
-          <div className="min-w-0">
+          {!collapsed || !isDesktop ? <div className="min-w-0">
             <p className="truncate text-base font-semibold text-white">Alexander Pierce</p>
             <p className="text-sm text-slate-300">Administrator</p>
-          </div>
+          </div> : null}
         </div>
       </div>
     </aside>

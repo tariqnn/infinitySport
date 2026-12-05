@@ -183,10 +183,15 @@ export function BulkAddPeopleModal({
 
     setLoading(true);
     try {
-      const { results } = await packageRegistrationsApi.bulkCreate({
+      const payload = {
         startDate: startDate.trim() || undefined,
         registrations,
-      });
+      };
+      let { results } = await packageRegistrationsApi.bulkCreate(payload);
+      if (results.some((row) => /Duplicate (?:phone in this batch|registration \(same package \+ phone\))/i.test(row.error || '')) &&
+          window.confirm('Some players share a parent phone number in the same package. Allow the shared number for different player names?')) {
+        ({ results } = await packageRegistrationsApi.bulkCreate({ ...payload, allowSharedParentPhone: true }));
+      }
       const failed = results.filter((r) => !r.success).map((r) => ({ row: r.row!, error: r.error! }));
       const success = results.filter((r) => r.success).length;
       setResult({ success, failed });
@@ -210,7 +215,7 @@ export function BulkAddPeopleModal({
           <div className="text-sm text-ui-textMuted">
             <span className="font-medium text-ui-textPrimary">{rows.length} people</span>
             {totalErrors > 0 && (
-              <span className="ml-2 text-red-600">
+              <span className="ml-2 text-ui-danger">
                 · {totalErrors} error{totalErrors !== 1 ? 's' : ''}
               </span>
             )}
@@ -234,7 +239,7 @@ export function BulkAddPeopleModal({
             onClick={() => setTab('manual')}
             className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition ${
               tab === 'manual'
-                ? 'bg-white text-ui-textPrimary shadow-sm'
+                ? 'bg-ui-surface text-ui-textPrimary shadow-sm'
                 : 'text-ui-textMuted hover:text-ui-textPrimary'
             }`}
           >
@@ -245,7 +250,7 @@ export function BulkAddPeopleModal({
             onClick={() => setTab('paste')}
             className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition ${
               tab === 'paste'
-                ? 'bg-white text-ui-textPrimary shadow-sm'
+                ? 'bg-ui-surface text-ui-textPrimary shadow-sm'
                 : 'text-ui-textMuted hover:text-ui-textPrimary'
             }`}
           >
@@ -300,7 +305,7 @@ export function BulkAddPeopleModal({
                             <select
                               value={row.packageName}
                               onChange={(e) => updateRow(row.id, 'packageName', e.target.value)}
-                              className="w-full min-h-[36px] rounded-lg border border-ui-border bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
+                              className="w-full min-h-[36px] rounded-lg border border-ui-border bg-ui-surface px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
                             >
                               <option value="">Select package</option>
                               {packageList.map((p) => (
@@ -321,10 +326,10 @@ export function BulkAddPeopleModal({
                               onChange={(e) => updateRow(row.id, 'customerName', e.target.value)}
                               placeholder="Required"
                               className={`w-full min-h-[36px] rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20 ${
-                                errors.name ? 'border-red-500 bg-red-50' : 'border-ui-border bg-white'
+                                errors.name ? 'border-red-500 bg-ui-danger/10' : 'border-ui-border bg-ui-surface'
                               }`}
                             />
-                            {errors.name && <p className="text-xs text-red-600 mt-0.5">{errors.name}</p>}
+                            {errors.name && <p className="text-xs text-ui-danger mt-0.5">{errors.name}</p>}
                           </td>
                           <td className="align-top px-3 py-2">
                             <input
@@ -332,17 +337,17 @@ export function BulkAddPeopleModal({
                               onChange={(e) => updateRow(row.id, 'customerPhone', e.target.value)}
                               placeholder="Required"
                               className={`w-full min-h-[36px] rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20 ${
-                                errors.phone ? 'border-red-500 bg-red-50' : 'border-ui-border bg-white'
+                                errors.phone ? 'border-red-500 bg-ui-danger/10' : 'border-ui-border bg-ui-surface'
                               }`}
                             />
-                            {errors.phone && <p className="text-xs text-red-600 mt-0.5">{errors.phone}</p>}
+                            {errors.phone && <p className="text-xs text-ui-danger mt-0.5">{errors.phone}</p>}
                           </td>
                           <td className="align-top px-3 py-2">
                             <input
                               value={row.customerEmail}
                               onChange={(e) => updateRow(row.id, 'customerEmail', e.target.value)}
                               placeholder="Optional"
-                              className="w-full min-h-[36px] rounded-lg border border-ui-border bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
+                              className="w-full min-h-[36px] rounded-lg border border-ui-border bg-ui-surface px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
                             />
                           </td>
                           <td className="align-top px-3 py-2">
@@ -354,24 +359,24 @@ export function BulkAddPeopleModal({
                               onChange={(e) => updateRow(row.id, 'customerAge', e.target.value)}
                               placeholder="—"
                               className={`w-full min-w-0 min-h-[36px] rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20 ${
-                                errors.age ? 'border-red-500 bg-red-50' : 'border-ui-border bg-white'
+                                errors.age ? 'border-red-500 bg-ui-danger/10' : 'border-ui-border bg-ui-surface'
                               }`}
                             />
-                            {errors.age && <p className="text-xs text-red-600 mt-0.5">{errors.age}</p>}
+                            {errors.age && <p className="text-xs text-ui-danger mt-0.5">{errors.age}</p>}
                           </td>
                           <td className="align-top px-3 py-2">
                             <input
                               type="date"
                               value={row.periodStartsAt}
                               onChange={(e) => updateRow(row.id, 'periodStartsAt', e.target.value)}
-                              className="w-full min-w-0 min-h-[36px] rounded-lg border border-ui-border bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
+                              className="w-full min-w-0 min-h-[36px] rounded-lg border border-ui-border bg-ui-surface px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"
                             />
                           </td>
                           <td className="align-middle px-2 py-2">
                             <button
                               type="button"
                               onClick={() => removeRow(row.id)}
-                              className="rounded-lg p-2 text-ui-textMuted hover:bg-red-50 hover:text-red-600 transition"
+                              className="rounded-lg p-2 text-ui-textMuted hover:bg-ui-danger/10 hover:text-ui-danger transition"
                               title="Remove row"
                             >
                               <TrashIcon className="h-4 w-4" />
@@ -405,7 +410,7 @@ export function BulkAddPeopleModal({
               }}
               placeholder={`Paste rows from Excel/Sheets (tab or comma separated):\nPackage | Name | Phone | Email | Age | Start date`}
               rows={8}
-              className="w-full rounded-xl border border-ui-border bg-white px-3 py-3 text-sm placeholder:text-ui-textMuted focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20 resize-y min-h-[160px]"
+              className="w-full rounded-xl border border-ui-border bg-ui-surface px-3 py-3 text-sm placeholder:text-ui-textMuted focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20 resize-y min-h-[160px]"
             />
             <p className="text-xs text-ui-textMuted">
               Example:
@@ -477,10 +482,10 @@ export function BulkAddPeopleModal({
         )}
 
         {result && (
-          <div className={`rounded-xl border p-4 text-sm ${result.failed.length > 0 ? 'border-amber-200 bg-amber-50' : 'border-green-200 bg-green-50'}`}>
+          <div className={`rounded-xl border p-4 text-sm ${result.failed.length > 0 ? 'border-ui-warning/30 bg-ui-warning/10' : 'border-ui-success/30 bg-ui-success/10'}`}>
             <p><strong>{result.success}</strong> added successfully.</p>
             {result.failed.length > 0 && (
-              <ul className="mt-2 list-inside list-disc text-amber-800">
+              <ul className="mt-2 list-inside list-disc text-ui-warning">
                 {result.failed.map((f, i) => (
                   <li key={i}>Row {f.row}: {f.error}</li>
                 ))}

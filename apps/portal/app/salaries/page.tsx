@@ -399,7 +399,7 @@ export default function SalariesPage() {
       header: 'Employee',
       render: (row: SalaryRow) => (
         <div className="flex min-w-[240px] items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#edf2ff] text-xs font-semibold text-[#294cce]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-tealAccent/10 text-xs font-semibold text-brand-tealAccent">
             {getInitials(row.employeeName)}
           </div>
           <div>
@@ -427,12 +427,12 @@ export default function SalariesPage() {
     {
       id: 'deductions',
       header: 'Deductions',
-      render: (row: SalaryRow) => <span className="font-medium text-[#ef4444]">-{formatCurrency(row.deductions)}</span>,
+      render: (row: SalaryRow) => <span className="font-medium text-ui-danger">-{formatCurrency(row.deductions)}</span>,
     },
     {
       id: 'net',
       header: 'Net Salary',
-      render: (row: SalaryRow) => <span className="font-semibold text-[#0f172a]">{formatCurrency(row.netSalary)}</span>,
+      render: (row: SalaryRow) => <span className="font-semibold text-ui-textPrimary">{formatCurrency(row.netSalary)}</span>,
     },
     {
       id: 'status',
@@ -505,7 +505,7 @@ export default function SalariesPage() {
                   setSearchTerm(event.target.value);
                   setPage(1);
                 }}
-                className="h-10 w-full rounded-lg border border-ui-border bg-white pl-9 pr-3 text-sm text-ui-textPrimary placeholder:text-ui-textMuted focus:border-brand-primaryBlue/30 focus:outline-none"
+                className="h-10 w-full rounded-lg border border-ui-border bg-ui-surface pl-9 pr-3 text-sm text-ui-textPrimary placeholder:text-ui-textMuted focus:border-brand-primaryBlue/30 focus:outline-none"
               />
             </div>
 
@@ -515,7 +515,7 @@ export default function SalariesPage() {
                 setMonthFilter(event.target.value);
                 setPage(1);
               }}
-              className="h-10 rounded-lg border border-ui-border bg-white px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
+              className="h-10 rounded-lg border border-ui-border bg-ui-surface px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
             >
               <option value="all">All Months</option>
               {months.map((month) => (
@@ -531,7 +531,7 @@ export default function SalariesPage() {
                 setStatusFilter(event.target.value as 'all' | SalaryStatus);
                 setPage(1);
               }}
-              className="h-10 rounded-lg border border-ui-border bg-white px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
+              className="h-10 rounded-lg border border-ui-border bg-ui-surface px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
             >
               <option value="all">All Status</option>
               <option value="Draft">Draft</option>
@@ -546,7 +546,7 @@ export default function SalariesPage() {
                 setDepartmentFilter(event.target.value);
                 setPage(1);
               }}
-              className="h-10 rounded-lg border border-ui-border bg-white px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
+              className="h-10 rounded-lg border border-ui-border bg-ui-surface px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
             >
               <option value="all">All Departments</option>
               {departments.map((department) => (
@@ -558,7 +558,7 @@ export default function SalariesPage() {
 
             <button
               type="button"
-              className="inline-flex h-10 w-11 items-center justify-center rounded-lg border border-ui-border bg-white text-ui-textMuted transition hover:bg-[#f8fafc]"
+              className="inline-flex h-10 w-11 items-center justify-center rounded-lg border border-ui-border bg-ui-surface text-ui-textMuted transition hover:bg-ui-subtle"
               aria-label="Advanced filters"
             >
               <FunnelIcon className="h-4 w-4" />
@@ -577,7 +577,7 @@ export default function SalariesPage() {
                 type="button"
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                 disabled={page === 1}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-white text-ui-textMuted disabled:opacity-40"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-ui-surface text-ui-textMuted disabled:opacity-40"
                 aria-label="Previous page"
               >
                 <ChevronLeftIcon className="h-4 w-4" />
@@ -591,7 +591,7 @@ export default function SalariesPage() {
                   className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs font-semibold ${
                     page === pageNumber
                       ? 'border-[#0a1d45] bg-[#0b1f4f] text-white'
-                      : 'border-ui-border bg-white text-ui-textPrimary'
+                      : 'border-ui-border bg-ui-surface text-ui-textPrimary'
                   }`}
                 >
                   {pageNumber}
@@ -602,7 +602,7 @@ export default function SalariesPage() {
                 type="button"
                 onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                 disabled={page === totalPages}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-white text-ui-textMuted disabled:opacity-40"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-ui-surface text-ui-textMuted disabled:opacity-40"
                 aria-label="Next page"
               >
                 <ChevronRightIcon className="h-4 w-4" />
@@ -629,7 +629,7 @@ export default function SalariesPage() {
       >
         <div className="space-y-5">
           {formError ? (
-            <div className="rounded-lg border border-ui-danger/30 bg-red-50 px-3 py-2 text-sm text-ui-danger">{formError}</div>
+            <div className="rounded-lg border border-ui-danger/30 bg-ui-danger/10 px-3 py-2 text-sm text-ui-danger">{formError}</div>
           ) : null}
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -845,7 +845,7 @@ export default function SalariesPage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-ui-textMuted">Deductions</span>
-                  <span className="font-medium text-[#ef4444]">-{formatCurrency(detailsRow.deductions)}</span>
+                  <span className="font-medium text-ui-danger">-{formatCurrency(detailsRow.deductions)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-ui-border pt-2">
                   <span className="font-semibold text-ui-textPrimary">Net Salary</span>

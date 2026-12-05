@@ -236,7 +236,7 @@ export function CashBookTransactionModal({
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div> : null}
+        {error ? <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">{error}</div> : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Select

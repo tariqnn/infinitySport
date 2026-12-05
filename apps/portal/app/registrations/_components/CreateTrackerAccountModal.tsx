@@ -234,11 +234,11 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
     >
       {result ? (
         <div className="space-y-4">
-          <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-            <p className="font-semibold text-green-800">
+          <div className="rounded-lg border border-ui-success/30 bg-ui-success/10 p-4">
+            <p className="font-semibold text-ui-success">
               {result.updatedExisting ? 'Account updated successfully' : 'Account created successfully'}
             </p>
-            <p className="mt-1 text-sm text-green-700">
+            <p className="mt-1 text-sm text-ui-success">
               {result.password
                 ? `Share these credentials with ${result.user.email}.`
                 : `Membership fields were synced for ${result.user.email}.`}
@@ -309,7 +309,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                Account holder name <span className="text-red-500">*</span>
+                Account holder name <span className="text-ui-danger">*</span>
               </label>
               <input
                 type="text"
@@ -322,7 +322,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                Email for the account <span className="text-red-500">*</span>
+                Email for the account <span className="text-ui-danger">*</span>
               </label>
               <input
                 type="email"
@@ -384,7 +384,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                        Sessions left <span className="text-red-500">*</span>
+                        Sessions left <span className="text-ui-danger">*</span>
                       </label>
                       <input
                         type="number"
@@ -397,7 +397,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
 
                     <div>
                       <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                        Next payment date <span className="text-red-500">*</span>
+                        Next payment date <span className="text-ui-danger">*</span>
                       </label>
                       <input
                         type="date"
@@ -435,7 +435,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
           )}
 
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div className="rounded-lg border border-ui-danger/30 bg-ui-danger/10 px-3 py-2 text-sm text-ui-danger">
               {error}
             </div>
           )}

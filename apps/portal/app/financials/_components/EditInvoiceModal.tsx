@@ -101,7 +101,7 @@ export function EditInvoiceModal({ open, invoice, onClose }: { open: boolean; in
     >
       <form id="edit-invoice-form" onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}

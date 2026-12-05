@@ -199,6 +199,9 @@ model Booking {
   coachId                      String?
   facilityArea                 String?
   isPaid                       Boolean                       @default(false)
+    discountType                 String                        @default("NONE")
+    discountValue                Int?
+    discountReason               String?
   customerName                 String?
   customerPhone                String?
   customerEmail                String?
@@ -587,6 +590,7 @@ model PackageRegistration {
   periodEndsAt                DateTime?
   isFrozen                    Boolean                       @default(false)
   frozenAt                    DateTime?
+  freezeUntilAt               DateTime?                     @db.Date
   sessionsBonus               Int                           @default(0)
   basePriceJod                Int
   discountType                String                        @default("NONE")

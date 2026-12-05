@@ -155,10 +155,10 @@ export function BulkAddModal({
         )}
 
         {result && (
-          <div className={`rounded-xl border p-3 text-sm ${result.failed.length > 0 ? 'border-amber-200 bg-amber-50' : 'border-green-200 bg-green-50'}`}>
+          <div className={`rounded-xl border p-3 text-sm ${result.failed.length > 0 ? 'border-ui-warning/30 bg-ui-warning/10' : 'border-ui-success/30 bg-ui-success/10'}`}>
             <p><strong>{result.success}</strong> added successfully.</p>
             {result.failed.length > 0 && (
-              <ul className="mt-2 list-inside list-disc text-amber-800">
+              <ul className="mt-2 list-inside list-disc text-ui-warning">
                 {result.failed.map((f, i) => (
                   <li key={i}>Row {f.row}: {f.error}</li>
                 ))}

@@ -1,31 +1,31 @@
 export const brandColors = {
   black: '#000000',
-  bluePrimary: '#1426FF',
-  lightBlue: '#69FFDB',
-  greenPrimary: '#61FF45',
-  greenDark: '#1C934E',
-  gray900: '#0F1A2B',
-  gray800: '#162238',
-  gray700: '#1F2D44',
-  gray500: '#5C6475',
-  gray300: '#D6E0EE',
-  gray200: '#E8EEF6',
-  gray100: '#F5F7FB',
+  bluePrimary: '#387BFF',
+  lightBlue: '#25C8C0',
+  greenPrimary: '#34D399',
+  greenDark: '#149977',
+  gray900: '#F5F7FA',
+  gray800: '#D9E1EC',
+  gray700: '#B4BECC',
+  gray500: '#8492A6',
+  gray300: '#344256',
+  gray200: '#263448',
+  gray100: '#182538',
   white: '#FFFFFF'
 };
 
 export const gradients = {
   primary: `linear-gradient(110deg, ${brandColors.bluePrimary} 0%, ${brandColors.lightBlue} 50%, ${brandColors.greenPrimary} 100%)`,
-  subtle: `linear-gradient(140deg, rgba(20,38,255,0.08), rgba(105,255,219,0.08))`,
-  glow: `linear-gradient(120deg, rgba(20,38,255,0.2), rgba(97,255,69,0.2))`,
-  cardBorder: `linear-gradient(145deg, rgba(20,38,255,0.25), rgba(105,255,219,0.25), rgba(97,255,69,0.25))`
+  subtle: `linear-gradient(140deg, rgba(56,123,255,0.08), rgba(37,200,192,0.08))`,
+  glow: `linear-gradient(120deg, rgba(56,123,255,0.18), rgba(37,200,192,0.18))`,
+  cardBorder: `linear-gradient(145deg, rgba(56,123,255,0.22), rgba(37,200,192,0.24), rgba(52,211,153,0.18))`
 };
 
 export const shadows = {
   card: '0 12px 30px rgba(15, 23, 42, 0.08)',
   cardHover: '0 22px 55px rgba(15, 23, 42, 0.16)',
   nav: '0 10px 30px rgba(15, 23, 42, 0.08)',
-  glow: '0 0 35px rgba(20, 38, 255, 0.25)'
+  glow: '0 0 35px rgba(37, 200, 192, 0.2)'
 };
 
 export const radii = {

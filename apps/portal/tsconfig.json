@@ -32,9 +32,10 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-portal-cinematic-v20/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-portal-v2/types/**/*.ts"
+    ".next-portal-cinematic-v14/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

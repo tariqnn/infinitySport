@@ -138,7 +138,7 @@ export default function CoachesPage() {
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as 'all' | 'visible' | 'hidden')}
-              className="h-10 rounded-lg border border-ui-border bg-white px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
+              className="h-10 rounded-lg border border-ui-border bg-ui-surface px-3 text-sm text-ui-textPrimary focus:border-brand-primaryBlue/30 focus:outline-none"
             >
               <option value="all">All visibility</option>
               <option value="visible">Visible</option>

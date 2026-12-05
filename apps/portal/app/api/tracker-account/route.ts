@@ -11,6 +11,7 @@ import {
   syncTrackerUserReceipts,
   syncTrackerUserAndPlayers,
   type TrackerPlayerSyncInput,
+  type TrackerSyncResult,
 } from '../../../lib/trackerAccountSync';
 
 const AUTO_PLAYER_EMAIL_DOMAIN = 'players.infinitytrack.app';
@@ -378,7 +379,7 @@ export async function POST(request: NextRequest) {
     let name = requestedName;
     let email = requestedEmail;
     let resolvedPlayerId = providedPlayerId;
-    let playerRegistrationMembership: Result['membership'] | null = null;
+    let playerRegistrationMembership: TrackerSyncResult['players'][number]['membership'] | null = null;
 
     if (role !== 'parent' && role !== 'coach' && role !== 'player') {
       return NextResponse.json({ error: 'Role must be "parent", "coach", or "player".' }, { status: 400 });
@@ -400,6 +401,12 @@ export async function POST(request: NextRequest) {
           pointsBalance: linkedPlayer.membership.pointsBalance,
           nextPaymentDate: toIsoDate(linkedPlayer.membership.nextPaymentDate),
           planLabel: linkedPlayer.membership.planLabel,
+          isPaid: null,
+          paymentStatus: null,
+          finalPriceJod: null,
+          collectedJod: null,
+          remainingJod: null,
+          registrationStatus: null,
         };
       }
 

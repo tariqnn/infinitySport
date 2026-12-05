@@ -62,7 +62,7 @@ export default function ShopPage() {
   }, [load]);
 
   const categories = useMemo(
-    () => Array.from(new Set(items.map((item) => item.category).filter(Boolean))).sort(),
+    () => Array.from(new Set(items.map((item) => item.category).filter((category): category is string => Boolean(category)))).sort(),
     [items],
   );
 

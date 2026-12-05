@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "site": "infinity-portal-tablet",
+    "public": "build/web",
+    "ignore": [
+      "firebase.hosting.json",
+      "**/.*",
+      "**/node_modules/**",
+      "android-tablet-*.png",
+      "portal-emulator-*.png",
+      "portal-phone-preview.png",
+      "portal-preview.png",
+      "ui.xml"
+    ]
+  }
+}

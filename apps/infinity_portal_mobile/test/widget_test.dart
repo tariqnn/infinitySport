@@ -15,21 +15,15 @@ void main() {
     await tester.pump();
 
     final navigationBar = find.byType(NavigationBar);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.text('Sign in'), findsNothing);
 
     expect(
       find.descendant(of: navigationBar, matching: find.text('Bookings')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: navigationBar, matching: find.text('Summer')),
-      findsOneWidget,
-    );
-    expect(
       find.descendant(of: navigationBar, matching: find.text('Registrations')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: navigationBar, matching: find.text('Competitions')),
       findsOneWidget,
     );
     expect(
@@ -40,6 +34,12 @@ void main() {
 }
 
 class _FakePortalRepository implements PortalRepository {
+  // Keep this lightweight fake focused on the routes covered here. Any newly
+  // added repository operation fails loudly if the widget under test starts
+  // depending on it without an explicit fake implementation.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
   @override
   Future<void> createBooking({
     required String courtName,
@@ -63,6 +63,7 @@ class _FakePortalRepository implements PortalRepository {
   @override
   Future<String> confirmBooking({
     required String bookingId,
+    required String companyId,
   }) async {
     return 'Booking confirmed.';
   }
@@ -118,6 +119,7 @@ class _FakePortalRepository implements PortalRepository {
   @override
   Future<String> recordBookingPayment({
     required String bookingId,
+    required String companyId,
     required double amount,
     required String method,
     bool confirmBooking = false,

@@ -764,7 +764,7 @@ async function loadBookingsToSync(since: Date, forcedBookingIds: string[]) {
  *   GET https://YOUR-PORTAL/api/cron/sync-db-bookings?secret=YOUR_SECRET
  * or  Authorization: Bearer YOUR_SECRET
  */
-export async function runBookingDbSync(): Promise<BookingSyncRunResult> {
+async function runBookingDbSync(): Promise<BookingSyncRunResult> {
   if (bookingSyncRun) {
     return bookingSyncRun;
   }

@@ -1,46 +1,22 @@
-import { Card, Input, Table } from '@infinity/ui';
-import { getDirectory } from '@infinity/mock-api';
+'use client';
 
-export const metadata = {
-  title: 'Directory'
-};
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Button, Card, CardBody, PageHeader } from '../_components/ui';
 
-export default async function DirectoryPage() {
-  const directory = await getDirectory();
-  const rows = directory.map((d) => ({
-    id: d.id,
-    fullName: d.fullName,
-    roleTitle: d.roleTitle,
-    department: d.department ?? '—',
-    email: d.email,
-    phone: d.phone ?? '—'
-  }));
+type DirectoryEntry = { id: string; fullName: string; roleTitle: string; department?: string; email?: string; phone?: string; avatarUrl?: string };
+const API_KEY = 'AIzaSyD9zXb_5drVmFPNPxqD14awK02DgspcWH8';
+function authUrl(path: string) { const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST; return `${host ? `http://${host}` : 'https://identitytoolkit.googleapis.com'}/v1/${path}?key=${API_KEY}`; }
+async function requestEntries(token: string) { const response = await fetch('/api/portal/directory', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not load the directory.'); return (payload.entries || []) as DirectoryEntry[]; }
 
-  return (
-    <div className="space-y-6">
-      <Card title="Search">
-        <div className="grid gap-4 md:grid-cols-3">
-          <Input label="Name" placeholder="Full name" />
-          <Input label="Department" placeholder="Finance, Coaching…" />
-          <Input label="Role" placeholder="Title" />
-        </div>
-      </Card>
-      <Card title="Employee directory">
-        <Table
-          rows={rows}
-          columns={[
-            { id: 'fullName', header: 'Name' },
-            { id: 'roleTitle', header: 'Role' },
-            { id: 'department', header: 'Department' },
-            { id: 'email', header: 'Email' },
-            { id: 'phone', header: 'Phone' }
-          ]}
-          emptyMessage="No matches."
-        />
-      </Card>
-    </div>
-  );
+export default function DirectoryPage() {
+  const [entries, setEntries] = useState<DirectoryEntry[]>([]); const [token, setToken] = useState(''); const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [authError, setAuthError] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [query, setQuery] = useState('');
+  useEffect(() => { setToken(sessionStorage.getItem('portalStaffIdToken') || ''); setReady(true); }, []);
+  useEffect(() => { if (!token) return; const reload = () => { if (document.visibilityState === 'visible') void requestEntries(token).then(setEntries).then(() => setError('')).catch((e) => setError(e instanceof Error ? e.message : 'Could not load directory.')); }; reload(); window.addEventListener('focus', reload); const timer = window.setInterval(reload, 60000); return () => { window.removeEventListener('focus', reload); window.clearInterval(timer); }; }, [token]);
+  async function signIn(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setAuthError(''); try { const response = await fetch(authUrl('accounts:signInWithPassword'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }) }); const payload = await response.json(); if (!response.ok || typeof payload.idToken !== 'string') throw new Error('Sign in failed.'); const rows = await requestEntries(payload.idToken); sessionStorage.setItem('portalStaffIdToken', payload.idToken); setToken(payload.idToken); setEntries(rows); setPassword(''); } catch (e) { setAuthError(e instanceof Error ? e.message : 'Sign in failed, or this account cannot view the directory.'); } finally { setBusy(false); } }
+  function signOut() { sessionStorage.removeItem('portalStaffIdToken'); setToken(''); setEntries([]); }
+  const filtered = useMemo(() => entries.filter((entry) => `${entry.fullName} ${entry.roleTitle} ${entry.department || ''} ${entry.email || ''}`.toLowerCase().includes(query.toLowerCase().trim())), [entries, query]);
+  if (!ready) return <div className="p-8 text-sm text-ui-textMuted">Checking directory access…</div>;
+  if (!token) return <div className="mx-auto mt-10 max-w-md"><Card><CardBody className="space-y-5"><PageHeader title="Staff sign in" subtitle="Sign in to view your company directory." />{authError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{authError}</p>}<form className="space-y-4" onSubmit={signIn}><label className="block text-sm">Email<input className="mt-1 h-11 w-full rounded-xl border px-3" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label className="block text-sm">Password<input className="mt-1 h-11 w-full rounded-xl border px-3" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button></form></CardBody></Card></div>;
+  return <div className="space-y-6"><PageHeader title="Team Directory" subtitle="Find colleagues and contact them from the portal or tablet app." /><div className="flex items-center justify-between gap-3"><p aria-live="polite" className="text-sm text-ui-textMuted">{error || `${filtered.length} team member${filtered.length === 1 ? '' : 's'}`}</p><Button variant="secondary" onClick={signOut}>Sign out</Button></div><Card><CardBody className="space-y-4"><label className="block text-sm">Search team<input className="mt-1 h-11 w-full rounded-xl border px-3" placeholder="Name, role, or department" value={query} onChange={(e) => setQuery(e.target.value)} /></label>{filtered.length === 0 ? <p className="py-8 text-center text-sm text-ui-textMuted">No company directory entries found.</p> : <div className="divide-y divide-ui-border">{filtered.map((entry) => <article key={entry.id} className="flex flex-wrap items-center justify-between gap-4 py-4"><div className="flex min-w-[220px] flex-1 items-center gap-3">{entry.avatarUrl ? <img src={entry.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ui-softBg font-semibold">{entry.fullName.slice(0, 1)}</span>}<div><h2 className="font-semibold">{entry.fullName}</h2><p className="text-sm text-ui-textMuted">{entry.roleTitle}{entry.department ? ` · ${entry.department}` : ''}</p>{entry.email && <a className="text-sm text-ui-textSecondary" href={`mailto:${entry.email}`}>{entry.email}</a>}</div></div><div className="flex gap-2">{entry.email && <a className="inline-flex min-h-11 items-center rounded-xl border px-4 text-sm" href={`mailto:${entry.email}`}>Email</a>}{entry.phone && <a className="inline-flex min-h-11 items-center rounded-xl border px-4 text-sm" href={`tel:${entry.phone}`}>Call</a>}</div></article>)}</div>}</CardBody></Card></div>;
 }
-
-
-

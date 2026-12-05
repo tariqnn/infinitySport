@@ -54,16 +54,16 @@ class PortalNotificationSelection {
   int get tabIndex {
     switch (destination) {
       case PortalNotificationDestination.bookings:
-        return 0;
-      case PortalNotificationDestination.summerCamp:
         return 1;
-      case PortalNotificationDestination.registrations:
+      case PortalNotificationDestination.summerCamp:
         return 2;
-      case PortalNotificationDestination.competitions:
+      case PortalNotificationDestination.registrations:
         return 3;
+      case PortalNotificationDestination.competitions:
+        return 4;
       case PortalNotificationDestination.guests:
       case PortalNotificationDestination.coaches:
-        return 4;
+        return 5;
     }
   }
 

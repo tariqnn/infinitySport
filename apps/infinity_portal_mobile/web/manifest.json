@@ -6,7 +6,7 @@
     "background_color": "#F3F7FF",
     "theme_color": "#003DA5",
     "description": "Infinity Portal mobile operations app for Infinity Sports.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

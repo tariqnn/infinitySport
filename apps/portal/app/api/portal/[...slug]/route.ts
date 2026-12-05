@@ -63,6 +63,29 @@ import {
   updateRegistrationCurrentCycle,
 } from "../../../../lib/registrationLifecycle";
 import { sendRegistrationWhatsAppBroadcast } from "../../../../lib/registrationWhatsApp";
+import {
+  listMobileStaffTaskActionInboxEntries,
+  listMobileStaffTaskInboxEntries,
+  markStaffTaskDeletedInFirestore,
+  syncStaffTaskRecordToFirestore,
+  syncStaffTaskRecordsToFirestore,
+  updateMobileStaffTaskActionInboxEntry,
+  updateMobileStaffTaskInboxEntry,
+} from "../../../../lib/staffTaskRealtimeSync";
+import {
+  listMobileInventoryActionInboxEntries,
+  markInventoryItemDeletedInFirestore,
+  syncInventoryItemToFirestore,
+  syncInventoryItemsToFirestore,
+  updateMobileInventoryActionInboxEntry,
+} from "../../../../lib/inventoryRealtimeSync";
+import {
+  markClassDeletedInFirestore,
+  syncClassRecordToFirestore,
+  syncClassRecordsToFirestore,
+} from "../../../../lib/classRealtimeSync";
+import { syncMemberRecordToFirestore } from "../../../../lib/memberRealtimeSync";
+import { syncDashboardStatsToFirestore } from "../../../../lib/dashboardRealtimeSync";
 import crypto from "crypto";
 
 const ACTIVE_RECEIPT_WHERE = {
@@ -1276,6 +1299,13 @@ const shopInfraState = globalThis as unknown as {
 };
 const SHOP_INFRA_VERSION = 1;
 
+const mobileOpsInfraState = globalThis as unknown as {
+  __portalMobileStaffTaskImportAt?: number;
+  __portalMobileInventoryImportAt?: number;
+};
+const MOBILE_STAFF_TASK_IMPORT_INTERVAL_MS = 8_000;
+const MOBILE_INVENTORY_IMPORT_INTERVAL_MS = 8_000;
+
 function toIsoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
@@ -1871,6 +1901,346 @@ async function importPendingMobileBookingsFromFirestore(force = false) {
     }
   } catch (error) {
     console.warn("[portal-db-api] mobile booking import skipped", error);
+  }
+}
+
+function serializeStaffTaskRow(row: {
+  id: string;
+  companyId: string;
+  title: string;
+  description: string | null;
+  assignedTo: string | null;
+  dueDate: Date | null;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: row.id,
+    companyId: row.companyId,
+    title: row.title,
+    description: row.description,
+    assignedTo: row.assignedTo,
+    dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function syncStaffTaskById(id: string) {
+  try {
+    const row = await prisma.staffTask.findUnique({ where: { id } });
+    if (!row) return;
+    await syncStaffTaskRecordToFirestore({
+      firestore: getFirestore(),
+      task: {
+        id: row.id,
+        companyId: row.companyId,
+        title: row.title,
+        description: row.description,
+        assignedTo: row.assignedTo,
+        dueDate: row.dueDate,
+        status: row.status,
+        source: "PORTAL",
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      },
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] staff task realtime sync skipped", error);
+  }
+}
+
+async function importPendingMobileStaffTasksFromFirestore(force = false) {
+  const now = Date.now();
+  if (
+    !force &&
+    mobileOpsInfraState.__portalMobileStaffTaskImportAt &&
+    now - mobileOpsInfraState.__portalMobileStaffTaskImportAt <
+      MOBILE_STAFF_TASK_IMPORT_INTERVAL_MS
+  ) {
+    return;
+  }
+  mobileOpsInfraState.__portalMobileStaffTaskImportAt = now;
+
+  try {
+    const firestore = getFirestore();
+
+    const inboxEntries = await listMobileStaffTaskInboxEntries({ firestore });
+    const pendingCreates = inboxEntries.filter((entry) => {
+      const status = normalizeText(entry.data.status).toUpperCase();
+      const imported = entry.data.dbImported === true;
+      if (imported) return false;
+      return !["SYNCED", "CANCELLED", "ERROR"].includes(status);
+    });
+
+    if (pendingCreates.length) {
+      const defaultCompanyId = await resolveActiveCompanyId();
+      for (const entry of pendingCreates) {
+        const payload = entry.data;
+        const title = normalizeText(payload.title);
+        if (!title) {
+          await updateMobileStaffTaskInboxEntry({
+            firestore,
+            id: entry.id,
+            data: { status: "ERROR", syncError: "Task title is required.", dbImported: false },
+          });
+          continue;
+        }
+        const companyId = normalizeText(payload.companyId) || defaultCompanyId;
+        const dueDateRaw = payload.dueDate ?? payload.dueDateIso;
+        const dueDate = dueDateRaw ? parseFirestoreDateValue(dueDateRaw) : null;
+
+        const row = await prisma.staffTask.create({
+          data: {
+            companyId,
+            title,
+            description: normalizeText(payload.description) || null,
+            assignedTo: normalizeText(payload.assignedTo) || null,
+            dueDate,
+            status: "OPEN" as any,
+          },
+        });
+
+        await updateMobileStaffTaskInboxEntry({
+          firestore,
+          id: entry.id,
+          data: {
+            status: "SYNCED",
+            dbImported: true,
+            dbTaskId: row.id,
+            syncError: null,
+          },
+        });
+        await syncStaffTaskById(row.id);
+      }
+    }
+
+    const actionEntries = await listMobileStaffTaskActionInboxEntries({ firestore });
+    const pendingActions = actionEntries.filter((entry) => {
+      const status = normalizeText(entry.data.status).toUpperCase();
+      return status !== "SYNCED" && status !== "ERROR";
+    });
+
+    for (const entry of pendingActions) {
+      const payload = entry.data;
+      const taskId = normalizeText(payload.taskId);
+      const nextStatus = normalizeText(payload.nextStatus).toUpperCase();
+      if (!taskId || !["OPEN", "IN_PROGRESS", "DONE"].includes(nextStatus)) {
+        await updateMobileStaffTaskActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: { status: "ERROR", syncError: "Missing or invalid task action fields." },
+        });
+        continue;
+      }
+
+      try {
+        await prisma.staffTask.update({
+          where: { id: taskId },
+          data: { status: nextStatus as any },
+        });
+        await syncStaffTaskById(taskId);
+        await updateMobileStaffTaskActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: { status: "SYNCED", syncError: null },
+        });
+      } catch (error: any) {
+        await updateMobileStaffTaskActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: {
+            status: "ERROR",
+            syncError: error?.code === "P2025" ? "Task not found." : "Failed to update task.",
+          },
+        });
+      }
+    }
+  } catch (error) {
+    console.warn("[portal-db-api] mobile staff task import skipped", error);
+  }
+}
+
+async function maybeSyncAllStaffTasksToRealtime() {
+  try {
+    const rows = await prisma.staffTask.findMany({ orderBy: { updatedAt: "desc" } });
+    await syncStaffTaskRecordsToFirestore({
+      firestore: getFirestore(),
+      tasks: rows.map((row) => ({
+        id: row.id,
+        companyId: row.companyId,
+        title: row.title,
+        description: row.description,
+        assignedTo: row.assignedTo,
+        dueDate: row.dueDate,
+        status: row.status,
+        source: "PORTAL",
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })),
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] staff task full realtime sync skipped", error);
+  }
+}
+
+async function syncInventoryItemById(id: string) {
+  try {
+    const row = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!row) return;
+    await syncInventoryItemToFirestore({
+      firestore: getFirestore(),
+      item: {
+        id: row.id,
+        companyId: row.companyId,
+        name: row.name,
+        category: row.category,
+        quantity: row.quantity,
+        location: row.location,
+        status: row.status,
+        notes: row.notes,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      },
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] inventory realtime sync skipped", error);
+  }
+}
+
+async function importPendingMobileInventoryActionsFromFirestore(force = false) {
+  const now = Date.now();
+  if (
+    !force &&
+    mobileOpsInfraState.__portalMobileInventoryImportAt &&
+    now - mobileOpsInfraState.__portalMobileInventoryImportAt <
+      MOBILE_INVENTORY_IMPORT_INTERVAL_MS
+  ) {
+    return;
+  }
+  mobileOpsInfraState.__portalMobileInventoryImportAt = now;
+
+  try {
+    const firestore = getFirestore();
+    const actionEntries = await listMobileInventoryActionInboxEntries({ firestore });
+    const pendingActions = actionEntries.filter((entry) => {
+      const status = normalizeText(entry.data.status).toUpperCase();
+      // New app actions are handled directly by Functions. Keep importing only
+      // pre-trigger quantity adjustments from older installed builds.
+      return !entry.data.operation && status !== "SYNCED" && status !== "ERROR";
+    });
+
+    for (const entry of pendingActions) {
+      const payload = entry.data;
+      const itemId = normalizeText(payload.itemId);
+      const delta = coerceOptionalInteger(payload.quantityDelta);
+      if (!itemId || delta == null) {
+        await updateMobileInventoryActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: { status: "ERROR", syncError: "Missing or invalid inventory action fields." },
+        });
+        continue;
+      }
+
+      try {
+        const existing = await prisma.inventoryItem.findUnique({ where: { id: itemId } });
+        if (!existing) {
+          await updateMobileInventoryActionInboxEntry({
+            firestore,
+            id: entry.id,
+            data: { status: "ERROR", syncError: "Inventory item not found." },
+          });
+          continue;
+        }
+        const nextQuantity = Math.max(0, existing.quantity + delta);
+        const nextStatus =
+          nextQuantity <= 0
+            ? "OUT_OF_STOCK"
+            : existing.status === "RETIRED"
+              ? existing.status
+              : existing.status;
+        await prisma.inventoryItem.update({
+          where: { id: itemId },
+          data: { quantity: nextQuantity, status: nextStatus as any },
+        });
+        await syncInventoryItemById(itemId);
+        await updateMobileInventoryActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: { status: "SYNCED", syncError: null },
+        });
+      } catch (error) {
+        await updateMobileInventoryActionInboxEntry({
+          firestore,
+          id: entry.id,
+          data: { status: "ERROR", syncError: "Failed to adjust inventory item." },
+        });
+      }
+    }
+  } catch (error) {
+    console.warn("[portal-db-api] mobile inventory action import skipped", error);
+  }
+}
+
+async function maybeSyncAllInventoryToRealtime() {
+  try {
+    const rows = await prisma.inventoryItem.findMany({ orderBy: { updatedAt: "desc" } });
+    await syncInventoryItemsToFirestore({
+      firestore: getFirestore(),
+      items: rows.map((row) => ({
+        id: row.id,
+        companyId: row.companyId,
+        name: row.name,
+        category: row.category,
+        quantity: row.quantity,
+        location: row.location,
+        status: row.status,
+        notes: row.notes,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })),
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] inventory full realtime sync skipped", error);
+  }
+}
+
+async function syncClassById(id: string) {
+  try {
+    const row = await prisma.class.findUnique({
+      where: { id },
+      include: { coach: true, enrollments: { include: { member: true } } },
+    });
+    if (!row) return;
+    await syncClassRecordToFirestore({
+      firestore: getFirestore(),
+      classRecord: {
+        id: row.id,
+        companyId: row.companyId,
+        name: row.name,
+        description: row.description,
+        coachId: row.coachId,
+        coachName: row.coach ? `${row.coach.firstName} ${row.coach.lastName}`.trim() : null,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        capacity: row.capacity,
+        status: row.status,
+        enrollments: row.enrollments.map((enrollment) => ({
+          enrollmentId: enrollment.id,
+          memberId: enrollment.memberId,
+          memberName: `${enrollment.member.firstName} ${enrollment.member.lastName}`.trim(),
+          memberEmail: enrollment.member.email,
+          memberPhone: enrollment.member.phone,
+        })),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      },
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] class realtime sync skipped", error);
   }
 }
 
@@ -4614,6 +4984,13 @@ async function getRegistrationTotals(request: NextRequest) {
     where,
     include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
   });
+  const [membershipSummaries, profiles] = await Promise.all([
+    buildRegistrationMembershipSummaries(prisma, regs),
+    loadRegistrationProfiles(prisma, regs.map((reg) => reg.id)),
+  ]);
+  const membershipById = new Map(
+    membershipSummaries.map((summary) => [summary.id, summary]),
+  );
 
   let paidCount = 0;
   let partialCount = 0;
@@ -4664,11 +5041,13 @@ async function getRegistrationTotals(request: NextRequest) {
   for (const reg of regs) {
     const finalPrice = Number(reg.finalPriceJod) || 0;
     const basePrice = Number(reg.basePriceJod) || 0;
-    const collected = (reg.receipts || []).reduce(
-      (sum, rec) => sum + (rec.amountPaid || 0),
-      0,
+    const membership = membershipById.get(reg.id);
+    const currentCycle = profiles.get(reg.id)?.currentCycle ?? 1;
+    const currentCycleReceipts = (reg.receipts || []).filter(
+      (receipt) => receipt.cycleNumber === currentCycle,
     );
-    const monthCollected = (reg.receipts || []).reduce((sum, rec) => {
+    const collected = membership?.collectedJod ?? 0;
+    const monthCollected = currentCycleReceipts.reduce((sum, rec) => {
       const receiptMonth =
         normalizePaymentPeriodKey(rec.paymentPeriodKey) ||
         paymentPeriodKeyFromDate(rec.dateTimeIssued);
@@ -4701,17 +5080,15 @@ async function getRegistrationTotals(request: NextRequest) {
         monthRemainingTotal += Math.max(0, finalPrice - monthCollected);
       }
 
-      const paymentStatus = getRegistrationPaymentStatus(
-        finalPrice,
-        collected,
-        Boolean(reg.isPaid),
-      );
+      const paymentStatus =
+        membership?.paymentStatus ??
+        getRegistrationPaymentStatus(finalPrice, collected, Boolean(reg.isPaid));
       if (paymentStatus === "PAID") paidCount += 1;
       else if (paymentStatus === "PARTIAL") partialCount += 1;
       else unpaidCount += 1;
     }
 
-    for (const rec of reg.receipts || []) {
+    for (const rec of currentCycleReceipts) {
       const method = (rec.paymentMethod || "CASH").toUpperCase();
       const receiptMonth =
         normalizePaymentPeriodKey(rec.paymentPeriodKey) ||
@@ -4817,7 +5194,7 @@ async function getDashboardStats(request: NextRequest) {
     }),
   ]);
 
-  return NextResponse.json({
+  const stats = {
     totalMembers,
     activeCoaches,
     activeClasses,
@@ -4826,7 +5203,18 @@ async function getDashboardStats(request: NextRequest) {
     pendingInvoices,
     openTasks,
     lowInventory,
-  });
+  };
+
+  try {
+    await syncDashboardStatsToFirestore({
+      firestore: getFirestore(),
+      stats: { companyId: companyId ?? null, ...stats },
+    });
+  } catch (error) {
+    console.warn("[portal-db-api] dashboard stats sync skipped", error);
+  }
+
+  return NextResponse.json(stats);
 }
 
 const SHOP_ITEM_STATUSES = ["ACTIVE", "SOLD_OUT", "HIDDEN"] as const;
@@ -8475,8 +8863,311 @@ async function duplicateRecurringBlock(blockId: string, request: NextRequest) {
   }
 }
 
+async function requireFinanceCompanyId(
+  request: NextRequest,
+  body?: unknown,
+): Promise<string | NextResponse> {
+  const companyId = resolveCompanyIdFromRequest(request, body);
+  if (!companyId) return jsonError("companyId is required", 400);
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { id: true },
+  });
+  if (!company) return jsonError("Company not found", 404);
+  return company.id;
+}
+
+function financeAmount(value: unknown, label: string): number | NextResponse {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < 0) {
+    return jsonError(`${label} must be a whole number of zero or greater`, 400);
+  }
+  return amount;
+}
+
+function financeDate(value: unknown, label: string): Date | NextResponse {
+  const date = parseDate(String(value ?? ""));
+  if (!date) return jsonError(`${label} is required and must be a valid date`, 400);
+  return date;
+}
+
+async function getFinanceResource(
+  resource: string,
+  id: string | undefined,
+  request: NextRequest,
+) {
+  const companyId = await requireFinanceCompanyId(request);
+  if (companyId instanceof NextResponse) return companyId;
+
+  switch (resource) {
+    case "budget-categories": {
+      const where = { companyId, ...(id ? { id } : {}) };
+      const rows = await prisma.budgetCategory.findMany({
+        where,
+        include: { budgets: true },
+        orderBy: [{ order: "asc" }, { name: "asc" }],
+      });
+      return id
+        ? rows[0]
+          ? NextResponse.json(rows[0])
+          : jsonError("Budget category not found", 404)
+        : NextResponse.json(rows);
+    }
+    case "budget-entries": {
+      const periodStart = request.nextUrl.searchParams.get("periodStart");
+      const periodEnd = request.nextUrl.searchParams.get("periodEnd");
+      const categoryId = request.nextUrl.searchParams.get("categoryId");
+      const rows = await prisma.budgetEntry.findMany({
+        where: {
+          companyId,
+          ...(id ? { id } : {}),
+          ...(categoryId ? { categoryId } : {}),
+          ...(periodStart || periodEnd
+            ? {
+                periodStart: {
+                  ...(periodStart ? { gte: parseDate(periodStart) ?? undefined } : {}),
+                  ...(periodEnd ? { lte: parseDate(periodEnd) ?? undefined } : {}),
+                },
+              }
+            : {}),
+        },
+        include: { category: true },
+        orderBy: [{ periodStart: "desc" }, { createdAt: "desc" }],
+      });
+      return id
+        ? rows[0]
+          ? NextResponse.json(rows[0])
+          : jsonError("Budget entry not found", 404)
+        : NextResponse.json(rows);
+    }
+    case "cash-flow": {
+      const type = request.nextUrl.searchParams.get("type");
+      const startDate = request.nextUrl.searchParams.get("startDate");
+      const endDate = request.nextUrl.searchParams.get("endDate");
+      const rows = await prisma.cashFlowEntry.findMany({
+        where: {
+          companyId,
+          ...(id ? { id } : {}),
+          ...(type === "INFLOW" || type === "OUTFLOW" ? { type } : {}),
+          ...(startDate || endDate
+            ? {
+                date: {
+                  ...(startDate ? { gte: parseDate(startDate) ?? undefined } : {}),
+                  ...(endDate ? { lte: parseDate(endDate) ?? undefined } : {}),
+                },
+              }
+            : {}),
+        },
+        include: { relatedInvoice: { select: { id: true, number: true } } },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      });
+      return id
+        ? rows[0]
+          ? NextResponse.json(rows[0])
+          : jsonError("Cash flow entry not found", 404)
+        : NextResponse.json(rows);
+    }
+    case "petty-cash": {
+      const type = request.nextUrl.searchParams.get("type");
+      const startDate = request.nextUrl.searchParams.get("startDate");
+      const endDate = request.nextUrl.searchParams.get("endDate");
+      const rows = await prisma.pettyCashTransaction.findMany({
+        where: {
+          companyId,
+          ...(id ? { id } : {}),
+          ...(type === "ISSUE" || type === "REPLENISH" ? { type } : {}),
+          ...(startDate || endDate
+            ? {
+                date: {
+                  ...(startDate ? { gte: parseDate(startDate) ?? undefined } : {}),
+                  ...(endDate ? { lte: parseDate(endDate) ?? undefined } : {}),
+                },
+              }
+            : {}),
+        },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      });
+      return id
+        ? rows[0]
+          ? NextResponse.json(rows[0])
+          : jsonError("Petty cash transaction not found", 404)
+        : NextResponse.json(rows);
+    }
+    default:
+      return jsonError("Not found", 404);
+  }
+}
+
+async function createFinanceResource(resource: string, request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const companyId = await requireFinanceCompanyId(request, body);
+  if (companyId instanceof NextResponse) return companyId;
+
+  if (resource === "budget-categories") {
+    const name = normalizeText(body.name);
+    if (!name) return jsonError("Category name is required", 400);
+    const order = body.order == null ? 0 : coerceOptionalInteger(body.order);
+    if (order == null) return jsonError("Category order must be a whole number", 400);
+    const row = await prisma.budgetCategory.create({
+      data: {
+        companyId,
+        name,
+        description: normalizeText(body.description) || null,
+        order,
+      },
+      include: { budgets: true },
+    });
+    return NextResponse.json(row, { status: 201 });
+  }
+
+  if (resource === "budget-entries") {
+    const categoryId = extractConnectId(body, "category") || normalizeText(body.categoryId);
+    if (!categoryId) return jsonError("categoryId is required", 400);
+    const category = await prisma.budgetCategory.findFirst({
+      where: { id: categoryId, companyId },
+      select: { id: true },
+    });
+    if (!category) return jsonError("Budget category not found", 404);
+    const periodStart = financeDate(body.periodStart, "periodStart");
+    if (periodStart instanceof NextResponse) return periodStart;
+    const periodEnd = financeDate(body.periodEnd, "periodEnd");
+    if (periodEnd instanceof NextResponse) return periodEnd;
+    if (periodEnd < periodStart) return jsonError("periodEnd must follow periodStart", 400);
+    const plannedAmount = financeAmount(body.plannedAmount, "plannedAmount");
+    if (plannedAmount instanceof NextResponse) return plannedAmount;
+    const actualAmount = financeAmount(body.actualAmount ?? 0, "actualAmount");
+    if (actualAmount instanceof NextResponse) return actualAmount;
+    const row = await prisma.budgetEntry.create({
+      data: {
+        companyId,
+        categoryId,
+        periodStart,
+        periodEnd,
+        plannedAmount,
+        actualAmount,
+        currency: normalizeText(body.currency) || "JOD",
+        notes: normalizeText(body.notes) || null,
+      },
+      include: { category: true },
+    });
+    return NextResponse.json(row, { status: 201 });
+  }
+
+  if (resource === "cash-flow") {
+    const date = financeDate(body.date, "date");
+    if (date instanceof NextResponse) return date;
+    const type = normalizeText(body.type).toUpperCase();
+    if (type !== "INFLOW" && type !== "OUTFLOW") {
+      return jsonError("type must be INFLOW or OUTFLOW", 400);
+    }
+    const amount = financeAmount(body.amount, "amount");
+    if (amount instanceof NextResponse) return amount;
+    const relatedInvoiceId =
+      extractConnectId(body, "relatedInvoice") || normalizeText(body.relatedInvoiceId) || null;
+    if (relatedInvoiceId) {
+      const invoice = await prisma.invoice.findFirst({
+        where: { id: relatedInvoiceId, companyId },
+        select: { id: true },
+      });
+      if (!invoice) return jsonError("Related invoice not found", 404);
+    }
+    const row = await prisma.cashFlowEntry.create({
+      data: {
+        companyId,
+        date,
+        type: type as any,
+        category: normalizeText(body.category) || null,
+        amount,
+        currency: normalizeText(body.currency) || "JOD",
+        relatedInvoiceId,
+        description: normalizeText(body.description) || null,
+      },
+      include: { relatedInvoice: { select: { id: true, number: true } } },
+    });
+    return NextResponse.json(row, { status: 201 });
+  }
+
+  if (resource === "petty-cash") {
+    const date = financeDate(body.date, "date");
+    if (date instanceof NextResponse) return date;
+    const item = normalizeText(body.item);
+    if (!item) return jsonError("item is required", 400);
+    const type = normalizeText(body.type).toUpperCase();
+    if (type !== "ISSUE" && type !== "REPLENISH") {
+      return jsonError("type must be ISSUE or REPLENISH", 400);
+    }
+    const amount = financeAmount(body.amount, "amount");
+    if (amount instanceof NextResponse) return amount;
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        const created = await tx.pettyCashTransaction.create({
+          data: {
+            companyId,
+            date,
+            item,
+            staff: normalizeText(body.staff) || null,
+            amount,
+            currency: normalizeText(body.currency) || "JOD",
+            type: type as any,
+            balanceAfter: 0,
+            reference: normalizeText(body.reference) || null,
+            description: normalizeText(body.description) || null,
+          },
+        });
+        const ledger = await tx.pettyCashTransaction.findMany({
+          where: { companyId },
+          orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, amount: true, type: true },
+        });
+        let balance = 0;
+        for (const entry of ledger) {
+          balance += entry.type === "REPLENISH" ? entry.amount : -entry.amount;
+          if (balance < 0) {
+            throw new Error("PETTY_CASH_INSUFFICIENT_BALANCE");
+          }
+          await tx.pettyCashTransaction.update({
+            where: { id: entry.id },
+            data: { balanceAfter: balance },
+          });
+        }
+        return tx.pettyCashTransaction.findUniqueOrThrow({
+          where: { id: created.id },
+        });
+      }, { isolationLevel: "Serializable" });
+      return NextResponse.json(row, { status: 201 });
+    } catch (error: any) {
+      if (error?.message === "PETTY_CASH_INSUFFICIENT_BALANCE") {
+        return jsonError(
+          "This dated petty cash issue would make the ledger balance negative",
+          409,
+        );
+      }
+      if (error?.code === "P2034") {
+        return jsonError(
+          "Petty cash changed at the same time. Refresh and try again",
+          409,
+        );
+      }
+      throw error;
+    }
+  }
+
+  return jsonError("Not found", 404);
+}
+
 async function dispatchGet(request: NextRequest, params: Params) {
   const [resource, id, action, extra] = params.slug;
+
+  if (
+    [
+      "budget-categories",
+      "budget-entries",
+      "cash-flow",
+      "petty-cash",
+    ].includes(resource)
+  ) {
+    return getFinanceResource(resource, id, request);
+  }
 
   if (resource === "me" && !id) {
     return getMemberMe(request);
@@ -8616,6 +9307,19 @@ async function dispatchGet(request: NextRequest, params: Params) {
   if (resource === "members" && !id) {
     const companyId =
       request.nextUrl.searchParams.get("companyId") || undefined;
+    if (request.nextUrl.searchParams.get("summary") === "true") {
+      const rows = await prisma.member.findMany({
+        where: companyId ? { companyId } : undefined,
+        select: {
+          id: true, companyId: true, firstName: true, lastName: true,
+          email: true, phone: true, status: true, dateOfBirth: true,
+          guardianName: true, guardianPhone: true, notes: true,
+          createdAt: true, updatedAt: true,
+        },
+        orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+      });
+      return NextResponse.json(rows);
+    }
     const rows = await prisma.member.findMany({
       where: companyId ? { companyId } : undefined,
       include: {
@@ -8650,6 +9354,77 @@ async function dispatchGet(request: NextRequest, params: Params) {
       orderBy: { startTime: "asc" },
     });
     return NextResponse.json(rows);
+  }
+
+  if (resource === "classes" && id && !action) {
+    const row = await prisma.class.findUnique({
+      where: { id },
+      include: {
+        coach: true,
+        company: true,
+        enrollments: { include: { member: true } },
+      },
+    });
+    if (!row) return jsonError("Class not found", 404);
+    return NextResponse.json(row);
+  }
+
+  if (resource === "enrollments" && !id) {
+    const classId = request.nextUrl.searchParams.get("classId") || undefined;
+    const memberId = request.nextUrl.searchParams.get("memberId") || undefined;
+    const where: any = {};
+    if (classId) where.classId = classId;
+    if (memberId) where.memberId = memberId;
+    const rows = await prisma.classEnrollment.findMany({
+      where,
+      include: { member: true, class: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(rows);
+  }
+
+  if (resource === "staff-tasks" && !id) {
+    await importPendingMobileStaffTasksFromFirestore();
+    const companyId =
+      request.nextUrl.searchParams.get("companyId") || undefined;
+    const status = request.nextUrl.searchParams.get("status") || undefined;
+    const where: any = {};
+    if (companyId) where.companyId = companyId;
+    if (status && status !== "all") where.status = status;
+    const rows = await prisma.staffTask.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(rows.map(serializeStaffTaskRow));
+  }
+
+  if (resource === "staff-tasks" && id) {
+    await importPendingMobileStaffTasksFromFirestore();
+    const row = await prisma.staffTask.findUnique({ where: { id } });
+    if (!row) return jsonError("Task not found", 404);
+    return NextResponse.json(serializeStaffTaskRow(row));
+  }
+
+  if (resource === "inventory" && !id) {
+    await importPendingMobileInventoryActionsFromFirestore();
+    const companyId =
+      request.nextUrl.searchParams.get("companyId") || undefined;
+    const status = request.nextUrl.searchParams.get("status") || undefined;
+    const where: any = {};
+    if (companyId) where.companyId = companyId;
+    if (status && status !== "all") where.status = status;
+    const rows = await prisma.inventoryItem.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(rows);
+  }
+
+  if (resource === "inventory" && id) {
+    await importPendingMobileInventoryActionsFromFirestore();
+    const row = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!row) return jsonError("Inventory item not found", 404);
+    return NextResponse.json(row);
   }
 
   if (resource === "coaches" && !id) {
@@ -8857,6 +9632,47 @@ async function dispatchGet(request: NextRequest, params: Params) {
 
 async function dispatchPost(request: NextRequest, params: Params) {
   const [resource, id, action, extra] = params.slug;
+
+  if (resource === "members" && !id) {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const firstName = normalizeText(body.firstName);
+    const lastName = normalizeText(body.lastName);
+    if (!firstName || !lastName) return jsonError("First and last name are required");
+    const companyId = extractConnectId(body, "company") || extractConnectId(body, "companyId") || (await resolveActiveCompanyId());
+    const dateOfBirth = body.dateOfBirth ? parseDate(String(body.dateOfBirth)) : null;
+    if (body.dateOfBirth && !dateOfBirth) return jsonError("Invalid date of birth");
+    const status = normalizeText(body.status || "ACTIVE").toUpperCase();
+    if (!["ACTIVE", "INACTIVE", "FROZEN", "EXPIRED"].includes(status)) return jsonError("Invalid member status");
+    const row = await prisma.member.create({
+      data: {
+        companyId,
+        firstName,
+        lastName,
+        email: normalizeText(body.email) || null,
+        phone: normalizeText(body.phone) || null,
+        status: status as any,
+        dateOfBirth,
+        guardianName: normalizeText(body.guardianName) || null,
+        guardianPhone: normalizeText(body.guardianPhone) || null,
+        notes: normalizeText(body.notes) || null,
+      },
+    });
+    try { await syncMemberRecordToFirestore(getFirestore(), row); }
+    catch (error) { console.warn("[portal-db-api] member realtime sync skipped", error); }
+    return NextResponse.json(row);
+  }
+
+  if (
+    !id &&
+    [
+      "budget-categories",
+      "budget-entries",
+      "cash-flow",
+      "petty-cash",
+    ].includes(resource)
+  ) {
+    return createFinanceResource(resource, request);
+  }
 
   if (resource === "member-auth" && id === "sign-in" && !action) {
     return memberSignIn(request);
@@ -9222,6 +10038,115 @@ async function dispatchPost(request: NextRequest, params: Params) {
     return NextResponse.json(row);
   }
 
+  if (resource === "staff-tasks" && !id) {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const title = normalizeText(body.title);
+    if (!title) return jsonError("Task title is required");
+    const companyId =
+      extractConnectId(body, "company") || extractConnectId(body, "companyId") ||
+      (await resolveActiveCompanyId());
+
+    const dueDate = body.dueDate ? parseDate(String(body.dueDate)) : null;
+    const row = await prisma.staffTask.create({
+      data: {
+        companyId,
+        title,
+        description: normalizeText(body.description) || null,
+        assignedTo: normalizeText(body.assignedTo) || null,
+        dueDate,
+        status: (normalizeText(body.status) || "OPEN") as any,
+      },
+    });
+
+    await syncStaffTaskById(row.id);
+    return NextResponse.json(serializeStaffTaskRow(row));
+  }
+
+  if (resource === "inventory" && !id) {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const name = normalizeText(body.name);
+    if (!name) return jsonError("Item name is required");
+    const companyId =
+      extractConnectId(body, "company") || extractConnectId(body, "companyId") ||
+      (await resolveActiveCompanyId());
+    const quantity = coerceOptionalInteger(body.quantity) ?? 0;
+    if (quantity < 0) return jsonError("Quantity cannot be negative");
+
+    const row = await prisma.inventoryItem.create({
+      data: {
+        companyId,
+        name,
+        category: normalizeText(body.category) || null,
+        quantity,
+        location: normalizeText(body.location) || null,
+        status: (normalizeText(body.status) || "AVAILABLE") as any,
+        notes: normalizeText(body.notes) || null,
+      },
+    });
+
+    await syncInventoryItemById(row.id);
+    return NextResponse.json(row);
+  }
+
+  if (resource === "classes" && !id) {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const name = normalizeText(body.name);
+    if (!name) return jsonError("Class name is required");
+    const companyId =
+      extractConnectId(body, "company") || extractConnectId(body, "companyId") ||
+      (await resolveActiveCompanyId());
+    const startTime = parseDate(String(body.startTime || ""));
+    const endTime = parseDate(String(body.endTime || ""));
+    if (!startTime || !endTime) {
+      return jsonError("Valid startTime and endTime are required");
+    }
+    if (endTime.getTime() <= startTime.getTime()) {
+      return jsonError("endTime must be later than startTime");
+    }
+    const capacity = coerceOptionalInteger(body.capacity) ?? 0;
+    if (capacity <= 0) return jsonError("Capacity must be greater than 0");
+    const coachId = extractConnectId(body, "coach") || extractConnectId(body, "coachId");
+
+    const classCreateData: Record<string, unknown> = {
+      companyId,
+      name,
+      description: normalizeText(body.description) || null,
+      startTime,
+      endTime,
+      capacity,
+      status: (normalizeText(body.status) || "SCHEDULED") as any,
+    };
+    if (coachId) classCreateData.coach = { connect: { id: coachId } };
+
+    const row = await prisma.class.create({ data: classCreateData as any });
+
+    await syncClassById(row.id);
+    return NextResponse.json(row);
+  }
+
+  if (resource === "enrollments" && !id) {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const classId = extractConnectId(body, "class") || extractConnectId(body, "classId");
+    const memberId = extractConnectId(body, "member") || extractConnectId(body, "memberId");
+    if (!classId || !memberId) {
+      return jsonError("class and member are required");
+    }
+
+    try {
+      const row = await prisma.classEnrollment.create({
+        data: { classId, memberId },
+        include: { member: true, class: true },
+      });
+      await syncClassById(classId);
+      return NextResponse.json(row);
+    } catch (error: any) {
+      if (error?.code === "P2002") {
+        return jsonError("Member is already enrolled in this class");
+      }
+      throw error;
+    }
+  }
+
   return jsonError("Not found", 404);
 }
 
@@ -9229,6 +10154,33 @@ async function dispatchPatch(request: NextRequest, params: Params) {
   const [resource, id, action] = params.slug;
 
   if (!id) return jsonError("Missing ID");
+
+  if (resource === "members" && !action) {
+    const existing = await prisma.member.findUnique({ where: { id } });
+    if (!existing) return jsonError("Member not found", 404);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const firstName = body.firstName === undefined ? existing.firstName : normalizeText(body.firstName);
+    const lastName = body.lastName === undefined ? existing.lastName : normalizeText(body.lastName);
+    if (!firstName || !lastName) return jsonError("First and last name are required");
+    const data: Record<string, unknown> = { firstName, lastName };
+    for (const field of ["email", "phone", "guardianName", "guardianPhone", "notes"] as const) {
+      if (body[field] !== undefined) data[field] = normalizeText(body[field]) || null;
+    }
+    if (body.status !== undefined) {
+      const status = normalizeText(body.status).toUpperCase();
+      if (!["ACTIVE", "INACTIVE", "FROZEN", "EXPIRED"].includes(status)) return jsonError("Invalid member status");
+      data.status = status;
+    }
+    if (body.dateOfBirth !== undefined) {
+      const dateOfBirth = body.dateOfBirth ? parseDate(String(body.dateOfBirth)) : null;
+      if (body.dateOfBirth && !dateOfBirth) return jsonError("Invalid date of birth");
+      data.dateOfBirth = dateOfBirth;
+    }
+    const row = await prisma.member.update({ where: { id }, data });
+    try { await syncMemberRecordToFirestore(getFirestore(), row); }
+    catch (error) { console.warn("[portal-db-api] member realtime sync skipped", error); }
+    return NextResponse.json(row);
+  }
 
   if (resource === "bookings" && id === "court-rates" && !action) {
     return updateBookingCourtRates(request);
@@ -9685,6 +10637,100 @@ async function dispatchPatch(request: NextRequest, params: Params) {
     return voidReceipt(id, request);
   }
 
+  if (resource === "staff-tasks" && !action) {
+    await importPendingMobileStaffTasksFromFirestore();
+    const existing = await prisma.staffTask.findUnique({ where: { id } });
+    if (!existing) return jsonError("Task not found", 404);
+
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+    if (body.title !== undefined) {
+      const title = normalizeText(body.title);
+      if (!title) return jsonError("Task title is required");
+      data.title = title;
+    }
+    if (body.description !== undefined) data.description = normalizeText(body.description) || null;
+    if (body.assignedTo !== undefined) data.assignedTo = normalizeText(body.assignedTo) || null;
+    if (body.dueDate !== undefined) {
+      data.dueDate = body.dueDate ? parseDate(String(body.dueDate)) : null;
+    }
+    if (body.status !== undefined) data.status = normalizeText(body.status) as any;
+
+    const row = await prisma.staffTask.update({ where: { id }, data });
+    await syncStaffTaskById(row.id);
+    return NextResponse.json(serializeStaffTaskRow(row));
+  }
+
+  if (resource === "inventory" && !action) {
+    await importPendingMobileInventoryActionsFromFirestore();
+    const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!existing) return jsonError("Inventory item not found", 404);
+
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+    if (body.name !== undefined) {
+      const name = normalizeText(body.name);
+      if (!name) return jsonError("Item name is required");
+      data.name = name;
+    }
+    if (body.category !== undefined) data.category = normalizeText(body.category) || null;
+    if (body.location !== undefined) data.location = normalizeText(body.location) || null;
+    if (body.quantity !== undefined) {
+      const quantity = coerceOptionalInteger(body.quantity);
+      if (quantity == null || quantity < 0) return jsonError("Quantity must be zero or greater");
+      data.quantity = quantity;
+    }
+    if (body.status !== undefined) data.status = normalizeText(body.status) as any;
+    if (body.notes !== undefined) data.notes = normalizeText(body.notes) || null;
+
+    const row = await prisma.inventoryItem.update({ where: { id }, data });
+    await syncInventoryItemById(row.id);
+    return NextResponse.json(row);
+  }
+
+  if (resource === "classes" && !action) {
+    const existing = await prisma.class.findUnique({ where: { id } });
+    if (!existing) return jsonError("Class not found", 404);
+
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+    if (body.name !== undefined) {
+      const name = normalizeText(body.name);
+      if (!name) return jsonError("Class name is required");
+      data.name = name;
+    }
+    if (body.description !== undefined) data.description = normalizeText(body.description) || null;
+    if (body.status !== undefined) data.status = normalizeText(body.status) as any;
+    if (body.capacity !== undefined) {
+      const capacity = coerceOptionalInteger(body.capacity);
+      if (capacity == null || capacity <= 0) return jsonError("Capacity must be greater than 0");
+      data.capacity = capacity;
+    }
+    const startTime = body.startTime !== undefined ? parseDate(String(body.startTime)) : existing.startTime;
+    const endTime = body.endTime !== undefined ? parseDate(String(body.endTime)) : existing.endTime;
+    if (body.startTime !== undefined) {
+      if (!startTime) return jsonError("Invalid startTime");
+      data.startTime = startTime;
+    }
+    if (body.endTime !== undefined) {
+      if (!endTime) return jsonError("Invalid endTime");
+      data.endTime = endTime;
+    }
+    if (startTime && endTime && endTime.getTime() <= startTime.getTime()) {
+      return jsonError("endTime must be later than startTime");
+    }
+    const coachId = extractConnectId(body, "coach") || extractConnectId(body, "coachId");
+    if (coachId !== null) {
+      data.coach = { connect: { id: coachId } };
+    } else if (body.coachId !== undefined || body.coach !== undefined) {
+      data.coach = { disconnect: true };
+    }
+
+    const row = await prisma.class.update({ where: { id }, data });
+    await syncClassById(row.id);
+    return NextResponse.json(row);
+  }
+
   return jsonError("Not found", 404);
 }
 
@@ -9819,7 +10865,110 @@ async function dispatchDelete(_request: NextRequest, params: Params) {
     return deleteInvoice(id);
   }
 
+  if (resource === "staff-tasks") {
+    try {
+      await prisma.staffTask.delete({ where: { id } });
+      try {
+        await markStaffTaskDeletedInFirestore({ firestore: getFirestore(), taskId: id });
+      } catch (error) {
+        console.warn("[portal-db-api] staff task delete sync skipped", error);
+      }
+      return NextResponse.json({ success: true });
+    } catch (error: any) {
+      if (error?.code === "P2025") return jsonError("Task not found", 404);
+      return jsonError("Failed to delete task", 500);
+    }
+  }
+
+  if (resource === "inventory") {
+    try {
+      await prisma.inventoryItem.delete({ where: { id } });
+      try {
+        await markInventoryItemDeletedInFirestore({ firestore: getFirestore(), itemId: id });
+      } catch (error) {
+        console.warn("[portal-db-api] inventory delete sync skipped", error);
+      }
+      return NextResponse.json({ success: true });
+    } catch (error: any) {
+      if (error?.code === "P2025") return jsonError("Inventory item not found", 404);
+      return jsonError("Failed to delete inventory item", 500);
+    }
+  }
+
+  if (resource === "classes") {
+    try {
+      await prisma.class.delete({ where: { id } });
+      try {
+        await markClassDeletedInFirestore({ firestore: getFirestore(), classId: id });
+      } catch (error) {
+        console.warn("[portal-db-api] class delete sync skipped", error);
+      }
+      return NextResponse.json({ success: true });
+    } catch (error: any) {
+      if (error?.code === "P2025") return jsonError("Class not found", 404);
+      return jsonError("Failed to delete class", 500);
+    }
+  }
+
+  if (resource === "enrollments") {
+    try {
+      const existing = await prisma.classEnrollment.findUnique({ where: { id } });
+      if (!existing) return jsonError("Enrollment not found", 404);
+      await prisma.classEnrollment.delete({ where: { id } });
+      await syncClassById(existing.classId);
+      return NextResponse.json({ success: true });
+    } catch (error: any) {
+      if (error?.code === "P2025") return jsonError("Enrollment not found", 404);
+      return jsonError("Failed to delete enrollment", 500);
+    }
+  }
+
   return jsonError("Not found", 404);
+}
+
+function addPortalCorsHeaders(request: NextRequest, response: NextResponse) {
+  const origin = request.headers.get("origin");
+  const allowedOrigins = String(process.env.PORTAL_CORS_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (origin && allowedOrigins.includes(origin)) {
+    response.headers.set("Access-Control-Allow-Origin", origin);
+    response.headers.set("Vary", "Origin");
+  }
+  return response;
+}
+
+export async function OPTIONS(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  const allowedOrigins = String(process.env.PORTAL_CORS_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (!origin || !allowedOrigins.includes(origin)) {
+    return new NextResponse(null, { status: 403 });
+  }
+
+  const supportedHeaders = new Set([
+    "content-type",
+    "x-company-id",
+    "authorization",
+  ]);
+  const requestedHeaders = (request.headers.get("access-control-request-headers") || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  if (requestedHeaders.some((header) => !supportedHeaders.has(header))) {
+    return new NextResponse(null, { status: 403 });
+  }
+
+  const response = new NextResponse(null, { status: 204 });
+  response.headers.set("Access-Control-Allow-Origin", origin);
+  response.headers.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  response.headers.set("Access-Control-Allow-Headers", "Content-Type, X-Company-Id, Authorization");
+  response.headers.set("Access-Control-Max-Age", "600");
+  response.headers.set("Vary", "Origin");
+  return response;
 }
 
 export async function GET(
@@ -9827,12 +10976,18 @@ export async function GET(
   context: { params: Promise<Params> },
 ) {
   try {
-    return await dispatchGet(request, await resolveRouteParams(context.params));
+    return addPortalCorsHeaders(
+      request,
+      await dispatchGet(request, await resolveRouteParams(context.params)),
+    );
   } catch (error) {
     console.error("[portal-db-api][GET] error", error);
-    return jsonError(
-      error instanceof Error ? error.message : "Unexpected server error",
-      500,
+    return addPortalCorsHeaders(
+      request,
+      jsonError(
+        error instanceof Error ? error.message : "Unexpected server error",
+        500,
+      ),
     );
   }
 }
@@ -9842,15 +10997,21 @@ export async function POST(
   context: { params: Promise<Params> },
 ) {
   try {
-    return await dispatchPost(
+    return addPortalCorsHeaders(
       request,
-      await resolveRouteParams(context.params),
+      await dispatchPost(
+        request,
+        await resolveRouteParams(context.params),
+      ),
     );
   } catch (error) {
     console.error("[portal-db-api][POST] error", error);
-    return jsonError(
-      error instanceof Error ? error.message : "Unexpected server error",
-      500,
+    return addPortalCorsHeaders(
+      request,
+      jsonError(
+        error instanceof Error ? error.message : "Unexpected server error",
+        500,
+      ),
     );
   }
 }
@@ -9860,15 +11021,21 @@ export async function PATCH(
   context: { params: Promise<Params> },
 ) {
   try {
-    return await dispatchPatch(
+    return addPortalCorsHeaders(
       request,
-      await resolveRouteParams(context.params),
+      await dispatchPatch(
+        request,
+        await resolveRouteParams(context.params),
+      ),
     );
   } catch (error) {
     console.error("[portal-db-api][PATCH] error", error);
-    return jsonError(
-      error instanceof Error ? error.message : "Unexpected server error",
-      500,
+    return addPortalCorsHeaders(
+      request,
+      jsonError(
+        error instanceof Error ? error.message : "Unexpected server error",
+        500,
+      ),
     );
   }
 }
@@ -9878,15 +11045,21 @@ export async function DELETE(
   context: { params: Promise<Params> },
 ) {
   try {
-    return await dispatchDelete(
+    return addPortalCorsHeaders(
       request,
-      await resolveRouteParams(context.params),
+      await dispatchDelete(
+        request,
+        await resolveRouteParams(context.params),
+      ),
     );
   } catch (error) {
     console.error("[portal-db-api][DELETE] error", error);
-    return jsonError(
-      error instanceof Error ? error.message : "Unexpected server error",
-      500,
+    return addPortalCorsHeaders(
+      request,
+      jsonError(
+        error instanceof Error ? error.message : "Unexpected server error",
+        500,
+      ),
     );
   }
 }

@@ -479,6 +479,8 @@ function serializeRegistrationRecord(input) {
     playerCode: normalizeNullableText(input.playerCode),
     currentCycle: normalizeInteger(input.currentCycle),
     sessionsLeft: normalizeInteger(input.sessionsLeft),
+    sessionsUsedOverride: normalizeInteger(input.sessionsUsedOverride),
+    sessionsPerWeek: normalizeInteger(input.sessionsPerWeek),
     nextPaymentDate: toTimestamp(input.nextPaymentDate),
     nextPaymentDateIso: toIsoString(input.nextPaymentDate),
     planLabel: normalizeNullableText(input.planLabel),
@@ -488,6 +490,7 @@ function serializeRegistrationRecord(input) {
     discountValue: normalizeNumber(input.discountValue),
     discountReason: normalizeNullableText(input.discountReason),
     finalPriceJod: normalizeNumber(input.finalPriceJod) ?? 0,
+    durationMonths: Math.max(1, normalizeInteger(input.durationMonths) ?? 1),
     periodStartsAt: toTimestamp(input.periodStartsAt),
     periodStartsAtIso: toIsoString(input.periodStartsAt),
     periodEndsAt: toTimestamp(input.periodEndsAt),
@@ -608,6 +611,98 @@ async function syncCanonicalBookingById(firestore, databaseUrl, bookingId) {
       deleted: false
     });
   });
+}
+
+function bookingTimeSlotsBetween(startTime, endTime) {
+  const slots = [];
+  const cursor = new Date(startTime);
+  while (cursor.getTime() < endTime.getTime()) {
+    slots.push(
+      `${String(cursor.getUTCHours()).padStart(2, "0")}:${String(cursor.getUTCMinutes()).padStart(2, "0")}`
+    );
+    cursor.setUTCHours(cursor.getUTCHours() + 1, 0, 0, 0);
+  }
+  return slots;
+}
+
+function clockMinutes(value) {
+  const parts = normalizeText(value).split(":");
+  if (parts.length < 2) return null;
+  const hour = Number(parts[0]);
+  const minute = Number(parts[1]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+  return hour * 60 + minute;
+}
+
+async function findBookingAvailabilityConflict(client, input) {
+  const facilityArea = normalizeText(input.facilityArea);
+  if (!facilityArea) return null;
+
+  const { startTime, endTime } = input;
+  const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+  const dayOfWeek = dayNames[startTime.getUTCDay()];
+  const slots = bookingTimeSlotsBetween(startTime, endTime);
+  const blockedResult = await client.query(
+    `SELECT "startDate", "endDate" FROM "BlockedSlot"
+      WHERE "isBlocked"=true AND "dayOfWeek"=$1 AND "courtType"=$2 AND "time"=ANY($3::text[])`,
+    [dayOfWeek, facilityArea, slots]
+  );
+  const activeBlocked = blockedResult.rows.some((row) => {
+    const blockStart = parseOptionalDate(row.startDate);
+    const blockEnd = parseOptionalDate(row.endDate);
+    return !(blockStart && blockStart.getTime() > endTime.getTime()) &&
+      !(blockEnd && blockEnd.getTime() < startTime.getTime());
+  });
+  if (activeBlocked) return "Time conflicts with a recurring blocked slot";
+
+  const weekday = startTime.getUTCDay();
+  const workingResult = await client.query(
+    `SELECT "openTime", "closeTime", "isClosed" FROM "WorkingHours"
+      WHERE "courtType"=$1 AND "dayOfWeek"=$2 LIMIT 1`,
+    [facilityArea, weekday]
+  );
+  const working = workingResult.rows[0];
+  if (working?.isClosed) return "Court is closed in configured working hours";
+  if (working && !working.isClosed) {
+    const open = clockMinutes(working.openTime);
+    const close = clockMinutes(working.closeTime);
+    const startMinutes = startTime.getUTCHours() * 60 + startTime.getUTCMinutes();
+    const endMinutes = endTime.getUTCHours() * 60 + endTime.getUTCMinutes();
+    const closeAdjusted = close != null && open != null && close > open ? close : 24 * 60;
+    if (open != null && (startMinutes < open || endMinutes > closeAdjusted)) {
+      return "Time falls outside configured working hours";
+    }
+  }
+
+  const dateKey = startTime.toISOString().slice(0, 10);
+  const exceptionResult = await client.query(
+    `SELECT "openTime", "closeTime", "isClosed" FROM "AvailabilityException"
+      WHERE "courtType"=$1 AND "date"=$2::date LIMIT 1`,
+    [facilityArea, dateKey]
+  );
+  const exception = exceptionResult.rows[0];
+  if (exception?.isClosed) return "Court is closed due to an availability exception";
+  if (exception && !exception.isClosed && exception.openTime && exception.closeTime) {
+    const open = clockMinutes(exception.openTime);
+    const close = clockMinutes(exception.closeTime);
+    const startMinutes = startTime.getUTCHours() * 60 + startTime.getUTCMinutes();
+    const endMinutes = endTime.getUTCHours() * 60 + endTime.getUTCMinutes();
+    const closeAdjusted = close != null && open != null && close > open ? close : 24 * 60;
+    if (open != null && (startMinutes < open || endMinutes > closeAdjusted)) {
+      return "Time falls outside exception opening window";
+    }
+  }
+
+  const overlapResult = await client.query(
+    `SELECT "id" FROM "Booking"
+      WHERE "id"<>$1 AND "facilityArea"=$2 AND "status"<>'CANCELLED'
+        AND "startTime"<$4 AND "endTime">$3 LIMIT 1`,
+    [input.bookingId, facilityArea, startTime, endTime]
+  );
+  if (overlapResult.rows[0]) return "Time overlaps with an existing booking";
+  return null;
 }
 
 async function syncBookingInboxEntry({ firestore, databaseUrl, snapshotId, payload }) {
@@ -799,13 +894,34 @@ async function syncBookingActionInboxEntry({
   payload
 }) {
   const bookingId = normalizeText(payload.bookingId);
+  const companyId = normalizeText(payload.companyId);
   const actionType = normalizeText(payload.actionType).toUpperCase();
   const confirmBooking = normalizeBoolean(payload.confirmBooking, false);
   const paymentAmount = Math.max(0, Math.round(Number(payload.paymentAmount || 0)));
   const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+  const editedStartTime = parseOptionalDate(payload.startTime ?? payload.startTimeIso);
+  const editedEndTime = parseOptionalDate(payload.endTime ?? payload.endTimeIso);
+  const editedFacilityArea = normalizeNullableText(payload.facilityArea);
+  const editedStatus = normalizeText(payload.nextStatus).toUpperCase();
+  const editedCustomerName = normalizeText(payload.customerName);
+  const editedCustomerPhone = normalizeText(payload.customerPhone);
+  const editedCustomerEmail = normalizeNullableText(payload.customerEmail);
+  const editedNotes = normalizeNullableText(payload.notes);
   const transactionRef = `APP_ACTION:${snapshotId}`;
 
-  if (!bookingId || !["CONFIRM_BOOKING", "COLLECT_PAYMENT"].includes(actionType)) {
+  const validEdit = actionType !== "EDIT_BOOKING" || (
+    editedStartTime &&
+    editedEndTime &&
+    editedEndTime.getTime() > editedStartTime.getTime() &&
+    ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"].includes(editedStatus) &&
+    editedCustomerName.length > 0 &&
+    editedCustomerName.length <= 160 &&
+    editedCustomerPhone.length <= 50 &&
+    (!editedFacilityArea || editedFacilityArea.length <= 120) &&
+    (!editedCustomerEmail || editedCustomerEmail.length <= 254) &&
+    (!editedNotes || editedNotes.length <= 5000)
+  );
+  if (!bookingId || !companyId || !validEdit || !["CONFIRM_BOOKING", "CANCEL_BOOKING", "COLLECT_PAYMENT", "EDIT_BOOKING"].includes(actionType)) {
     await updateBookingActionInboxEntry(firestore, snapshotId, {
       status: "ERROR",
       syncError: "Missing or invalid booking action fields.",
@@ -829,8 +945,16 @@ async function syncBookingActionInboxEntry({
           };
         }
 
+        if (booking.companyId !== companyId) {
+          await client.query("ROLLBACK");
+          return {
+            status: "ERROR",
+            syncError: "This booking belongs to a different portal company."
+          };
+        }
+
         const currentStatus = normalizeBookingStatus(booking.status);
-        if (currentStatus === "CANCELLED") {
+        if (currentStatus === "CANCELLED" && actionType !== "EDIT_BOOKING") {
           await client.query("ROLLBACK");
           return {
             status: "ERROR",
@@ -846,8 +970,24 @@ async function syncBookingActionInboxEntry({
         );
 
         let nextStatus = currentStatus;
+        if (actionType === "EDIT_BOOKING") {
+          const conflict = await findBookingAvailabilityConflict(client, {
+            bookingId,
+            startTime: editedStartTime,
+            endTime: editedEndTime,
+            facilityArea: editedFacilityArea
+          });
+          if (conflict) {
+            await client.query("ROLLBACK");
+            return { status: "ERROR", syncError: conflict };
+          }
+          nextStatus = editedStatus;
+        }
         if ((confirmBooking || actionType === "CONFIRM_BOOKING") && currentStatus === "PENDING") {
           nextStatus = "CONFIRMED";
+        }
+        if (actionType === "CANCEL_BOOKING") {
+          nextStatus = "CANCELLED";
         }
 
         let recordedAmount = 0;
@@ -918,29 +1058,62 @@ async function syncBookingActionInboxEntry({
           actionType === "COLLECT_PAYMENT"
             ? await loadBookingPayments(client, [bookingId])
             : currentPayments;
+        const editedNotesWithSource = withSourceTag(
+          editedNotes,
+          inferBookingSource(booking.notes)
+        );
+        const financialBooking = actionType === "EDIT_BOOKING"
+          ? {
+              ...booking,
+              startTime: editedStartTime,
+              endTime: editedEndTime,
+              facilityArea: editedFacilityArea,
+              status: nextStatus,
+              customerName: editedCustomerName,
+              customerPhone: editedCustomerPhone,
+              customerEmail: editedCustomerEmail,
+              notes: editedNotesWithSource
+            }
+          : booking;
         const finalFinancials = computeBookingFinancials(
-          booking,
+          financialBooking,
           finalPayments,
           courtRates
         );
         const nextIsPaid = finalFinancials.paymentStatus === "PAID";
 
         if (
+          actionType === "EDIT_BOOKING" ||
           nextStatus !== booking.status ||
           nextIsPaid !== booking.isPaid ||
           recordedAmount > 0
         ) {
-          await client.query(
-            `
-              UPDATE "Booking"
-              SET
-                "status" = $2,
-                "isPaid" = $3,
-                "updatedAt" = NOW()
-              WHERE "id" = $1
-            `,
-            [bookingId, nextStatus, nextIsPaid]
-          );
+          if (actionType === "EDIT_BOOKING") {
+            await client.query(
+              `UPDATE "Booking"
+                  SET "startTime"=$2, "endTime"=$3, "facilityArea"=$4,
+                      "status"=$5, "isPaid"=$6, "customerName"=$7,
+                      "customerPhone"=$8, "customerEmail"=$9, "notes"=$10,
+                      "updatedAt"=NOW()
+                WHERE "id"=$1`,
+              [bookingId, editedStartTime, editedEndTime, editedFacilityArea,
+                nextStatus, nextIsPaid, editedCustomerName, editedCustomerPhone,
+                editedCustomerEmail, editedNotesWithSource]
+            );
+            await client.query(
+              `INSERT INTO "BookingAuditLog" ("id", "bookingId", "action", "payload", "createdAt")
+               VALUES ($1, $2, 'BOOKING_UPDATED', $3::jsonb, NOW())`,
+              [crypto.randomUUID(), bookingId, JSON.stringify({
+                source: "APP",
+                changedFields: ["startTime", "endTime", "facilityArea", "status", "customerName", "customerPhone", "customerEmail", "notes"]
+              })]
+            );
+          } else {
+            await client.query(
+              `UPDATE "Booking" SET "status"=$2, "isPaid"=$3, "updatedAt"=NOW() WHERE "id"=$1`,
+              [bookingId, nextStatus, nextIsPaid]
+            );
+          }
         }
 
         await client.query("COMMIT");
@@ -949,6 +1122,7 @@ async function syncBookingActionInboxEntry({
           bookingId,
           recordedAmount,
           syncNote,
+          actionType,
           paymentMethod: actionType === "COLLECT_PAYMENT" ? paymentMethod : null
         };
       } catch (error) {
@@ -974,6 +1148,7 @@ async function syncBookingActionInboxEntry({
       dbBookingId: result.bookingId,
       syncError: null,
       syncNote: result.syncNote,
+      actionType: result.actionType,
       recordedAmount: result.recordedAmount || null,
       paymentMethod: result.paymentMethod
     });
@@ -998,6 +1173,8 @@ async function loadRegistrationRow(client, registrationId) {
         r."customerEmail",
         r."customerAge",
         r."sessionsLeft",
+        r."sessionsUsedOverride",
+        r."sessionsPerWeek",
         r."nextPaymentDate",
         r."planLabel",
         r."isPaid",
@@ -1006,6 +1183,7 @@ async function loadRegistrationRow(client, registrationId) {
         r."discountValue",
         r."discountReason",
         r."finalPriceJod",
+        r."durationMonths",
         r."periodStartsAt",
         r."periodEndsAt",
         r."isFrozen",
@@ -1014,10 +1192,14 @@ async function loadRegistrationRow(client, registrationId) {
         r."status",
         r."createdAt",
         r."updatedAt",
+        rp."playerCode",
+        COALESCE(rp."currentCycle", 1) AS "currentCycle",
         COALESCE(
           SUM(
             CASE
-              WHEN rc."status" = 'ACTIVE' AND rc."voidedAt" IS NULL
+              WHEN rc."status" = 'ACTIVE'
+                AND rc."voidedAt" IS NULL
+                AND rc."cycleNumber" = COALESCE(rp."currentCycle", 1)
               THEN rc."amountPaid"
               ELSE 0
             END
@@ -1025,9 +1207,10 @@ async function loadRegistrationRow(client, registrationId) {
           0
         ) AS "collected"
       FROM "PackageRegistration" r
+      LEFT JOIN "RegistrationProfile" rp ON rp."registrationId" = r."id"
       LEFT JOIN "Receipt" rc ON rc."registrationId" = r."id"
       WHERE r."id" = $1
-      GROUP BY r."id"
+      GROUP BY r."id", rp."registrationId", rp."playerCode", rp."currentCycle"
       LIMIT 1
     `,
     [registrationId]
@@ -1042,9 +1225,11 @@ async function loadRegistrationRow(client, registrationId) {
     customerPhone: row.customerPhone,
     customerEmail: row.customerEmail,
     customerAge: row.customerAge,
-    playerCode: null,
-    currentCycle: 1,
+    playerCode: row.playerCode,
+    currentCycle: Number(row.currentCycle || 1),
     sessionsLeft: row.sessionsLeft,
+    sessionsUsedOverride: row.sessionsUsedOverride,
+    sessionsPerWeek: row.sessionsPerWeek,
     nextPaymentDate: parseOptionalDate(row.nextPaymentDate),
     planLabel: row.planLabel,
     isPaid: row.isPaid === true,
@@ -1053,6 +1238,7 @@ async function loadRegistrationRow(client, registrationId) {
     discountValue: row.discountValue == null ? null : Number(row.discountValue),
     discountReason: row.discountReason,
     finalPriceJod: Number(row.finalPriceJod || 0),
+    durationMonths: Number(row.durationMonths || 1),
     periodStartsAt: parseOptionalDate(row.periodStartsAt),
     periodEndsAt: parseOptionalDate(row.periodEndsAt),
     isFrozen: row.isFrozen === true,
@@ -1320,5 +1506,6 @@ async function syncRegistrationInboxEntry({
 module.exports = {
   syncBookingInboxEntry,
   syncBookingActionInboxEntry,
-  syncRegistrationInboxEntry
+  syncRegistrationInboxEntry,
+  syncCanonicalRegistrationById
 };

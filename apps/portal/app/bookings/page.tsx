@@ -810,7 +810,7 @@ export default function BookingsPage() {
 
   const courtOptions = useMemo<Array<{ name: string; hourlyRate: number }>>(() => {
     if ((overview?.courts || []).length > 0) {
-      return [{ name: 'ALL', hourlyRate: 0 }, ...overview.courts];
+      return [{ name: 'ALL', hourlyRate: 0 }, ...(overview?.courts || [])];
     }
     const values = new Set<string>();
     (overview?.bookings || []).forEach((row) => {

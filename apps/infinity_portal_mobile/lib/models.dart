@@ -767,6 +767,10 @@ class RegistrationTotals {
     required this.discountsTotal,
     required this.byMethod,
     required this.byPackage,
+    this.frozenRegistered = 0,
+    this.frozenExpectedTotal = 0,
+    this.frozenCollectedTotal = 0,
+    this.frozenRemainingTotal = 0,
   });
 
   factory RegistrationTotals.fromJson(JsonMap json) {
@@ -779,6 +783,10 @@ class RegistrationTotals {
       collectedTotal: readDouble(json['collectedTotal']),
       remainingTotal: readDouble(json['remainingTotal']),
       discountsTotal: readDouble(json['discountsTotal']),
+      frozenRegistered: readInt(json['frozenRegistered']),
+      frozenExpectedTotal: readDouble(json['frozenExpectedTotal']),
+      frozenCollectedTotal: readDouble(json['frozenCollectedTotal']),
+      frozenRemainingTotal: readDouble(json['frozenRemainingTotal']),
       byMethod: asJsonMap(json['byMethod'])
           .map((key, value) => MapEntry(key, readDouble(value))),
       byPackage: asJsonMap(json['byPackage']).map(
@@ -796,6 +804,10 @@ class RegistrationTotals {
   final double collectedTotal;
   final double remainingTotal;
   final double discountsTotal;
+  final int frozenRegistered;
+  final double frozenExpectedTotal;
+  final double frozenCollectedTotal;
+  final double frozenRemainingTotal;
   final Map<String, double> byMethod;
   final Map<String, RegistrationPackageTotals> byPackage;
 }
@@ -823,6 +835,8 @@ class PackageRegistrationRow {
     required this.durationMonths,
     required this.periodStartsAt,
     required this.periodEndsAt,
+    this.cycleStartedAt,
+    this.sessionsPerWeek,
     required this.isFrozen,
     required this.frozenAt,
     required this.sessionsBonus,
@@ -862,6 +876,10 @@ class PackageRegistrationRow {
           json['durationMonths'] == null ? 1 : readInt(json['durationMonths']),
       periodStartsAt: readNullableString(json['periodStartsAt']),
       periodEndsAt: readNullableString(json['periodEndsAt']),
+      cycleStartedAt: readNullableString(json['cycleStartedAt']),
+      sessionsPerWeek: json['sessionsPerWeek'] == null
+          ? null
+          : readInt(json['sessionsPerWeek']),
       isFrozen: readBool(json['isFrozen']),
       frozenAt: readNullableString(json['frozenAt']),
       sessionsBonus: readInt(json['sessionsBonus']),
@@ -892,6 +910,8 @@ class PackageRegistrationRow {
   final int durationMonths;
   final String? periodStartsAt;
   final String? periodEndsAt;
+  final String? cycleStartedAt;
+  final int? sessionsPerWeek;
   final bool isFrozen;
   final String? frozenAt;
   final int sessionsBonus;
@@ -900,19 +920,43 @@ class PackageRegistrationRow {
   final String updatedAt;
 }
 
+class TeamPlayer {
+  const TeamPlayer({
+    required this.name,
+    required this.age,
+    required this.jerseySize,
+  });
+
+  factory TeamPlayer.fromJson(JsonMap json) {
+    return TeamPlayer(
+      name: readString(json['name']),
+      age: json['age'] == null ? null : readInt(json['age']),
+      jerseySize: readNullableString(json['jerseySize']),
+    );
+  }
+
+  final String name;
+  final int? age;
+  final String? jerseySize;
+}
+
 class CompetitionRegistrationRow {
   const CompetitionRegistrationRow({
     required this.id,
+    required this.eventId,
+    required this.eventTitle,
     required this.competitionType,
     required this.participantName,
     required this.age,
     required this.gender,
     required this.customerPhone,
+    required this.jerseySize,
     required this.teamName,
     required this.playerOne,
     required this.playerTwo,
     required this.playerThree,
     required this.playerFour,
+    required this.structuredPlayers,
     required this.isPaid,
     required this.amountDue,
     required this.amountPaid,
@@ -927,17 +971,24 @@ class CompetitionRegistrationRow {
   factory CompetitionRegistrationRow.fromJson(JsonMap json) {
     return CompetitionRegistrationRow(
       id: readString(json['id']),
+      eventId: readNullableString(json['eventId']),
+      eventTitle: readNullableString(json['eventTitle']),
       competitionType: readString(json['competitionType'], fallback: 'UNKNOWN')
           .toUpperCase(),
       participantName: readNullableString(json['participantName']),
       age: json['age'] == null ? null : readInt(json['age']),
       gender: readNullableString(json['gender']),
       customerPhone: readNullableString(json['customerPhone']),
+      jerseySize: readNullableString(json['jerseySize']),
       teamName: readNullableString(json['teamName']),
       playerOne: readNullableString(json['playerOne']),
       playerTwo: readNullableString(json['playerTwo']),
       playerThree: readNullableString(json['playerThree']),
       playerFour: readNullableString(json['playerFour']),
+      structuredPlayers: asJsonList(json['players'])
+          .map((item) => TeamPlayer.fromJson(asJsonMap(item)))
+          .where((item) => item.name.isNotEmpty)
+          .toList(growable: false),
       isPaid: readBool(json['isPaid']),
       amountDue:
           json['amountDue'] == null ? null : readDouble(json['amountDue']),
@@ -953,16 +1004,20 @@ class CompetitionRegistrationRow {
   }
 
   final String id;
+  final String? eventId;
+  final String? eventTitle;
   final String competitionType;
   final String? participantName;
   final int? age;
   final String? gender;
   final String? customerPhone;
+  final String? jerseySize;
   final String? teamName;
   final String? playerOne;
   final String? playerTwo;
   final String? playerThree;
   final String? playerFour;
+  final List<TeamPlayer> structuredPlayers;
   final bool isPaid;
   final double? amountDue;
   final double? amountPaid;
@@ -976,7 +1031,11 @@ class CompetitionRegistrationRow {
   bool get isTeamCompetition =>
       competitionType == '3X3' ||
       competitionType == '3X3_MEN' ||
-      competitionType == '3X3_WOMEN';
+      competitionType == '3X3_WOMEN' ||
+      (eventId ?? '').trim().isNotEmpty ||
+      (teamName ?? '').trim().isNotEmpty;
+
+  bool get isEventTeam => isTeamCompetition && (eventId ?? '').isNotEmpty;
 
   String get displayName {
     if (teamName != null && teamName!.trim().isNotEmpty) return teamName!;
@@ -996,6 +1055,22 @@ class CompetitionRegistrationRow {
           .map((item) => item.trim())
           .where((item) => item.isNotEmpty)
           .toList(growable: false);
+
+  /// Full roster with age/jersey size, matching the portal's fallback logic:
+  /// prefer the structured `players` array, otherwise fall back to the
+  /// legacy playerOne..Four fields (only the first carries age/jersey size).
+  List<TeamPlayer> get roster {
+    if (structuredPlayers.isNotEmpty) return structuredPlayers;
+    final legacyNames = players;
+    return [
+      for (var i = 0; i < legacyNames.length; i++)
+        TeamPlayer(
+          name: legacyNames[i],
+          age: i == 0 ? age : null,
+          jerseySize: i == 0 ? jerseySize : null,
+        ),
+    ];
+  }
 }
 
 class GuestAccountRow {
@@ -1077,6 +1152,73 @@ class GuestAccountRow {
   }
 }
 
+class GuestPointAdjustmentRow {
+  const GuestPointAdjustmentRow({
+    required this.id,
+    required this.customerEmail,
+    required this.change,
+    required this.reason,
+    required this.createdBy,
+    required this.createdAt,
+  });
+
+  factory GuestPointAdjustmentRow.fromJson(JsonMap json) =>
+      GuestPointAdjustmentRow(
+        id: readString(json['id']),
+        customerEmail: readString(json['customerEmail']),
+        change: readInt(json['change']),
+        reason: readString(json['reason']),
+        createdBy: readNullableString(json['createdBy']),
+        createdAt: readNullableString(json['createdAt']),
+      );
+
+  final String id;
+  final String customerEmail;
+  final int change;
+  final String reason;
+  final String? createdBy;
+  final String? createdAt;
+}
+
+class MemberInvoiceRow {
+  const MemberInvoiceRow({
+    required this.id,
+    required this.invoiceNumber,
+    required this.date,
+    required this.amount,
+    required this.currency,
+    required this.status,
+    required this.registrationId,
+    required this.packageName,
+    required this.studentName,
+    required this.paymentMethod,
+  });
+
+  factory MemberInvoiceRow.fromJson(JsonMap json) => MemberInvoiceRow(
+        id: readString(json['id']),
+        invoiceNumber: readString(json['invoiceNumber']),
+        date: readString(json['date']),
+        amount: readDouble(json['amount']),
+        currency: readString(json['currency'], fallback: 'JOD'),
+        status: readString(json['status']),
+        registrationId: readNullableString(json['registrationId']),
+        packageName: readNullableString(json['packageName']),
+        studentName: readNullableString(json['studentName']),
+        paymentMethod: readNullableString(json['paymentMethod']),
+      );
+
+  final String id;
+  final String invoiceNumber;
+  final String date;
+  final double amount;
+  final String currency;
+  final String status;
+  final String? registrationId;
+  final String? packageName;
+  final String? studentName;
+  final String? paymentMethod;
+}
+
 class CoachRow {
   const CoachRow({
     required this.id,
@@ -1138,10 +1280,304 @@ class CoachRow {
   final int order;
 }
 
+class LandingCoachRow {
+  const LandingCoachRow({
+    required this.id,
+    required this.name,
+    required this.sport,
+    required this.description,
+    required this.quote,
+    required this.achievements,
+    required this.order,
+    required this.isActive,
+  });
+
+  factory LandingCoachRow.fromJson(JsonMap json) => LandingCoachRow(
+        id: readString(json['id']),
+        name: readString(json['name'], fallback: 'Coach'),
+        sport: readString(json['sport'], fallback: 'Coach'),
+        description: readString(json['description']),
+        quote: readNullableString(json['quote']),
+        achievements: asJsonList(json['achievements'])
+            .map(readString)
+            .where((value) => value.isNotEmpty)
+            .toList(growable: false),
+        order: readInt(json['order']),
+        isActive: readBool(json['isActive']),
+      );
+
+  final String id;
+  final String name;
+  final String sport;
+  final String description;
+  final String? quote;
+  final List<String> achievements;
+  final int order;
+  final bool isActive;
+}
+
 int _readLinkedPlayersCount(JsonMap json) {
   final explicit = json['linkedPlayersCount'];
   if (explicit != null) return readInt(explicit);
   final players = json['players'] ?? json['linkedPlayers'] ?? json['playerIds'];
   if (players is List) return players.length;
   return 0;
+}
+
+class StaffTaskRow {
+  const StaffTaskRow({
+    required this.id,
+    required this.companyId,
+    required this.title,
+    required this.description,
+    required this.assignedTo,
+    required this.dueDate,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory StaffTaskRow.fromJson(JsonMap json) {
+    return StaffTaskRow(
+      id: readString(json['id']),
+      companyId: readNullableString(json['companyId']),
+      title: readString(json['title']),
+      description: readNullableString(json['description']),
+      assignedTo: readNullableString(json['assignedTo']),
+      dueDate: readNullableString(json['dueDate']) ??
+          readNullableString(json['dueDateIso']),
+      status: readString(json['status'], fallback: 'OPEN').toUpperCase(),
+      createdAt: readString(json['createdAt'],
+          fallback: readString(json['createdAtIso'])),
+      updatedAt: readString(
+        json['updatedAt'],
+        fallback: readString(json['updatedAtIso'],
+            fallback: readString(json['createdAt'])),
+      ),
+    );
+  }
+
+  final String id;
+  final String? companyId;
+  final String title;
+  final String? description;
+  final String? assignedTo;
+  final String? dueDate;
+  final String status;
+  final String createdAt;
+  final String updatedAt;
+}
+
+class InventoryItemRow {
+  const InventoryItemRow({
+    required this.id,
+    required this.companyId,
+    required this.name,
+    required this.category,
+    required this.quantity,
+    required this.location,
+    required this.status,
+    required this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory InventoryItemRow.fromJson(JsonMap json) {
+    return InventoryItemRow(
+      id: readString(json['id']),
+      companyId: readNullableString(json['companyId']),
+      name: readString(json['name']),
+      category: readNullableString(json['category']),
+      quantity: readInt(json['quantity']),
+      location: readNullableString(json['location']),
+      status: readString(json['status'], fallback: 'AVAILABLE').toUpperCase(),
+      notes: readNullableString(json['notes']),
+      createdAt: readString(json['createdAt'],
+          fallback: readString(json['createdAtIso'])),
+      updatedAt: readString(
+        json['updatedAt'],
+        fallback: readString(json['updatedAtIso'],
+            fallback: readString(json['createdAt'])),
+      ),
+    );
+  }
+
+  final String id;
+  final String? companyId;
+  final String name;
+  final String? category;
+  final int quantity;
+  final String? location;
+  final String status;
+  final String? notes;
+  final String createdAt;
+  final String updatedAt;
+}
+
+class ClassEnrollmentEntry {
+  const ClassEnrollmentEntry({
+    required this.enrollmentId,
+    required this.memberId,
+    required this.memberName,
+    required this.memberEmail,
+    required this.memberPhone,
+    required this.enrolledAt,
+  });
+
+  factory ClassEnrollmentEntry.fromJson(JsonMap json) {
+    return ClassEnrollmentEntry(
+      enrollmentId: readString(json['enrollmentId'] ?? json['id']),
+      memberId: readString(json['memberId']),
+      memberName: readString(json['memberName'], fallback: 'Member'),
+      memberEmail: readNullableString(json['memberEmail']),
+      memberPhone: readNullableString(json['memberPhone']),
+      enrolledAt: readNullableString(json['enrolledAt'] ?? json['createdAt']),
+    );
+  }
+
+  final String enrollmentId;
+  final String memberId;
+  final String memberName;
+  final String? memberEmail;
+  final String? memberPhone;
+  final String? enrolledAt;
+}
+
+class ClassRow {
+  const ClassRow({
+    required this.id,
+    required this.companyId,
+    required this.name,
+    required this.description,
+    required this.coachId,
+    required this.coachName,
+    required this.startTime,
+    required this.endTime,
+    required this.capacity,
+    required this.status,
+    required this.enrollments,
+  });
+
+  factory ClassRow.fromJson(JsonMap json) {
+    return ClassRow(
+      id: readString(json['id']),
+      companyId: readNullableString(json['companyId']),
+      name: readString(json['name']),
+      description: readNullableString(json['description']),
+      coachId: readNullableString(json['coachId']),
+      coachName: readNullableString(json['coachName']),
+      startTime: readString(json['startTime'],
+          fallback: readString(json['startTimeIso'])),
+      endTime:
+          readString(json['endTime'], fallback: readString(json['endTimeIso'])),
+      capacity: readInt(json['capacity']),
+      status: readString(json['status'], fallback: 'SCHEDULED').toUpperCase(),
+      enrollments: asJsonList(json['enrollments'])
+          .map((item) => ClassEnrollmentEntry.fromJson(asJsonMap(item)))
+          .toList(growable: false),
+    );
+  }
+
+  final String id;
+  final String? companyId;
+  final String name;
+  final String? description;
+  final String? coachId;
+  final String? coachName;
+  final String startTime;
+  final String endTime;
+  final int capacity;
+  final String status;
+  final List<ClassEnrollmentEntry> enrollments;
+
+  int get enrolledCount => enrollments.length;
+  bool get isFull => capacity > 0 && enrolledCount >= capacity;
+}
+
+class ShopItemRow {
+  const ShopItemRow({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.description,
+    required this.imageUrl,
+    required this.pointsCost,
+    required this.quantityAvailable,
+    required this.status,
+    required this.isFeatured,
+    required this.redemptionNote,
+    required this.sortOrder,
+  });
+
+  factory ShopItemRow.fromJson(JsonMap json) {
+    return ShopItemRow(
+      id: readString(json['id']),
+      name: readString(json['name']),
+      category: readNullableString(json['category']),
+      description: readNullableString(json['description']),
+      imageUrl: readNullableString(json['imageUrl']),
+      pointsCost: readInt(json['pointsCost']),
+      quantityAvailable: json['quantityAvailable'] == null
+          ? null
+          : readInt(json['quantityAvailable']),
+      status: readString(json['status'], fallback: 'ACTIVE').toUpperCase(),
+      isFeatured: readBool(json['isFeatured']),
+      redemptionNote: readNullableString(json['redemptionNote']),
+      sortOrder: readInt(json['sortOrder']),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? category;
+  final String? description;
+  final String? imageUrl;
+  final int pointsCost;
+  final int? quantityAvailable;
+  final String status;
+  final bool isFeatured;
+  final String? redemptionNote;
+  final int sortOrder;
+
+  bool get isSoldOut =>
+      status == 'SOLD_OUT' ||
+      (quantityAvailable != null && quantityAvailable! <= 0);
+}
+
+class DashboardStats {
+  const DashboardStats({
+    required this.totalMembers,
+    required this.activeCoaches,
+    required this.activeClasses,
+    required this.activeSubscriptions,
+    required this.pendingBookings,
+    required this.pendingInvoices,
+    required this.openTasks,
+    required this.lowInventory,
+    required this.updatedAt,
+  });
+
+  factory DashboardStats.fromJson(JsonMap json) {
+    return DashboardStats(
+      totalMembers: readInt(json['totalMembers']),
+      activeCoaches: readInt(json['activeCoaches']),
+      activeClasses: readInt(json['activeClasses']),
+      activeSubscriptions: readInt(json['activeSubscriptions']),
+      pendingBookings: readInt(json['pendingBookings']),
+      pendingInvoices: readInt(json['pendingInvoices']),
+      openTasks: readInt(json['openTasks']),
+      lowInventory: readInt(json['lowInventory']),
+      updatedAt: readNullableString(json['updatedAtIso']),
+    );
+  }
+
+  final int totalMembers;
+  final int activeCoaches;
+  final int activeClasses;
+  final int activeSubscriptions;
+  final int pendingBookings;
+  final int pendingInvoices;
+  final int openTasks;
+  final int lowInventory;
+  final String? updatedAt;
 }

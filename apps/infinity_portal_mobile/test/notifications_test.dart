@@ -8,21 +8,21 @@ void main() {
         'type': 'BOOKING_CREATED',
         'bookingId': 'booking-1',
       })?.tabIndex,
-      0,
+      1,
     );
     expect(
       PortalNotificationSelection.fromData({
         'type': 'REGISTRATION_CREATED',
         'registrationId': 'registration-1',
       })?.tabIndex,
-      2,
+      3,
     );
     expect(
       PortalNotificationSelection.fromData({
         'type': 'COMPETITION_REGISTRATION_CREATED',
         'competitionRegistrationId': 'competition-1',
       })?.tabIndex,
-      3,
+      4,
     );
   });
 
@@ -40,11 +40,11 @@ void main() {
       'coachId': 'coach-1',
     });
 
-    expect(summer?.tabIndex, 1);
+    expect(summer?.tabIndex, 2);
     expect(summer?.moreSection, isNull);
-    expect(guest?.tabIndex, 4);
+    expect(guest?.tabIndex, 5);
     expect(guest?.moreSection, 'guests');
-    expect(coach?.tabIndex, 4);
+    expect(coach?.tabIndex, 5);
     expect(coach?.moreSection, 'coaches');
   });
 }

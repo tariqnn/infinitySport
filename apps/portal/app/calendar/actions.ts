@@ -10,7 +10,7 @@ export async function createEventAction(_prev: { error?: string } | undefined, f
     const description = formData.get('description')?.toString() ?? '';
     const date = formData.get('date')?.toString() ?? '';
     const location = formData.get('location')?.toString() ?? 'Infinity Campus';
-    const category = formData.get('category')?.toString() ?? 'general';
+    const category = eventItemSchema.shape.category.parse(formData.get('category')?.toString() ?? 'general') ?? 'general';
 
     eventItemSchema.parse({
       id: 'tmp',
@@ -39,7 +39,7 @@ export async function updateEventAction(_prev: { error?: string } | undefined, f
     const description = formData.get('description')?.toString() ?? '';
     const date = formData.get('date')?.toString() ?? '';
     const location = formData.get('location')?.toString() ?? '';
-    const category = formData.get('category')?.toString() ?? 'general';
+    const category = eventItemSchema.shape.category.parse(formData.get('category')?.toString() ?? 'general') ?? 'general';
 
     await updateEvent(id, { title, description, date, location, category });
     revalidatePath('/calendar');

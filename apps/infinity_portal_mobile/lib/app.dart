@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'home_shell.dart';
 import 'launch_experience_screen.dart';
+import 'firebase_portal_repository.dart';
+import 'portal_auth_gate.dart';
 import 'portal_repository.dart';
 import 'theme.dart';
 
@@ -17,13 +20,22 @@ class InfinityPortalApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Infinity Portal',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      home: repository != null
-          ? HomeShell(repository: repository!)
-          : _BootstrapGate(bootstrap: bootstrap!),
+    return LiquidGlassWidgets.wrap(
+      brightnessResolver: Theme.maybeBrightnessOf,
+      theme: GlassThemeData.simple(
+        blur: 10,
+        thickness: 30,
+        quality: GlassQuality.standard,
+        brightness: Brightness.dark,
+      ),
+      child: MaterialApp(
+        title: 'Infinity Portal',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        home: repository != null
+            ? HomeShell(repository: repository!)
+            : _BootstrapGate(bootstrap: bootstrap!),
+      ),
     );
   }
 }
@@ -46,7 +58,7 @@ class _BootstrapGate extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Firebase setup failed.\n${snapshot.error}',
+                  'Portal setup failed.\n${snapshot.error}',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -58,7 +70,19 @@ class _BootstrapGate extends StatelessWidget {
         if (repository == null) {
           return const LaunchExperienceScreen();
         }
-        return HomeShell(repository: repository);
+        if (repository is FirebasePortalRepository) {
+          if (const bool.fromEnvironment('PORTAL_LOCAL_SINGLE_USER_NO_AUTH')) {
+            return HomeShell(repository: repository, staffRole: 'admin');
+          }
+          return PortalAuthGate(repository: repository);
+        }
+        return HomeShell(
+          repository: repository,
+          staffRole: repository is HttpPortalRepository &&
+                  repository.isLocalSingleUserPreview
+              ? 'admin'
+              : null,
+        );
       },
     );
   }

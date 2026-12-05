@@ -74,11 +74,17 @@ function normalizeNullableText(value: unknown): string | null {
 }
 
 function normalizeNumber(value: unknown): number | null {
+  if (value == null || (typeof value === "string" && !value.trim())) {
+    return null;
+  }
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 function normalizeInteger(value: unknown): number | null {
+  if (value == null || (typeof value === "string" && !value.trim())) {
+    return null;
+  }
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.round(parsed) : null;
 }

@@ -1,180 +1,147 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { PageHeader, Card, CardBody, CardHeader, Button, Input } from '../_components/ui';
-import { settingsApi, getFirstCompany } from '../../lib/portalApi';
-import { useRouter } from 'next/navigation';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Button, Card, CardBody, Input, PageHeader } from '../_components/ui';
+
+const FIREBASE_WEB_API_KEY = 'AIzaSyD9zXb_5drVmFPNPxqD14awK02DgspcWH8';
+const EMPTY_SETTINGS = { timezone: 'Asia/Amman', bookingWindowDays: 30, notifyEmail: '' };
+
+function firebaseAuthUrl(path: string) {
+  const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
+  return `${emulatorHost ? `http://${emulatorHost}` : 'https://identitytoolkit.googleapis.com'}/v1/${path}?key=${FIREBASE_WEB_API_KEY}`;
+}
 
 export default function SettingsPage() {
-  const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
-  const [settings, setSettings] = useState<any>(null);
-  const [company, setCompany] = useState<any>(null);
+  const [settings, setSettings] = useState(EMPTY_SETTINGS);
+  const [token, setToken] = useState('');
+  const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [dataError, setDataError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  async function loadSettings(idToken: string) {
+    const response = await fetch('/api/portal/settings', {
+      headers: { Authorization: `Bearer ${idToken}` }, cache: 'no-store',
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not load settings.');
+    setSettings({ ...EMPTY_SETTINGS, ...payload.settings });
+  }
 
   useEffect(() => {
-    loadData();
+    const saved = sessionStorage.getItem('portalStaffIdToken') || '';
+    if (saved) {
+      setToken(saved);
+      void loadSettings(saved).catch((error) => {
+        setDataError(error instanceof Error ? error.message : 'Could not load settings.');
+        if (error instanceof Error && error.message.toLowerCase().includes('session')) {
+          sessionStorage.removeItem('portalStaffIdToken');
+          setToken('');
+        }
+      });
+    }
+    setReady(true);
   }, []);
 
-  async function loadData() {
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setAuthError('');
     try {
-      setLoading(true);
-      const companyData = await getFirstCompany();
-      setCompany(companyData);
-      if (companyData) {
-        try {
-          const settingsData = await settingsApi.get(companyData.id);
-          setSettings(settingsData);
-        } catch {
-          // Settings might not exist yet
-          setSettings(null);
-        }
-      }
+      const response = await fetch(firebaseAuthUrl('accounts:signInWithPassword'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.idToken !== 'string') throw new Error('Email or password is incorrect.');
+      await loadSettings(payload.idToken);
+      sessionStorage.setItem('portalStaffIdToken', payload.idToken);
+      setToken(payload.idToken);
+      setPassword('');
     } catch (error) {
-      console.error('Failed to load settings:', error);
+      setAuthError(error instanceof Error && error.message.includes('access')
+        ? error.message
+        : 'Email or password is incorrect, or this account is not authorized for settings.');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  async function handleSave(section: string, data: any) {
-    if (!company) return;
-    setSaving((prev) => ({ ...prev, [section]: true }));
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const days = Number(settings.bookingWindowDays);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      setDataError('Booking window must be from 1 to 365 days.');
+      return;
+    }
+    setBusy(true);
+    setDataError('');
+    setNotice('');
     try {
-      if (settings) {
-        await settingsApi.update(company.id, data);
-      } else {
-        await settingsApi.create({
-          ...data,
-          company: { connect: { id: company.id } },
-        });
-      }
-      router.refresh();
-      loadData();
+      const response = await fetch('/api/portal/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ settings: { ...settings, bookingWindowDays: days } }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not save settings.');
+      setSettings({ ...EMPTY_SETTINGS, ...payload.settings });
+      setNotice('Settings saved and shared with the portal app.');
     } catch (error) {
-      console.error(`Failed to save ${section}:`, error);
+      setDataError(error instanceof Error ? error.message : 'Could not save settings.');
     } finally {
-      setSaving((prev) => ({ ...prev, [section]: false }));
+      setBusy(false);
     }
   }
 
-  if (loading) {
-    return <div className="text-center py-12 text-textMuted">Loading settings...</div>;
+  function signOut() {
+    sessionStorage.removeItem('portalStaffIdToken');
+    setToken('');
   }
+
+  if (!ready) return <div className="p-8 text-sm text-ui-textMuted">Checking settings access…</div>;
+  if (!token) return (
+    <div className="mx-auto mt-10 max-w-md">
+      <Card><CardBody className="space-y-5">
+        <PageHeader title="Staff sign in" subtitle="Sign in to access shared company settings." />
+        {authError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{authError}</p>}
+        <form className="space-y-4" onSubmit={signIn}>
+          <label className="block text-sm">Email<Input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+          <label className="block text-sm">Password<Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        </form>
+      </CardBody></Card>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Settings"
-        subtitle="Manage facility settings and preferences"
-      />
-
-      {/* Organization Details */}
-      <Card>
-        <CardHeader title="Organization Details" />
-        <CardBody>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const formData = new FormData(e.currentTarget);
-              handleSave('organization', {
-                timezone: formData.get('timezone') ? String(formData.get('timezone')) : undefined,
-              });
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-textPrimary mb-2">Company Name</label>
-                <Input value={company?.name || ''} disabled />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-textPrimary mb-2">Contact Email</label>
-                <Input value={company?.contactEmail || ''} disabled />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-textPrimary mb-2">Phone</label>
-                <Input value={company?.phone || ''} disabled />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-textPrimary mb-2">Timezone</label>
-                <Input name="timezone" defaultValue={settings?.timezone || 'Asia/Amman'} placeholder="e.g. Asia/Amman" />
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" isLoading={saving.organization}>
-                Save Organization Settings
-              </Button>
-            </div>
-          </form>
-        </CardBody>
-      </Card>
-
-      {/* Booking Rules */}
-      <Card>
-        <CardHeader title="Booking Rules" />
-        <CardBody>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const formData = new FormData(e.currentTarget);
-              handleSave('booking', {
-                bookingWindowDays: formData.get('bookingWindowDays') ? parseInt(String(formData.get('bookingWindowDays'))) : undefined,
-              });
-            }}
-            className="space-y-4"
-          >
-            <div>
-              <label className="block text-sm font-medium text-textPrimary mb-2">Booking Window (Days)</label>
-              <Input
-                name="bookingWindowDays"
-                type="number"
-                defaultValue={settings?.bookingWindowDays || 30}
-                placeholder="How many days in advance bookings are allowed"
-              />
-              <p className="mt-1 text-sm text-textMuted">Number of days in advance members can book facilities</p>
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" isLoading={saving.booking}>
-                Save Booking Rules
-              </Button>
-            </div>
-          </form>
-        </CardBody>
-      </Card>
-
-      {/* Notifications */}
-      <Card>
-        <CardHeader title="Notifications" />
-        <CardBody>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const formData = new FormData(e.currentTarget);
-              handleSave('notifications', {
-                notifyEmail: formData.get('notifyEmail') ? String(formData.get('notifyEmail')) : undefined,
-              });
-            }}
-            className="space-y-4"
-          >
-            <div>
-              <label className="block text-sm font-medium text-textPrimary mb-2">Notification Email</label>
-              <Input
-                name="notifyEmail"
-                type="email"
-                defaultValue={settings?.notifyEmail || ''}
-                placeholder="email@example.com"
-              />
-              <p className="mt-1 text-sm text-textMuted">Email address for system notifications and alerts</p>
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" isLoading={saving.notifications}>
-                Save Notification Settings
-              </Button>
-            </div>
-          </form>
-        </CardBody>
-      </Card>
+      <PageHeader title="Settings" subtitle="Manage company preferences shared across the portal." />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="text-sm text-ui-textMuted">{notice || (dataError ? <span className="text-red-700">{dataError}</span> : 'Company settings sync with the tablet app.')}</p>
+        <Button variant="secondary" onClick={signOut}>Sign out</Button>
+      </div>
+      <form className="space-y-5" onSubmit={saveSettings}>
+        <Card><CardBody className="space-y-4">
+          <h2 className="text-lg font-semibold text-ui-textPrimary">Organization</h2>
+          <p className="text-sm text-ui-textMuted">The timezone controls how portal dates and scheduled activity are displayed.</p>
+          <Input label="Timezone" required value={settings.timezone} onChange={(event) => setSettings((current) => ({ ...current, timezone: event.target.value }))} />
+        </CardBody></Card>
+        <Card><CardBody className="space-y-4">
+          <h2 className="text-lg font-semibold text-ui-textPrimary">Booking Rules</h2>
+          <p className="text-sm text-ui-textMuted">Choose how far ahead members can reserve facilities.</p>
+          <Input label="Booking Window (Days)" type="number" min={1} max={365} required value={settings.bookingWindowDays} onChange={(event) => setSettings((current) => ({ ...current, bookingWindowDays: Number(event.target.value) }))} />
+        </CardBody></Card>
+        <Card><CardBody className="space-y-4">
+          <h2 className="text-lg font-semibold text-ui-textPrimary">Notifications</h2>
+          <p className="text-sm text-ui-textMuted">Email address for company activity and system alerts.</p>
+          <Input label="Notification Email" type="email" value={settings.notifyEmail} onChange={(event) => setSettings((current) => ({ ...current, notifyEmail: event.target.value }))} />
+        </CardBody></Card>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</Button>
+      </form>
     </div>
   );
 }

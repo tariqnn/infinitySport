@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -11,9 +12,11 @@ class RegistrationsScreen extends StatefulWidget {
   const RegistrationsScreen({
     super.key,
     required this.repository,
+    this.refreshVersion = 0,
   });
 
   final PortalRepository repository;
+  final int refreshVersion;
 
   @override
   State<RegistrationsScreen> createState() => _RegistrationsScreenState();
@@ -24,7 +27,6 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
   RegistrationFilters _filters = RegistrationFilters.initial();
   List<PackageRegistrationRow> _rows = const [];
   List<PackageOption> _packages = const [];
-  RegistrationTotals? _totals;
   Map<String, Set<String>> _canceledSessions = const {};
   Timer? _searchDebounce;
   bool _loading = true;
@@ -47,6 +49,14 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant RegistrationsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      unawaited(_loadRegistrations());
+    }
+  }
+
   Future<void> _loadPackages() async {
     try {
       final packages = await widget.repository.fetchPackages();
@@ -66,7 +76,6 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
     try {
       final results = await Future.wait<dynamic>([
         widget.repository.fetchRegistrations(_filters),
-        widget.repository.fetchRegistrationTotals(_filters),
         widget.repository.fetchCanceledSessionsByPackage(
           packageName:
               _filters.packageName.isEmpty ? null : _filters.packageName,
@@ -78,8 +87,7 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
       if (!mounted) return;
       setState(() {
         _rows = results[0] as List<PackageRegistrationRow>;
-        _totals = results[1] as RegistrationTotals;
-        _canceledSessions = results[2] as Map<String, Set<String>>;
+        _canceledSessions = results[1] as Map<String, Set<String>>;
       });
     } catch (error) {
       if (!mounted) return;
@@ -128,7 +136,7 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final bottomSpacing = MediaQuery.of(context).padding.bottom + 118;
+    final bottomSpacing = portalBottomSpacing(context);
     final visibleRows = _filteredRows;
     final visiblePackages = _filteredPackages;
     final visibleTotals = _totalsForRows(visibleRows);
@@ -308,11 +316,11 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
                 SizedBox(
                   width: 168,
                   child: MetricCard(
-                    label: 'Registered',
+                    label: 'Active',
                     value: '${visibleTotals.totalRegistered}',
                     icon: Icons.groups_rounded,
                     tint: AppPalette.cobalt,
-                    subtle: 'Rows in current selection',
+                    subtle: 'Not frozen',
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -346,9 +354,53 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
                     value: _registrationMoney(visibleTotals.expectedTotal),
                     icon: Icons.pie_chart_rounded,
                     tint: AppPalette.electric,
-                    subtle: 'Live package total',
+                    subtle: visibleTotals.unpricedRegistered == 0
+                        ? 'Live package total'
+                        : 'Known price total; excludes ${visibleTotals.unpricedRegistered} for review',
                   ),
                 ),
+                if (visibleTotals.unpricedRegistered > 0) ...[
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 190,
+                    child: MetricCard(
+                      label: 'Price review',
+                      value: '${visibleTotals.unpricedRegistered}',
+                      icon: Icons.price_check_rounded,
+                      tint: AppPalette.danger,
+                      subtle: 'Active non-camp records have no price set',
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 190,
+                  child: MetricCard(
+                    label: 'Credit / overpaid',
+                    value: _registrationMoney(
+                      (visibleTotals.pricedCollectedTotal -
+                              visibleTotals.expectedTotal)
+                          .clamp(0, 999999),
+                    ),
+                    icon: Icons.receipt_long_rounded,
+                    tint: AppPalette.sky,
+                    subtle: 'Current-cycle receipts above price',
+                  ),
+                ),
+                if (visibleTotals.frozenRegistered > 0) ...[
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 210,
+                    child: MetricCard(
+                      label: 'Frozen',
+                      value: '${visibleTotals.frozenRegistered}',
+                      icon: Icons.pause_circle_outline_rounded,
+                      tint: AppPalette.secondaryInk,
+                      subtle:
+                          '${_registrationMoney(visibleTotals.frozenCollectedTotal)} collected / ${_registrationMoney(visibleTotals.frozenExpectedTotal)} expected',
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -428,30 +480,326 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
     return packageName.trim().toUpperCase().contains(_categoryFilter);
   }
 
-  _VisibleRegistrationTotals _totalsForRows(List<PackageRegistrationRow> rows) {
-    if (_categoryFilter == 'ALL') {
-      final totals = _totals;
-      if (totals != null) {
-        return _VisibleRegistrationTotals(
-          totalRegistered: totals.totalRegistered,
-          paidCount: totals.paidCount,
-          partialCount: totals.partialCount,
-          unpaidCount: totals.unpaidCount,
-          expectedTotal: totals.expectedTotal,
-          collectedTotal: totals.collectedTotal,
-          remainingTotal: totals.remainingTotal,
-        );
+  Future<void> _showEditRegistration(PackageRegistrationRow row) async {
+    final name = TextEditingController(text: row.customerName);
+    final phone = TextEditingController(text: row.customerPhone);
+    final email = TextEditingController(text: row.customerEmail ?? '');
+    final price =
+        TextEditingController(text: row.basePriceJod.toStringAsFixed(0));
+    final sessions =
+        TextEditingController(text: row.sessionsLeft?.toString() ?? '');
+    var frozen = row.isFrozen;
+    try {
+      final result = await showDialog<JsonMap>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Edit registration'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                        controller: name,
+                        decoration:
+                            const InputDecoration(labelText: 'Player name')),
+                    const SizedBox(height: 10),
+                    TextField(
+                        controller: phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(labelText: 'Phone')),
+                    const SizedBox(height: 10),
+                    TextField(
+                        controller: email,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(labelText: 'Email')),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: price,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                          labelText: 'Base price (JOD)',
+                          helperText: row.discountType == 'NONE'
+                              ? 'Final price will match this amount.'
+                              : 'Current discount will be preserved.'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                        controller: sessions,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText:
+                                'Sessions left (leave blank for automatic)')),
+                    const SizedBox(height: 8),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Freeze registration'),
+                      subtitle: const Text('Pause the session countdown'),
+                      value: frozen,
+                      onChanged: (value) =>
+                          setDialogState(() => frozen = value),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () {
+                    final base = int.tryParse(price.text.trim());
+                    final sessionsText = sessions.text.trim();
+                    if (name.text.trim().isEmpty ||
+                        phone.text.trim().isEmpty ||
+                        base == null ||
+                        base < 0 ||
+                        (sessionsText.isNotEmpty &&
+                            (int.tryParse(sessionsText) == null ||
+                                int.parse(sessionsText) < 0))) {
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(<String, dynamic>{
+                      'customerName': name.text.trim(),
+                      'customerPhone': phone.text.trim(),
+                      'customerEmail':
+                          email.text.trim().isEmpty ? null : email.text.trim(),
+                      'basePriceJod': base,
+                      'discountType': row.discountType,
+                      'discountValue': row.discountValue,
+                      'discountReason': row.discountReason,
+                      'sessionsLeft':
+                          sessionsText.isEmpty ? null : int.parse(sessionsText),
+                      'isFrozen': frozen,
+                    });
+                  },
+                  child: const Text('Save changes')),
+            ],
+          ),
+        ),
+      );
+      if (result == null) return;
+      final message = await widget.repository
+          .updateRegistration(registrationId: row.id, data: result);
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadRegistrations();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      name.dispose();
+      phone.dispose();
+      email.dispose();
+      price.dispose();
+      sessions.dispose();
+    }
+  }
+
+  Future<void> _showRegistrationPayment(PackageRegistrationRow row) async {
+    if (_hasMissingPrice(row)) {
+      _showMessage(
+          'Set the price first so payment status and balance stay accurate.');
+      return;
+    }
+    final amount = TextEditingController(
+      text: math.max(0, row.finalPriceJod - row.collected).round().toString(),
+    );
+    final note = TextEditingController();
+    var method = 'CASH';
+    try {
+      final result = await showDialog<JsonMap>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Record payment'),
+            content: SizedBox(
+              width: 420,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(
+                    controller: amount,
+                    keyboardType: TextInputType.number,
+                    decoration:
+                        const InputDecoration(labelText: 'Amount paid (JOD)')),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: method,
+                  decoration:
+                      const InputDecoration(labelText: 'Payment method'),
+                  items: const [
+                    DropdownMenuItem(value: 'CASH', child: Text('Cash')),
+                    DropdownMenuItem(value: 'CARD', child: Text('Card')),
+                    DropdownMenuItem(
+                        value: 'TRANSFER', child: Text('Transfer')),
+                    DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => method = value ?? 'CASH'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                    controller: note,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                        labelText: 'Private receipt note')),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(amount.text.trim());
+                    if (parsed == null ||
+                        parsed < 0 ||
+                        note.text.trim().isEmpty) {
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop({
+                      'amountPaid': parsed,
+                      'paymentMethod': method,
+                      'privateNote': note.text.trim()
+                    });
+                  },
+                  child: const Text('Record payment')),
+            ],
+          ),
+        ),
+      );
+      if (result == null) return;
+      final message = await widget.repository.recordRegistrationPayment(
+        registrationId: row.id,
+        amountPaid: (result['amountPaid'] as num).toDouble(),
+        paymentMethod: result['paymentMethod'] as String,
+        privateNote: result['privateNote'] as String,
+      );
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadRegistrations();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      amount.dispose();
+      note.dispose();
+    }
+  }
+
+  Future<void> _addRegistrationSession(PackageRegistrationRow row) async {
+    final reason = TextEditingController();
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Add one session'),
+          content: TextField(
+              controller: reason,
+              maxLines: 3,
+              decoration:
+                  const InputDecoration(labelText: 'Reason for adjustment')),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  if (reason.text.trim().isEmpty) return;
+                  Navigator.of(dialogContext).pop(reason.text.trim());
+                },
+                child: const Text('Add session')),
+          ],
+        ),
+      );
+      if (result == null) return;
+      final message = await widget.repository
+          .addRegistrationSession(registrationId: row.id, reason: result);
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadRegistrations();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      reason.dispose();
+    }
+  }
+
+  Future<void> _markRegistrationUnpaid(PackageRegistrationRow row) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mark current cycle unpaid?'),
+        content: const Text(
+            'Active receipts in this cycle will be voided. Previous cycles will remain unchanged.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep payment')),
+          FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Mark unpaid')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      final message = await widget.repository.markRegistrationUnpaid(
+          registrationId: row.id,
+          reason: 'Marked unpaid from Portal tablet app');
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadRegistrations();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
       }
     }
+  }
 
+  void _showMessage(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(message), behavior: SnackBarBehavior.floating));
+  }
+
+  _VisibleRegistrationTotals _totalsForRows(List<PackageRegistrationRow> rows) {
+    var active = 0;
+    var frozen = 0;
     var paid = 0;
     var partial = 0;
     var unpaid = 0;
+    var unpriced = 0;
     var expected = 0.0;
     var collected = 0.0;
+    var pricedCollected = 0.0;
+    var frozenExpected = 0.0;
+    var frozenCollected = 0.0;
+    var frozenRemaining = 0.0;
     for (final row in rows) {
-      expected += row.finalPriceJod;
+      if (row.isFrozen) {
+        frozen += 1;
+        frozenExpected += row.finalPriceJod;
+        frozenCollected += row.collected;
+        frozenRemaining += math.max(0, row.finalPriceJod - row.collected);
+        continue;
+      }
+      active += 1;
       collected += row.collected;
+      if (_hasMissingPrice(row)) {
+        unpriced += 1;
+        continue;
+      }
+      expected += row.finalPriceJod;
+      pricedCollected += row.collected;
       if (row.isPaid && row.finalPriceJod > 0) {
         paid += 1;
       } else if (row.collected > 0) {
@@ -462,13 +810,19 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
     }
 
     return _VisibleRegistrationTotals(
-      totalRegistered: rows.length,
+      totalRegistered: active,
       paidCount: paid,
       partialCount: partial,
       unpaidCount: unpaid,
+      unpricedRegistered: unpriced,
       expectedTotal: expected,
       collectedTotal: collected,
-      remainingTotal: (expected - collected).clamp(0, 999999).toDouble(),
+      pricedCollectedTotal: pricedCollected,
+      remainingTotal: (expected - pricedCollected).clamp(0, 999999).toDouble(),
+      frozenRegistered: frozen,
+      frozenExpectedTotal: frozenExpected,
+      frozenCollectedTotal: frozenCollected,
+      frozenRemainingTotal: frozenRemaining,
     );
   }
 
@@ -514,7 +868,9 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
                   value: _registrationMoney(row.basePriceJod)),
               DetailLine(
                   label: 'Final price',
-                  value: _registrationMoney(row.finalPriceJod)),
+                  value: _hasMissingPrice(row)
+                      ? 'Not recorded · needs review'
+                      : _registrationMoney(row.finalPriceJod)),
               DetailLine(
                   label: 'Collected', value: _registrationMoney(row.collected)),
               DetailLine(
@@ -534,6 +890,48 @@ class _RegistrationsScreenState extends State<RegistrationsScreen> {
                       '${row.discountType} ${row.discountValue?.toStringAsFixed(0) ?? ''} ${row.discountReason ?? ''}'
                           .trim(),
                 ),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _hasMissingPrice(row)
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                            unawaited(_showRegistrationPayment(row));
+                          },
+                    icon: const Icon(Icons.payments_rounded),
+                    label: const Text('Record payment'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      unawaited(_showEditRegistration(row));
+                    },
+                    icon: const Icon(Icons.edit_rounded),
+                    label: const Text('Edit registration'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      unawaited(_addRegistrationSession(row));
+                    },
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    label: const Text('Add session'),
+                  ),
+                  if (row.isPaid || row.collected > 0)
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        unawaited(_markRegistrationUnpaid(row));
+                      },
+                      icon: const Icon(Icons.money_off_rounded),
+                      label: const Text('Mark unpaid'),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -626,7 +1024,9 @@ class _RegistrationCard extends StatelessWidget {
                   Expanded(
                     child: _RegistrationFact(
                       label: 'Final price',
-                      value: _registrationMoney(row.finalPriceJod),
+                      value: _hasMissingPrice(row)
+                          ? 'Review'
+                          : _registrationMoney(row.finalPriceJod),
                     ),
                   ),
                   Expanded(
@@ -912,18 +1312,30 @@ class _VisibleRegistrationTotals {
     required this.paidCount,
     required this.partialCount,
     required this.unpaidCount,
+    required this.unpricedRegistered,
     required this.expectedTotal,
     required this.collectedTotal,
+    required this.pricedCollectedTotal,
     required this.remainingTotal,
+    required this.frozenRegistered,
+    required this.frozenExpectedTotal,
+    required this.frozenCollectedTotal,
+    required this.frozenRemainingTotal,
   });
 
   final int totalRegistered;
   final int paidCount;
   final int partialCount;
   final int unpaidCount;
+  final int unpricedRegistered;
   final double expectedTotal;
   final double collectedTotal;
+  final double pricedCollectedTotal;
   final double remainingTotal;
+  final int frozenRegistered;
+  final double frozenExpectedTotal;
+  final double frozenCollectedTotal;
+  final double frozenRemainingTotal;
 }
 
 class _RemainingSummary {
@@ -1010,32 +1422,77 @@ _SessionCounter? _sessionsRemaining(
   Map<String, Set<String>> canceledDatesByPackage,
 ) {
   final schedule = _packageSchedule(row.packageName);
-  if (schedule == null) return null;
   final start = _cycleStart(row);
   final end = _periodEnd(row);
   if (start == null || end == null) return null;
 
-  final effectiveNow = row.isFrozen && row.frozenAt != null
+  final now = row.isFrozen && row.frozenAt != null
       ? DateTime.tryParse(row.frozenAt!)?.toLocal() ?? DateTime.now()
       : DateTime.now();
-  final total = row.sessionsLeft ?? schedule.$1;
-  final scheduledCount =
-      _countScheduledSessions(start, effectiveNow, schedule.$2);
+  final effectiveNow = now.isAfter(end) ? end : now;
+  final total = row.sessionsLeft ?? schedule?.$1;
+  if (total == null || total <= 0) return null;
+  if (row.sessionsUsedOverride == null &&
+      schedule == null &&
+      row.sessionsPerWeek == null) {
+    return null;
+  }
+
+  final effectiveDays = schedule == null
+      ? null
+      : row.sessionsPerWeek == null
+          ? schedule.$2
+          : schedule.$2
+              .take(
+                row.sessionsPerWeek!.clamp(1, schedule.$2.length).toInt(),
+              )
+              .toList();
+  final scheduledCount = effectiveDays != null
+      ? _countScheduledSessions(start, effectiveNow, effectiveDays)
+      : row.sessionsPerWeek == null
+          ? 0
+          : _countSessionsByWeeklyRate(
+              start,
+              effectiveNow,
+              row.sessionsPerWeek!,
+            );
   final canceled = canceledDatesByPackage[row.packageName] ?? const <String>{};
 
   var canceledInRange = 0;
+  final effectiveDaySet = effectiveDays?.toSet();
   for (var cursor = DateTime(start.year, start.month, start.day);
       !cursor.isAfter(effectiveNow);
       cursor = cursor.add(const Duration(days: 1))) {
-    if (canceled.contains(localDateInput(cursor))) {
+    if (effectiveDaySet?.contains(cursor.weekday % 7) == true &&
+        canceled.contains(localDateInput(cursor))) {
       canceledInRange += 1;
     }
   }
 
-  final used = (row.sessionsUsedOverride ?? (scheduledCount - canceledInRange))
-      .clamp(0, total);
-  final remaining = (total - used + row.sessionsBonus).clamp(0, 999);
+  final scheduledUsed =
+      effectiveDays == null ? scheduledCount : scheduledCount - canceledInRange;
+  final used =
+      (row.sessionsUsedOverride ?? scheduledUsed).clamp(0, total).toInt();
+  final remaining = (total - used + row.sessionsBonus).clamp(0, 999).toInt();
   return _SessionCounter(remaining: remaining, total: total);
+}
+
+int _countSessionsByWeeklyRate(
+  DateTime start,
+  DateTime end,
+  int sessionsPerWeek,
+) {
+  if (end.isBefore(start)) return 0;
+  final rate = sessionsPerWeek.clamp(1, 7).toInt();
+  var count = 0;
+  var offset = 0;
+  for (var day = DateTime(start.year, start.month, start.day);
+      !day.isAfter(DateTime(end.year, end.month, end.day));
+      day = day.add(const Duration(days: 1))) {
+    if (offset % 7 < rate) count++;
+    offset++;
+  }
+  return count;
 }
 
 (int, List<int>)? _packageSchedule(String packageName) {
@@ -1093,6 +1550,9 @@ DateTime? _cycleStart(PackageRegistrationRow row) {
   if ((row.periodStartsAt ?? '').trim().isNotEmpty) {
     return DateTime.tryParse(row.periodStartsAt!)?.toLocal();
   }
+  if ((row.cycleStartedAt ?? '').trim().isNotEmpty) {
+    return DateTime.tryParse(row.cycleStartedAt!)?.toLocal();
+  }
   return DateTime.tryParse(row.createdAt)?.toLocal();
 }
 
@@ -1107,10 +1567,18 @@ int? _daysRemaining(PackageRegistrationRow row) {
 }
 
 String _paymentStatusLabel(PackageRegistrationRow row) {
+  if (_hasMissingPrice(row)) return 'Price review';
   if (row.isPaid) return 'Paid';
   if (row.collected > 0) return 'Partial';
   return 'Unpaid';
 }
+
+bool _hasMissingPrice(PackageRegistrationRow row) =>
+    !row.isFrozen &&
+    !isSummerCampPackageName(row.packageName) &&
+    row.basePriceJod <= 0 &&
+    row.finalPriceJod <= 0 &&
+    row.discountType == 'NONE';
 
 Color _paymentStatusColor(String label) {
   switch (label) {
@@ -1118,6 +1586,8 @@ Color _paymentStatusColor(String label) {
       return AppPalette.success;
     case 'Partial':
       return AppPalette.warning;
+    case 'Price review':
+      return AppPalette.danger;
     default:
       return AppPalette.danger;
   }

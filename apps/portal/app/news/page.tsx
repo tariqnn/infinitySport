@@ -1,88 +1,30 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Button, Card, Table } from '@infinity/ui';
-import { getNews } from '@infinity/mock-api';
-import type { NewsItem } from '@infinity/types';
-import { updatePinAction } from './actions';
-import { NewsEditor } from './NewsEditor';
-import { CreateNewsModal } from '../_components/CreateNewsModal';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Button, Card, CardBody, PageHeader } from '../_components/ui';
 
-
-type NewsRow = {
-  id: string;
-  title: string;
-  author: string;
-  createdAt: string;
-  pinned: string;
-  actions: NewsItem;
-};
+type NewsItem = { id: string; title: string; body: string; author: string; tags: string[]; pinned: boolean; createdAt: string };
+type NewsForm = Omit<NewsItem, 'id' | 'createdAt'>;
+const API_KEY = 'AIzaSyD9zXb_5drVmFPNPxqD14awK02DgspcWH8';
+const EMPTY: NewsForm = { title: '', body: '', author: '', tags: [], pinned: false };
+function authUrl(path: string) { const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST; return `${host ? `http://${host}` : 'https://identitytoolkit.googleapis.com'}/v1/${path}?key=${API_KEY}`; }
+async function requestNews(token: string) { const response = await fetch('/api/portal/news', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not load announcements.'); return (payload.news || []) as NewsItem[]; }
 
 export default function NewsPage() {
-  const [news, setNews] = useState<NewsItem[]>([]);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    getNews().then(data => {
-      setNews(data);
-      setLoading(false);
-    });
-  }, [isModalOpen]);
-
-  const rows: NewsRow[] = news.map((item) => ({
-    id: item.id,
-    title: item.title,
-    author: item.author,
-    createdAt: new Date(item.createdAt).toLocaleString(),
-    pinned: item.pinned ? 'Yes' : 'No',
-    actions: item
-  }));
-
-  return (
-    <div className="space-y-12">
-      <Card 
-        title="Publish news" 
-        description="Create an announcement for staff and coaches."
-        actions={
-          <Button onClick={() => setIsModalOpen(true)} className="btn-gradient">
-            Publish News
-          </Button>
-        }
-      />
-
-      <Card title="News feed" description="Manage existing announcements">
-        <Table
-          rows={rows}
-          columns={[
-            { id: 'title', header: 'Title' },
-            { id: 'author', header: 'Author' },
-            { id: 'createdAt', header: 'Created' },
-            {
-              id: 'pinned',
-              header: 'Pinned',
-              render: (row: NewsRow) => (
-                <form action={updatePinAction} className="flex items-center gap-2">
-                  <input type="hidden" name="id" value={row.id} />
-                  <input type="checkbox" name="pinned" defaultChecked={row.pinned === 'Yes'} />
-                  <Button size="sm" type="submit" variant="outline">
-                    Save
-                  </Button>
-                </form>
-              )
-            },
-            {
-              id: 'actions',
-              header: 'Actions',
-              render: (row: NewsRow) => <NewsEditor news={row.actions} />
-            }
-          ]}
-        />
-      </Card>
-
-      <CreateNewsModal open={isModalOpen} onClose={() => setIsModalOpen(false)} />
-    </div>
-  );
+  const [items, setItems] = useState<NewsItem[]>([]); const [token, setToken] = useState(''); const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [authError, setAuthError] = useState(''); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false); const [editing, setEditing] = useState<string | null>(null); const [form, setForm] = useState<NewsForm>(EMPTY); const [editor, setEditor] = useState(false);
+  useEffect(() => { setToken(sessionStorage.getItem('portalStaffIdToken') || ''); setReady(true); }, []);
+  useEffect(() => { if (!token) return; const load = () => { if (document.visibilityState === 'visible') void requestNews(token).then(setItems).then(() => setError('')).catch((e) => setError(e instanceof Error ? e.message : 'Could not load announcements.')); }; load(); window.addEventListener('focus', load); const timer = window.setInterval(load, 60000); return () => { window.removeEventListener('focus', load); window.clearInterval(timer); }; }, [token]);
+  async function signIn(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setAuthError(''); try { const response = await fetch(authUrl('accounts:signInWithPassword'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }) }); const payload = await response.json(); if (!response.ok || typeof payload.idToken !== 'string') throw new Error('Sign in failed.'); const rows = await requestNews(payload.idToken); sessionStorage.setItem('portalStaffIdToken', payload.idToken); setToken(payload.idToken); setItems(rows); setPassword(''); } catch (e) { setAuthError(e instanceof Error ? e.message : 'Sign in failed, or this account cannot manage news.'); } finally { setBusy(false); } }
+  function open(item?: NewsItem) { setEditing(item?.id || null); setForm(item ? { title: item.title, body: item.body, author: item.author, tags: item.tags || [], pinned: item.pinned } : EMPTY); setEditor(true); }
+  async function save(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setError(''); try { const response = await fetch(editing ? `/api/portal/news/${encodeURIComponent(editing)}` : '/api/portal/news', { method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ news: form }) }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not save announcement.'); setItems((rows) => [payload.news, ...rows.filter((row) => row.id !== payload.news.id)]); setEditor(false); setNotice('Announcement saved and shared with the tablet app.'); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save announcement.'); } finally { setBusy(false); } }
+  async function pin(item: NewsItem) { setBusy(true); try { const response = await fetch(`/api/portal/news/${encodeURIComponent(item.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: 'pin', pinned: !item.pinned }) }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not update pin.'); setItems((rows) => rows.map((row) => row.id === item.id ? payload.news : row)); } catch (e) { setError(e instanceof Error ? e.message : 'Could not update pin.'); } finally { setBusy(false); } }
+  async function remove(item: NewsItem) { if (!window.confirm(`Delete “${item.title}” for this company?`)) return; setBusy(true); try { const response = await fetch(`/api/portal/news/${encodeURIComponent(item.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not delete announcement.'); setItems((rows) => rows.filter((row) => row.id !== item.id)); } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete announcement.'); } finally { setBusy(false); } }
+  function signOut() { sessionStorage.removeItem('portalStaffIdToken'); setToken(''); setItems([]); setEditor(false); }
+  if (!ready) return <div className="p-8 text-sm text-ui-textMuted">Checking news access…</div>;
+  if (!token) return <div className="mx-auto mt-10 max-w-md"><Card><CardBody className="space-y-5"><PageHeader title="Staff sign in" subtitle="Sign in to manage company announcements." />{authError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{authError}</p>}<form className="space-y-4" onSubmit={signIn}><label className="block text-sm">Email<input className="mt-1 h-11 w-full rounded-xl border px-3" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label className="block text-sm">Password<input className="mt-1 h-11 w-full rounded-xl border px-3" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button></form></CardBody></Card></div>;
+  return <div className="space-y-6"><PageHeader title="News & Announcements" subtitle="Publish company updates shared with the tablet app." actions={<Button onClick={() => open()}>Publish news</Button>} /><div className="flex items-center justify-between gap-3"><p aria-live="polite" className="text-sm text-ui-textMuted">{notice || error || `${items.length} announcement${items.length === 1 ? '' : 's'}`}</p><Button variant="secondary" onClick={signOut}>Sign out</Button></div>
+    {editor && <Card><CardBody><form className="space-y-4" onSubmit={save}><h2 className="text-lg font-semibold">{editing ? 'Edit announcement' : 'Publish announcement'}</h2><div className="grid gap-4 md:grid-cols-2"><label className="block text-sm">Title<input className="mt-1 h-11 w-full rounded-xl border px-3" required maxLength={180} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label className="block text-sm">Author<input className="mt-1 h-11 w-full rounded-xl border px-3" required maxLength={120} value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} /></label></div><label className="block text-sm">Announcement<textarea className="mt-1 w-full rounded-xl border px-3 py-2" required rows={5} maxLength={10000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />Pin announcement</label><label className="block text-sm">Tags<input className="mt-1 h-11 w-full rounded-xl border px-3" value={form.tags.join(', ')} onChange={(e) => setForm({ ...form, tags: e.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) })} /></label><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setEditor(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save announcement'}</Button></div></form></CardBody></Card>}
+    <Card><CardBody className="space-y-3"><h2 className="text-lg font-semibold">Company news</h2>{items.length === 0 ? <p className="py-8 text-center text-sm text-ui-textMuted">No announcements yet. Publish the first team update.</p> : <div className="divide-y divide-ui-border">{items.map((item) => <article key={item.id} className="flex flex-wrap items-start justify-between gap-4 py-4"><div className="min-w-[220px] flex-1"><div className="flex items-center gap-2"><h3 className="font-semibold">{item.title}</h3>{item.pinned && <span className="rounded-full bg-ui-softBg px-2 py-1 text-xs">Pinned</span>}</div><p className="mt-1 whitespace-pre-wrap text-sm text-ui-textSecondary">{item.body}</p><p className="mt-2 text-xs text-ui-textMuted">{item.author} · {new Date(item.createdAt).toLocaleString()}{item.tags?.length ? ` · ${item.tags.join(', ')}` : ''}</p></div><div className="flex gap-2"><Button variant="secondary" disabled={busy} onClick={() => open(item)}>Edit</Button><Button variant="secondary" disabled={busy} onClick={() => pin(item)}>{item.pinned ? 'Unpin' : 'Pin'}</Button><Button variant="ghost" disabled={busy} onClick={() => remove(item)}>Delete</Button></div></article>)}</div>}</CardBody></Card></div>;
 }
-
-

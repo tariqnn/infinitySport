@@ -16,6 +16,16 @@ service cloud.firestore {
         : null;
     }
 
+    function isPortalStaff() {
+      return (hasUserDoc() && role() in ['coach', 'admin', 'staff']) ||
+        (signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous');
+    }
+
+    function isPortalFinanceStaff() {
+      return (hasUserDoc() && role() in ['admin', 'staff']) ||
+        (signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous');
+    }
+
     function isCoach() {
       return role() == "coach";
     }
@@ -26,6 +36,20 @@ service cloud.firestore {
 
     function userData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasPortalStaffCompany() {
+      return (signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous') || (
+        'companyId' in userData() && userData().companyId is string
+      ) || exists(/databases/$(database)/documents/portalStaffCompanies/$(request.auth.uid));
+    }
+
+    function portalStaffCompanyId() {
+      return (signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous')
+        ? 'cmkoa0prz0000ysxpt04pywgb'
+        : ('companyId' in userData() && userData().companyId is string)
+        ? userData().companyId
+        : get(/databases/$(database)/documents/portalStaffCompanies/$(request.auth.uid)).data.companyId;
     }
 
     function playerDoc(playerId) {
@@ -126,14 +150,106 @@ service cloud.firestore {
       return field == null || field is number;
     }
 
+    function validPortalSalary(data, salaryId) {
+      return data.keys().hasOnly([
+        'id', 'employeeName', 'email', 'employeeCode', 'position', 'department',
+        'month', 'periodLabel', 'gross', 'deductions', 'netSalary', 'status',
+        'paymentMethod', 'payDate', 'notes', 'companyId', 'createdBy',
+        'createdAt', 'updatedBy', 'updatedAt'
+      ]) &&
+      data.id == salaryId &&
+      isString(data.employeeName, 160) &&
+      isOptionalString(data.email, 254) &&
+      isOptionalString(data.employeeCode, 80) &&
+      isString(data.position, 160) &&
+      isString(data.department, 160) &&
+      data.month is string && data.month.matches('^\\d{4}-(0[1-9]|1[0-2])$') &&
+      isString(data.periodLabel, 80) &&
+      data.gross is number && data.gross >= 0 &&
+      data.deductions is number && data.deductions >= 0 && data.deductions <= data.gross &&
+      data.netSalary is number && data.netSalary == data.gross - data.deductions &&
+      data.status in ['Draft', 'Pending', 'Approved', 'Paid'] &&
+      data.paymentMethod in ['Bank Transfer', 'Cash', 'Wallet'] &&
+      isOptionalString(data.payDate, 10) &&
+      isOptionalString(data.notes, 2000) &&
+      isString(data.companyId, 120) &&
+      isString(data.createdBy, 128) &&
+      isOptionalTimestamp(data.createdAt) &&
+      data.updatedBy == request.auth.uid &&
+      isOptionalTimestamp(data.updatedAt);
+    }
+
+    function validPortalCompanySettings(data, companyId) {
+      return data.keys().hasOnly([
+        'companyId', 'timezone', 'bookingWindowDays', 'notifyEmail',
+        'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+      ]) &&
+      data.companyId == companyId &&
+      isString(data.timezone, 80) &&
+      data.bookingWindowDays is int &&
+      data.bookingWindowDays >= 1 && data.bookingWindowDays <= 365 &&
+      isOptionalEmail(data.notifyEmail) &&
+      isString(data.createdBy, 128) &&
+      isOptionalTimestamp(data.createdAt) &&
+      data.updatedBy == request.auth.uid &&
+      isOptionalTimestamp(data.updatedAt);
+    }
+
+    function validPortalCalendarEvent(data, eventId) {
+      return data.keys().hasOnly([
+        'id', 'title', 'description', 'date', 'location', 'category',
+        'companyId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+      ]) &&
+      data.id == eventId &&
+      isString(data.title, 180) &&
+      isOptionalString(data.description, 2000) &&
+      data.date is string && data.date.size() >= 10 && data.date.size() <= 40 &&
+      isOptionalString(data.location, 160) &&
+      data.category in ['general', 'training', 'competition', 'meeting', 'maintenance'] &&
+      isString(data.companyId, 120) &&
+      isString(data.createdBy, 128) &&
+      isOptionalTimestamp(data.createdAt) &&
+      data.updatedBy == request.auth.uid &&
+      isOptionalTimestamp(data.updatedAt);
+    }
+
+    function validPortalNews(data, newsId) {
+      return data.keys().hasOnly([
+        'id', 'title', 'body', 'author', 'tags', 'createdAt', 'updatedAt',
+        'pinned', 'companyId', 'createdBy', 'updatedBy'
+      ]) &&
+      data.id == newsId &&
+      isString(data.title, 180) &&
+      isString(data.body, 10000) &&
+      isString(data.author, 120) &&
+      data.tags is list && data.tags.size() <= 20 &&
+      data.tags.toSet().size() == data.tags.size() &&
+      data.tags.toSet().hasOnly(data.tags) &&
+      data.pinned is bool &&
+      isOptionalTimestamp(data.createdAt) &&
+      isOptionalTimestamp(data.updatedAt) &&
+      isString(data.companyId, 120) &&
+      isString(data.createdBy, 128) &&
+      data.updatedBy == request.auth.uid;
+    }
+
     function isBookingActionInboxCreate() {
       return request.resource.data.keys().hasOnly([
         'id',
         'bookingId',
+        'companyId',
         'actionType',
         'confirmBooking',
         'paymentAmount',
         'paymentMethod',
+        'startTime',
+        'endTime',
+        'facilityArea',
+        'nextStatus',
+        'customerName',
+        'customerPhone',
+        'customerEmail',
+        'notes',
         'source',
         'status',
         'dbImported',
@@ -144,17 +260,34 @@ service cloud.firestore {
       ]) &&
       request.resource.data.id == request.resource.id &&
       isString(request.resource.data.bookingId, 120) &&
-      request.resource.data.actionType in ['CONFIRM_BOOKING', 'COLLECT_PAYMENT'] &&
+      hasPortalStaffCompany() &&
+      isString(request.resource.data.companyId, 120) &&
+      request.resource.data.companyId == portalStaffCompanyId() &&
+      request.resource.data.actionType in ['CONFIRM_BOOKING', 'CANCEL_BOOKING', 'COLLECT_PAYMENT', 'EDIT_BOOKING'] &&
       request.resource.data.confirmBooking is bool &&
       request.resource.data.source == 'APP' &&
       request.resource.data.status == 'PENDING' &&
       request.resource.data.dbImported == false &&
       isOptionalNumber(request.resource.data.paymentAmount) &&
       isOptionalString(request.resource.data.paymentMethod, 20) &&
+      isOptionalTimestamp(request.resource.data.startTime) &&
+      isOptionalTimestamp(request.resource.data.endTime) &&
+      isOptionalString(request.resource.data.facilityArea, 120) &&
+      isOptionalString(request.resource.data.nextStatus, 20) &&
+      isOptionalString(request.resource.data.customerName, 160) &&
+      isOptionalString(request.resource.data.customerPhone, 50) &&
+      isOptionalEmail(request.resource.data.customerEmail) &&
+      isOptionalString(request.resource.data.notes, 5000) &&
       (
         (
           request.resource.data.actionType == 'CONFIRM_BOOKING' &&
           request.resource.data.confirmBooking == true &&
+          request.resource.data.paymentAmount == null &&
+          request.resource.data.paymentMethod == null
+        ) ||
+        (
+          request.resource.data.actionType == 'CANCEL_BOOKING' &&
+          request.resource.data.confirmBooking == false &&
           request.resource.data.paymentAmount == null &&
           request.resource.data.paymentMethod == null
         ) ||
@@ -169,6 +302,19 @@ service cloud.firestore {
             'TRANSFER',
             'OTHER'
           ]
+        ) ||
+        (
+          request.resource.data.actionType == 'EDIT_BOOKING' &&
+          request.resource.data.confirmBooking == false &&
+          request.resource.data.paymentAmount == null &&
+          request.resource.data.paymentMethod == null &&
+          request.resource.data.startTime is timestamp &&
+          request.resource.data.endTime is timestamp &&
+          request.resource.data.endTime > request.resource.data.startTime &&
+          isOptionalString(request.resource.data.facilityArea, 120) &&
+          request.resource.data.nextStatus in ['PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'] &&
+          isString(request.resource.data.customerName, 160) &&
+          isOptionalString(request.resource.data.customerPhone, 50)
         )
       ) &&
       isString(request.resource.data.createdAtIso, 40) &&
@@ -247,6 +393,335 @@ service cloud.firestore {
       isOptionalTimestamp(request.resource.data.updatedAt) &&
       isString(request.resource.data.createdAtIso, 40) &&
       isString(request.resource.data.updatedAtIso, 40);
+    }
+
+    function isStaffTaskInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id',
+        'title',
+        'description',
+        'assignedTo',
+        'status',
+        'source',
+        'dbImported',
+        'dueDateIso',
+        'createdAt',
+        'createdAtIso',
+        'updatedAt',
+        'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      isString(request.resource.data.title, 200) &&
+      isOptionalString(request.resource.data.description, 2000) &&
+      isOptionalString(request.resource.data.assignedTo, 200) &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isOptionalString(request.resource.data.dueDateIso, 40) &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isStaffTaskActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id',
+        'taskId',
+        'nextStatus',
+        'source',
+        'status',
+        'dbImported',
+        'createdAt',
+        'createdAtIso',
+        'updatedAt',
+        'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      isString(request.resource.data.taskId, 120) &&
+      request.resource.data.nextStatus in ['OPEN', 'IN_PROGRESS', 'DONE'] &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isInventoryActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id',
+        'itemId',
+        'quantityDelta',
+        'operation',
+        'data',
+        'actorId',
+        'source',
+        'status',
+        'dbImported',
+        'createdAt',
+        'createdAtIso',
+        'updatedAt',
+        'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      isOptionalString(request.resource.data.itemId, 120) &&
+      (
+        (
+          !('operation' in request.resource.data) &&
+          request.resource.data.quantityDelta is number
+        ) ||
+        (
+          request.resource.data.operation in ['ADJUST', 'CREATE', 'UPDATE', 'DELETE'] &&
+          request.resource.data.actorId == request.auth.uid &&
+          (
+            request.resource.data.operation == 'DELETE'
+              ? isString(request.resource.data.itemId, 120)
+              : request.resource.data.operation == 'ADJUST'
+              ? isString(request.resource.data.itemId, 120) &&
+                request.resource.data.quantityDelta is number
+              : request.resource.data.data is map &&
+                request.resource.data.data.keys().hasOnly([
+                  'name', 'category', 'quantity', 'location', 'status', 'notes'
+                ]) &&
+                isString(request.resource.data.data.name, 160) &&
+                isOptionalString(request.resource.data.data.category, 160) &&
+                request.resource.data.data.quantity is number &&
+                isOptionalString(request.resource.data.data.location, 160) &&
+                isOptionalString(request.resource.data.data.notes, 1000) &&
+                request.resource.data.data.status in ['AVAILABLE', 'LOW', 'OUT_OF_STOCK', 'RETIRED']
+          )
+        )
+      ) &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isPortalShopActionData(data) {
+      return data is map && data.keys().hasOnly([
+        'name', 'category', 'description', 'imageUrl', 'pointsCost',
+        'quantityAvailable', 'status', 'isFeatured', 'redemptionNote', 'sortOrder'
+      ]) &&
+      isString(data.name, 160) &&
+      (data.category == null || (data.category is string && data.category.size() <= 160)) &&
+      (data.description == null || (data.description is string && data.description.size() <= 2000)) &&
+      (data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 2048)) &&
+      data.pointsCost is int && data.pointsCost > 0 &&
+      (data.quantityAvailable == null || (data.quantityAvailable is int && data.quantityAvailable >= 0)) &&
+      data.status in ['ACTIVE', 'SOLD_OUT', 'HIDDEN'] &&
+      data.isFeatured is bool &&
+      (data.redemptionNote == null || (data.redemptionNote is string && data.redemptionNote.size() <= 2000)) &&
+      data.sortOrder is int && data.sortOrder >= 0;
+    }
+
+    function isPortalShopActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id', 'operation', 'itemId', 'data', 'actorId', 'source',
+        'status', 'dbImported', 'createdAt', 'createdAtIso',
+        'updatedAt', 'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      request.resource.data.operation in ['CREATE', 'UPDATE', 'DELETE', 'SYNC'] &&
+      request.resource.data.actorId == request.auth.uid &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      (request.resource.data.operation == 'SYNC'
+        ? !('itemId' in request.resource.data) && !('data' in request.resource.data)
+        : request.resource.data.operation == 'CREATE'
+          ? !('itemId' in request.resource.data) && isPortalShopActionData(request.resource.data.data)
+          : request.resource.data.operation == 'UPDATE'
+            ? isString(request.resource.data.itemId, 120) && isPortalShopActionData(request.resource.data.data)
+            : isString(request.resource.data.itemId, 120) && !('data' in request.resource.data)) &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isPortalClassActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id', 'action', 'classId', 'classData', 'memberId', 'enrollmentId',
+        'actorId', 'source', 'status', 'dbImported', 'createdAt',
+        'createdAtIso', 'updatedAt', 'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      request.resource.data.action in ['CREATE', 'UPDATE', 'DELETE', 'ENROLL', 'UNENROLL'] &&
+      request.resource.data.actorId == request.auth.uid &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isOptionalString(request.resource.data.classId, 120) &&
+      isOptionalString(request.resource.data.memberId, 120) &&
+      isOptionalString(request.resource.data.enrollmentId, 120) &&
+      (request.resource.data.classData == null || request.resource.data.classData is map) &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isPortalFinanceActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id', 'resource', 'operation', 'rowId', 'data', 'actorId', 'source',
+        'status', 'dbImported', 'createdAt', 'createdAtIso', 'updatedAt',
+        'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      request.resource.data.resource in [
+        'budget-categories', 'budget-entries', 'invoices', 'cash-flow',
+        'cash-book-categories', 'cash-book-transactions', 'petty-cash'
+      ] &&
+      request.resource.data.operation in ['CREATE', 'UPDATE', 'DELETE'] &&
+      request.resource.data.actorId == request.auth.uid &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isOptionalString(request.resource.data.rowId, 120) &&
+      request.resource.data.data is map &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isPortalMemberActionInboxCreate() {
+      return request.resource.data.keys().hasOnly([
+        'id', 'operation', 'memberId', 'data', 'actorId', 'source',
+        'status', 'dbImported', 'createdAt', 'createdAtIso', 'updatedAt',
+        'updatedAtIso'
+      ]) &&
+      request.resource.data.id == request.resource.id &&
+      request.resource.data.operation in ['CREATE', 'UPDATE'] &&
+      request.resource.data.actorId == request.auth.uid &&
+      request.resource.data.source == 'APP' &&
+      request.resource.data.status == 'PENDING' &&
+      request.resource.data.dbImported == false &&
+      isOptionalString(request.resource.data.memberId, 120) &&
+      request.resource.data.data is map &&
+      request.resource.data.data.keys().hasOnly([
+        'firstName', 'lastName', 'email', 'phone', 'status', 'dateOfBirth',
+        'guardianName', 'guardianPhone', 'notes'
+      ]) &&
+      isString(request.resource.data.data.firstName, 100) &&
+      isString(request.resource.data.data.lastName, 100) &&
+      isOptionalString(request.resource.data.data.email, 254) &&
+      isOptionalString(request.resource.data.data.phone, 50) &&
+      isOptionalString(request.resource.data.data.status, 20) &&
+      isOptionalString(request.resource.data.data.dateOfBirth, 40) &&
+      isOptionalString(request.resource.data.data.guardianName, 160) &&
+      isOptionalString(request.resource.data.data.guardianPhone, 50) &&
+      isOptionalString(request.resource.data.data.notes, 5000) &&
+      isString(request.resource.data.createdAtIso, 40) &&
+      isString(request.resource.data.updatedAtIso, 40) &&
+      isOptionalTimestamp(request.resource.data.createdAt) &&
+      isOptionalTimestamp(request.resource.data.updatedAt);
+    }
+
+    function isPortalRegistrationActionInboxCreate() {
+      let data = request.resource.data.data;
+      let common = request.resource.data.keys().hasOnly([
+        'id', 'registrationId', 'operation', 'data', 'actorId', 'source',
+        'status', 'dbImported', 'createdAt', 'createdAtIso', 'updatedAt',
+        'updatedAtIso'
+      ]) && request.resource.data.id == request.resource.id &&
+        isString(request.resource.data.registrationId, 120) &&
+        request.resource.data.actorId == request.auth.uid &&
+        request.resource.data.source == 'APP' &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.dbImported == false && data is map &&
+        isString(request.resource.data.createdAtIso, 40) &&
+        isString(request.resource.data.updatedAtIso, 40) &&
+        isOptionalTimestamp(request.resource.data.createdAt) &&
+        isOptionalTimestamp(request.resource.data.updatedAt);
+      return common && (
+        (request.resource.data.operation == 'MARK_PAID' &&
+          data.keys().hasOnly(['amountPaid', 'paymentMethod', 'privateNote', 'paymentPeriodKey']) &&
+          data.amountPaid is number && data.amountPaid >= 0 &&
+          data.paymentMethod in ['CASH', 'CARD', 'TRANSFER', 'OTHER'] &&
+          isString(data.privateNote, 5000) &&
+          (!('paymentPeriodKey' in data) ||
+            (data.paymentPeriodKey is string && data.paymentPeriodKey.matches('^\\d{4}-(0[1-9]|1[0-2])$')))) ||
+        (request.resource.data.operation == 'MARK_UNPAID' &&
+          data.keys().hasOnly(['voidReason']) &&
+          (data.voidReason == null || isString(data.voidReason, 500))) ||
+        (request.resource.data.operation == 'SESSION_ADJUSTMENT' &&
+          data.keys().hasOnly(['reason']) && isString(data.reason, 1000)) ||
+        (request.resource.data.operation == 'UPDATE' &&
+          data.keys().hasOnly([
+            'customerName', 'customerPhone', 'customerEmail', 'customerAge',
+            'sessionsLeft', 'sessionsUsedOverride', 'sessionsPerWeek',
+            'durationMonths', 'status', 'isFrozen', 'periodStartsAt',
+            'periodEndsAt', 'nextPaymentDate', 'planLabel', 'basePriceJod',
+            'discountType', 'discountValue', 'discountReason'
+          ]) && (
+            !('customerName' in data) || isString(data.customerName, 160)
+          ) && (
+            !('customerPhone' in data) || isString(data.customerPhone, 60)
+          ) && (
+            !('customerEmail' in data) || isOptionalString(data.customerEmail, 254)
+          ) && (
+            !('customerAge' in data) || isOptionalNumber(data.customerAge)
+          ) && (
+            !('sessionsLeft' in data) || isOptionalNumber(data.sessionsLeft)
+          ) && (
+            !('sessionsUsedOverride' in data) || isOptionalNumber(data.sessionsUsedOverride)
+          ) && (
+            !('sessionsPerWeek' in data) || isOptionalNumber(data.sessionsPerWeek)
+          ) && (
+            !('durationMonths' in data) || data.durationMonths is number
+          ) && (
+            !('status' in data) || data.status in ['ACTIVE', 'EXPIRED', 'CANCELLED']
+          ) && (
+            !('isFrozen' in data) || data.isFrozen is bool
+          ) && (
+            !('periodStartsAt' in data) || isOptionalString(data.periodStartsAt, 40)
+          ) && (
+            !('periodEndsAt' in data) || isOptionalString(data.periodEndsAt, 40)
+          ) && (
+            !('nextPaymentDate' in data) || isOptionalString(data.nextPaymentDate, 40)
+          ) && (
+            !('planLabel' in data) || isOptionalString(data.planLabel, 180)
+          ) && (
+            !('basePriceJod' in data) || data.basePriceJod is number
+          ) && (
+            !('discountType' in data) || data.discountType in ['NONE', 'PERCENT', 'AMOUNT']
+          ) && (
+            !('discountValue' in data) || isOptionalNumber(data.discountValue)
+          ) && (
+            !('discountReason' in data) || isOptionalString(data.discountReason, 500)
+          ))
+      );
+    }
+
+    function isPortalCompetitionActionInboxCreate() {
+      let data = request.resource.data.data;
+      return request.resource.data.keys().hasOnly([
+        'id', 'registrationId', 'operation', 'data', 'actorId', 'source',
+        'status', 'dbImported', 'createdAt', 'createdAtIso', 'updatedAt',
+        'updatedAtIso'
+      ]) && request.resource.data.id == request.resource.id &&
+        isString(request.resource.data.registrationId, 120) &&
+        request.resource.data.operation in ['UPDATE', 'DELETE'] &&
+        request.resource.data.actorId == request.auth.uid &&
+        request.resource.data.source == 'APP' &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.dbImported == false && data is map &&
+        data.keys().hasOnly([
+          'competitionType', 'participantName', 'age', 'gender',
+          'customerPhone', 'teamName', 'playerOne', 'playerTwo',
+          'playerThree', 'playerFour', 'jerseySize', 'players', 'status',
+          'isPaid', 'amountDue', 'amountPaid', 'paymentMethod'
+        ]) && isString(request.resource.data.createdAtIso, 40) &&
+        isString(request.resource.data.updatedAtIso, 40) &&
+        isOptionalTimestamp(request.resource.data.createdAt) &&
+        isOptionalTimestamp(request.resource.data.updatedAt);
     }
 
     match /users/{uid} {
@@ -354,19 +829,213 @@ service cloud.firestore {
     }
 
     match /portalShopItems/{itemId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalShopActionInbox/{actionId} {
+      allow read: if isPortalStaff() && resource.data.actorId == request.auth.uid;
+      allow create: if isPortalStaff() && isPortalShopActionInboxCreate();
+    }
+
+    // Public-facing coach profiles mirrored for the portal mobile app.
+    match /landingCoaches/{coachId} {
+      allow read: if signedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /portalLandingCoaches/{coachId} {
       allow read: if signedIn();
       allow create, update, delete: if false;
     }
 
     match /portalRegistrations/{registrationId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
 
     match /portalCompetitionRegistrations/{registrationId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
+
+    match /portalDashboardStats/{docId} {
+      allow get: if isPortalStaff() && hasPortalStaffCompany() &&
+        (!exists(/databases/$(database)/documents/portalDashboardStats/$(docId)) ||
+          resource.data.companyId == portalStaffCompanyId());
+      allow list: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalStaffTasks/{taskId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalStaffTaskInbox/{taskId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isStaffTaskInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalStaffTaskActionInbox/{actionId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isStaffTaskActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalInventoryItems/{itemId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalInventoryActionInbox/{actionId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isInventoryActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalClasses/{classId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalMembers/{memberId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalMemberActionInbox/{actionId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isPortalMemberActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalCoaches/{coachId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalStaffCompanies/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid && isPortalStaff();
+      allow list, create, update, delete: if false;
+    }
+
+    match /portalClassActionInbox/{actionId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isPortalClassActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalFinanceRows/{rowId} {
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
+    match /portalFinanceActionInbox/{actionId} {
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isPortalFinanceActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalSalaries/{salaryId} {
+      allow get: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        (!exists(/databases/$(database)/documents/portalSalaries/$(salaryId)) ||
+          resource.data.companyId == portalStaffCompanyId());
+      allow list: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        request.resource.data.createdBy == request.auth.uid &&
+        validPortalSalary(request.resource.data, salaryId);
+      allow update: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        validPortalSalary(request.resource.data, salaryId);
+      allow delete: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+    }
+
+    match /portalCompanySettings/{companyId} {
+      allow get: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        companyId == portalStaffCompanyId() &&
+        (!exists(/databases/$(database)/documents/portalCompanySettings/$(companyId)) ||
+          resource.data.companyId == portalStaffCompanyId());
+      allow list: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalCompanySettings(request.resource.data, companyId);
+      allow update: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        companyId == portalStaffCompanyId() &&
+        resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalCompanySettings(request.resource.data, companyId);
+      allow delete: if false;
+    }
+
+    match /portalCalendarEvents/{eventId} {
+      allow get: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        (!exists(/databases/$(database)/documents/portalCalendarEvents/$(eventId)) ||
+          resource.data.companyId == portalStaffCompanyId());
+      allow list: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalCalendarEvent(request.resource.data, eventId);
+      allow update: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalCalendarEvent(request.resource.data, eventId);
+      allow delete: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+    }
+
+    match /portalNews/{newsId} {
+      allow get: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        (!exists(/databases/$(database)/documents/portalNews/$(newsId)) ||
+          resource.data.companyId == portalStaffCompanyId());
+      allow list: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalNews(request.resource.data, newsId);
+      allow update: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.companyId == portalStaffCompanyId() &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        validPortalNews(request.resource.data, newsId);
+      allow delete: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+    }
+
+    match /portalDocuments/{documentId} {
+      allow read: if isPortalFinanceStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
+      allow create, update, delete: if false;
+    }
+
 
     match /academyEvents/{eventId} {
       allow read: if true;
@@ -374,17 +1043,18 @@ service cloud.firestore {
     }
 
     match /portalBookingConfig/{docId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
 
     match /portalBookingAvailability/{docId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
 
     match /portalBookings/{bookingId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff() && hasPortalStaffCompany() &&
+        resource.data.companyId == portalStaffCompanyId();
       allow create, update, delete: if false;
     }
 
@@ -405,18 +1075,30 @@ service cloud.firestore {
     }
 
     match /portalBookingActionInbox/{documentId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && isBookingActionInboxCreate();
+      allow read: if isPortalStaff();
+      allow create: if isPortalStaff() && isBookingActionInboxCreate();
       allow update, delete: if false;
     }
 
     match /portalRegistrations/{documentId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
 
+    match /portalRegistrationActionInbox/{actionId} {
+      allow read: if isPortalStaff() && resource.data.actorId == request.auth.uid;
+      allow create: if isPortalStaff() && isPortalRegistrationActionInboxCreate();
+      allow update, delete: if false;
+    }
+
+    match /portalCompetitionActionInbox/{actionId} {
+      allow read: if isPortalStaff() && resource.data.actorId == request.auth.uid;
+      allow create: if isPortalStaff() && isPortalCompetitionActionInboxCreate();
+      allow update, delete: if false;
+    }
+
     match /portalRegistrationConfig/{documentId} {
-      allow read: if signedIn();
+      allow read: if isPortalStaff();
       allow create, update, delete: if false;
     }
 

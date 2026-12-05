@@ -13,9 +13,11 @@ class BookingsScreen extends StatefulWidget {
   const BookingsScreen({
     super.key,
     required this.repository,
+    this.refreshVersion = 0,
   });
 
   final PortalRepository repository;
+  final int refreshVersion;
 
   @override
   State<BookingsScreen> createState() => _BookingsScreenState();
@@ -44,6 +46,14 @@ class _BookingsScreenState extends State<BookingsScreen> {
     _searchController.removeListener(_handleSearchChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      unawaited(_loadOverview());
+    }
   }
 
   Future<void> _loadOverview() async {
@@ -165,6 +175,22 @@ class _BookingsScreenState extends State<BookingsScreen> {
       );
   }
 
+  Future<void> _editCourtRates() async {
+    final rates = _overview?.courts ?? const <BookingCourtRate>[];
+    final updated = await showDialog<List<BookingCourtRate>>(
+      context: context,
+      builder: (context) => _CourtRatesDialog(rates: rates),
+    );
+    if (updated == null) return;
+    try {
+      await widget.repository.updateBookingCourtRates(updated);
+      _showMessage('Court prices and reward points were updated.');
+      await _loadOverview();
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   List<String> get _courtOptions {
     final values = <String>{};
     for (final court in _overview?.courts ?? const <BookingCourtRate>[]) {
@@ -197,7 +223,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final bottomSpacing = MediaQuery.of(context).padding.bottom + 118;
+    final bottomSpacing = portalBottomSpacing(context);
 
     return RefreshIndicator.adaptive(
       onRefresh: _loadOverview,
@@ -217,6 +243,12 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   style: textTheme.bodyLarge?.copyWith(
                     color: AppPalette.ink.withValues(alpha: 0.74),
                   ),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: _editCourtRates,
+                  icon: const Icon(Icons.price_change_rounded),
+                  label: const Text('Court pricing & reward points'),
                 ),
                 const SizedBox(height: 18),
                 Wrap(
@@ -586,6 +618,207 @@ class _BookingsScreenState extends State<BookingsScreen> {
   }
 }
 
+class _CourtRateDraft {
+  _CourtRateDraft({
+    String name = '',
+    String hourlyRate = '',
+    String rewardPoints = '',
+  })  : name = TextEditingController(text: name),
+        hourlyRate = TextEditingController(text: hourlyRate),
+        rewardPoints = TextEditingController(text: rewardPoints);
+
+  final TextEditingController name;
+  final TextEditingController hourlyRate;
+  final TextEditingController rewardPoints;
+
+  void dispose() {
+    name.dispose();
+    hourlyRate.dispose();
+    rewardPoints.dispose();
+  }
+}
+
+class _CourtRatesDialog extends StatefulWidget {
+  const _CourtRatesDialog({required this.rates});
+
+  final List<BookingCourtRate> rates;
+
+  @override
+  State<_CourtRatesDialog> createState() => _CourtRatesDialogState();
+}
+
+class _CourtRatesDialogState extends State<_CourtRatesDialog> {
+  late final List<_CourtRateDraft> _drafts;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.rates.isNotEmpty
+        ? widget.rates
+        : const [
+            BookingCourtRate(
+                name: 'Basketball AC', hourlyRate: 40, rewardPointsPerHour: 10),
+            BookingCourtRate(
+                name: 'Basketball 3x3',
+                hourlyRate: 30,
+                rewardPointsPerHour: 10),
+            BookingCourtRate(
+                name: 'Padel', hourlyRate: 35, rewardPointsPerHour: 10),
+            BookingCourtRate(
+                name: 'Volleyball', hourlyRate: 35, rewardPointsPerHour: 10),
+          ];
+    _drafts = source
+        .map((rate) => _CourtRateDraft(
+              name: rate.name,
+              hourlyRate: rate.hourlyRate.toStringAsFixed(0),
+              rewardPoints: rate.rewardPointsPerHour.toStringAsFixed(0),
+            ))
+        .toList();
+  }
+
+  @override
+  void dispose() {
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    if (_drafts.isEmpty) {
+      setState(() => _error = 'Keep at least one court rate.');
+      return;
+    }
+    final rates = <BookingCourtRate>[];
+    final seen = <String>{};
+    for (final draft in _drafts) {
+      final name = draft.name.text.trim();
+      final hourlyRate = double.tryParse(draft.hourlyRate.text.trim());
+      final rewardPoints = double.tryParse(draft.rewardPoints.text.trim());
+      if (name.isEmpty || name.length > 120) {
+        setState(() => _error = 'Enter a court name up to 120 characters.');
+        return;
+      }
+      if (!seen.add(name.toLowerCase())) {
+        setState(() => _error = 'Court names must be unique.');
+        return;
+      }
+      if (hourlyRate == null ||
+          hourlyRate <= 0 ||
+          hourlyRate != hourlyRate.roundToDouble()) {
+        setState(() =>
+            _error = 'Enter a positive whole-number hourly rate for $name.');
+        return;
+      }
+      if (rewardPoints == null ||
+          rewardPoints < 0 ||
+          rewardPoints != rewardPoints.roundToDouble()) {
+        setState(() => _error =
+            'Enter a non-negative whole-number reward rate for $name.');
+        return;
+      }
+      rates.add(BookingCourtRate(
+        name: name,
+        hourlyRate: hourlyRate,
+        rewardPointsPerHour: rewardPoints,
+      ));
+    }
+    Navigator.pop(context, rates);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Court pricing & rewards'),
+      content: SizedBox(
+        width: 680,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                    'These rates are shared with the website and guest booking flow.'),
+              ),
+              const SizedBox(height: 14),
+              for (var index = 0; index < _drafts.length; index++) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: TextField(
+                        controller: _drafts[index].name,
+                        decoration: const InputDecoration(labelText: 'Court'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _drafts[index].hourlyRate,
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: 'JOD / hour'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _drafts[index].rewardPoints,
+                        keyboardType: TextInputType.number,
+                        decoration:
+                            const InputDecoration(labelText: 'Points / hour'),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove court',
+                      onPressed: _drafts.length == 1
+                          ? null
+                          : () => setState(() {
+                                _drafts.removeAt(index).dispose();
+                              }),
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _drafts.add(_CourtRateDraft())),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add court'),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(_error!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save rates')),
+      ],
+    );
+  }
+}
+
 class _BookingCard extends StatelessWidget {
   const _BookingCard({
     required this.row,
@@ -848,6 +1081,258 @@ class _BookingActionFeedback {
   final bool isQueued;
 }
 
+class _BookingEditRequest {
+  const _BookingEditRequest({
+    required this.startTime,
+    required this.endTime,
+    required this.facilityArea,
+    required this.status,
+    required this.customerName,
+    required this.customerPhone,
+    required this.customerEmail,
+    required this.notes,
+  });
+
+  final DateTime startTime;
+  final DateTime endTime;
+  final String facilityArea;
+  final String status;
+  final String customerName;
+  final String customerPhone;
+  final String? customerEmail;
+  final String? notes;
+}
+
+class _EditBookingDialog extends StatefulWidget {
+  const _EditBookingDialog({required this.row});
+
+  final BookingOverviewRow row;
+
+  @override
+  State<_EditBookingDialog> createState() => _EditBookingDialogState();
+}
+
+class _EditBookingDialogState extends State<_EditBookingDialog> {
+  late DateTime _date;
+  late TimeOfDay _start;
+  late TimeOfDay _end;
+  late String _status;
+  late final TextEditingController _courtController;
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _notesController;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final start =
+        DateTime.tryParse(widget.row.startTime)?.toLocal() ?? DateTime.now();
+    final end = DateTime.tryParse(widget.row.endTime)?.toLocal() ??
+        start.add(const Duration(hours: 1));
+    _date = DateTime(start.year, start.month, start.day);
+    _start = TimeOfDay.fromDateTime(start);
+    _end = TimeOfDay.fromDateTime(end);
+    _status = widget.row.status.toUpperCase();
+    if (!const {'PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'}
+        .contains(_status)) {
+      _status = 'PENDING';
+    }
+    _courtController =
+        TextEditingController(text: widget.row.facilityArea ?? '');
+    _nameController =
+        TextEditingController(text: widget.row.customerName ?? '');
+    _phoneController =
+        TextEditingController(text: widget.row.customerPhone ?? '');
+    _emailController =
+        TextEditingController(text: widget.row.customerEmail ?? '');
+    _notesController = TextEditingController(text: widget.row.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _courtController.dispose();
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  DateTime _dateAt(TimeOfDay time) => DateTime(
+        _date.year,
+        _date.month,
+        _date.day,
+        time.hour,
+        time.minute,
+      );
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    setState(() => _date = DateTime(picked.year, picked.month, picked.day));
+  }
+
+  Future<void> _pickTime({required bool start}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: start ? _start : _end,
+    );
+    if (picked == null) return;
+    setState(() {
+      if (start) {
+        _start = picked;
+      } else {
+        _end = picked;
+      }
+    });
+  }
+
+  void _save() {
+    final customerName = _nameController.text.trim();
+    if (customerName.isEmpty) {
+      setState(() => _error = 'Enter the customer name.');
+      return;
+    }
+    final startTime = _dateAt(_start);
+    var endTime = _dateAt(_end);
+    if (!endTime.isAfter(startTime)) {
+      endTime = endTime.add(const Duration(days: 1));
+    }
+    Navigator.of(context).pop(_BookingEditRequest(
+      startTime: startTime,
+      endTime: endTime,
+      facilityArea: _courtController.text.trim(),
+      status: _status,
+      customerName: customerName,
+      customerPhone: _phoneController.text.trim(),
+      customerEmail: _emailController.text.trim().isEmpty
+          ? null
+          : _emailController.text.trim(),
+      notes: _notesController.text.trim().isEmpty
+          ? null
+          : _notesController.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dateLabel = '${_date.day}/${_date.month}/${_date.year}';
+    final dialogWidth =
+        (MediaQuery.sizeOf(context).width - 88).clamp(220.0, 480.0).toDouble();
+    return AlertDialog(
+      title: const Text('Edit booking'),
+      content: SizedBox(
+        width: dialogWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _pickDate,
+                icon: const Icon(Icons.calendar_today_rounded),
+                label: Text(dateLabel),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickTime(start: true),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text('Start ${_start.format(context)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickTime(start: false),
+                      icon: const Icon(Icons.stop_rounded),
+                      label: Text('End ${_end.format(context)}'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _status,
+                decoration: const InputDecoration(labelText: 'Status'),
+                items: const [
+                  DropdownMenuItem(value: 'PENDING', child: Text('Pending')),
+                  DropdownMenuItem(
+                      value: 'CONFIRMED', child: Text('Confirmed')),
+                  DropdownMenuItem(
+                      value: 'CANCELLED', child: Text('Cancelled')),
+                  DropdownMenuItem(
+                      value: 'COMPLETED', child: Text('Completed')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _status = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _courtController,
+                decoration: const InputDecoration(labelText: 'Facility area'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Customer name'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _notesController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Notes'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(_error!,
+                      style: const TextStyle(color: AppPalette.danger)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+        FilledButton.icon(
+          onPressed: _save,
+          icon: const Icon(Icons.save_rounded),
+          label: const Text('Save changes'),
+        ),
+      ],
+    );
+  }
+}
+
 class _BookingActionSheet extends StatefulWidget {
   const _BookingActionSheet({
     required this.row,
@@ -878,12 +1363,54 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
   String get _bookingStatus =>
       _statusLabel(widget.row.status, widget.row.notes);
 
+  Future<void> _handleEdit() async {
+    if (_submitting) return;
+    final edit = await showDialog<_BookingEditRequest>(
+      context: context,
+      builder: (context) => _EditBookingDialog(row: widget.row),
+    );
+    if (edit == null || !mounted) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.repository.updateBooking(
+        bookingId: widget.row.id,
+        companyId: widget.row.companyId,
+        startTime: edit.startTime,
+        endTime: edit.endTime,
+        facilityArea: edit.facilityArea,
+        status: edit.status,
+        customerName: edit.customerName,
+        customerPhone: edit.customerPhone,
+        customerEmail: edit.customerEmail,
+        notes: edit.notes,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        _BookingActionFeedback(
+          message: message,
+          isQueued: _isQueuedMessage(message),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
   bool get _canConfirm => !const {
         'CONFIRMED',
         'COMPLETED',
         'CANCELLED',
         'NO_SHOW'
       }.contains(_bookingStatus);
+
+  bool get _canCancel => _bookingStatus != 'CANCELLED';
 
   bool get _canCollectPayment =>
       !const {'CANCELLED', 'NO_SHOW'}.contains(_bookingStatus) &&
@@ -976,12 +1503,60 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
     try {
       final message = await widget.repository.confirmBooking(
         bookingId: widget.row.id,
+        companyId: widget.row.companyId,
       );
       if (!mounted) return;
       unawaited(HapticFeedback.mediumImpact());
       if (!_isQueuedMessage(message)) {
         unawaited(_openConfirmationWhatsApp());
       }
+      Navigator.of(context).pop(
+        _BookingActionFeedback(
+          message: message,
+          isQueued: _isQueuedMessage(message),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _handleCancel() async {
+    if (!_canCancel || _submitting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel this booking?'),
+        content: const Text(
+          'The booking will be cancelled. Any payment already recorded will remain in place; process a refund separately if needed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep booking'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel booking'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.repository.cancelBooking(
+        bookingId: widget.row.id,
+        companyId: widget.row.companyId,
+      );
+      if (!mounted) return;
       Navigator.of(context).pop(
         _BookingActionFeedback(
           message: message,
@@ -1007,6 +1582,7 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
     try {
       final message = await widget.repository.recordBookingPayment(
         bookingId: widget.row.id,
+        companyId: widget.row.companyId,
         amount: widget.row.financials.remainingAmount,
         method: _paymentMethod,
         confirmBooking: _shouldConfirmWithPayment,
@@ -1122,6 +1698,14 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
                       ),
                     ),
                   ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _submitting ? null : _handleEdit,
+                      icon: const Icon(Icons.edit_calendar_rounded),
+                      label: const Text('Edit booking'),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -1149,6 +1733,24 @@ class _BookingActionSheetState extends State<_BookingActionSheet> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed:
+                          _submitting || !_canCancel ? null : _handleCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppPalette.danger,
+                        side: BorderSide(
+                          color: AppPalette.danger.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      icon: const Icon(Icons.event_busy_rounded),
+                      label: Text(
+                        _canCancel ? 'Cancel booking' : 'Booking cancelled',
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 18),
                   Text('Payment method', style: textTheme.titleMedium),

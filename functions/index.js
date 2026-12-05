@@ -2,6 +2,7 @@ const { Buffer } = require("node:buffer");
 const admin = require("firebase-admin");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { Client } = require("pg");
 const {
@@ -9,6 +10,16 @@ const {
   syncBookingActionInboxEntry,
   syncRegistrationInboxEntry,
 } = require("./directPortalSync");
+const {
+  addGuestPointAdjustment,
+  listGuestPointAdjustments,
+  deleteGuestAccount,
+} = require("./portalGuestActions");
+const { createStaffTask, updateStaffTaskStatus, deleteStaffTask } = require("./portalStaffTaskActions");
+const { updateBookingCourtRates } = require("./portalBookingSettings");
+const { listMemberInvoices } = require("./portalMemberInvoices");
+const { processClassAction, processMemberAction, processInventoryAction, processShopAction, syncPortalShopItems, syncPortalMembers, syncPortalCoaches, syncPortalClasses, processFinanceAction, syncPortalFinance, syncPortalDashboardStats, syncPortalStaffCompanyLinks, resolvePortalStaffCompanyLink } = require("./portalClassSync");
+const { processRegistrationAction, processCompetitionAction } = require("./portalManagementActions");
 
 const TWILIO_ACCOUNT_SID = defineSecret("TWILIO_ACCOUNT_SID");
 const TWILIO_AUTH_TOKEN = defineSecret("TWILIO_AUTH_TOKEN");
@@ -28,8 +39,200 @@ const BOOKING_NOTIFICATION_STATE = "bookingNotificationState";
 const REGISTRATION_NOTIFICATION_STATE = "registrationNotificationState";
 const COMPETITION_NOTIFICATION_STATE = "competitionNotificationState";
 const PORTAL_TIME_ZONE = "Asia/Amman";
+const PORTAL_SINGLE_USER_COMPANY_ID = "cmkoa0prz0000ysxpt04pywgb";
 
 if (!admin.apps.length) admin.initializeApp();
+
+exports.resolvePortalStaffCompany = onCall(
+  { region: "us-central1", timeoutSeconds: 30, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Portal Firebase identity is required.");
+    }
+    if (request.auth.token?.firebase?.sign_in_provider === "anonymous") {
+      return { companyId: PORTAL_SINGLE_USER_COMPANY_ID };
+    }
+    try {
+      const companyId = await resolvePortalStaffCompanyLink({
+        firestore: admin.firestore(),
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        uid: request.auth.uid,
+      });
+      return { companyId };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Portal company lookup failed.";
+      throw new HttpsError("failed-precondition", message);
+    }
+  },
+);
+
+async function requirePortalStaff(request) {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Portal Firebase identity is required.");
+  }
+  if (request.auth.token?.firebase?.sign_in_provider === "anonymous") return null;
+  const user = await admin.firestore().collection("users").doc(request.auth.uid).get();
+  const role = String(user.data()?.role || "").trim().toLowerCase();
+  if (!user.exists || !["coach", "admin", "staff"].includes(role)) {
+    throw new HttpsError("permission-denied", "Portal staff access is required.");
+  }
+  return String(request.auth.token.email || "").trim().toLowerCase() || null;
+}
+
+async function resolvePortalCompanyForRequest(request) {
+  if (request.auth?.token?.firebase?.sign_in_provider === "anonymous") {
+    return PORTAL_SINGLE_USER_COMPANY_ID;
+  }
+  return resolvePortalStaffCompanyLink({
+    firestore: admin.firestore(),
+    databaseUrl: DATABASE_URL_SECRET.value(),
+    uid: request.auth.uid,
+  });
+}
+
+exports.portalAdjustGuestPoints = onCall(
+  { region: "us-central1", timeoutSeconds: 60, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    const createdBy = await requirePortalStaff(request);
+    const data = request.data || {};
+    try {
+      return await addGuestPointAdjustment({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        email: data.email,
+        points: data.points,
+        reason: data.reason,
+        requestId: data.requestId,
+        collectionId: data.collectionId,
+        docId: data.docId,
+        createdBy,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Guest points could not be adjusted.");
+    }
+  },
+);
+
+exports.portalListGuestPointAdjustments = onCall(
+  { region: "us-central1", timeoutSeconds: 30, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      return await listGuestPointAdjustments({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        email: request.data?.email,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Guest point history could not be loaded.");
+    }
+  },
+);
+
+exports.portalDeleteGuestAccount = onCall(
+  { region: "us-central1", timeoutSeconds: 30, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      return await deleteGuestAccount({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        email: request.data?.email,
+        collectionId: request.data?.collectionId,
+        docId: request.data?.docId,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Guest account could not be deleted.");
+    }
+  },
+);
+
+exports.portalCreateStaffTask = onCall(
+  { region: "us-central1", timeoutSeconds: 60, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      const companyId = await resolvePortalCompanyForRequest(request);
+      return await createStaffTask({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        companyId,
+        input: request.data || {},
+        requestId: request.data?.requestId,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Staff task could not be created.");
+    }
+  },
+);
+
+exports.portalUpdateStaffTaskStatus = onCall(
+  { region: "us-central1", timeoutSeconds: 60, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      const companyId = await resolvePortalCompanyForRequest(request);
+      return await updateStaffTaskStatus({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        companyId,
+        taskId: request.data?.taskId,
+        status: request.data?.status,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Staff task could not be updated.");
+    }
+  },
+);
+
+exports.portalDeleteStaffTask = onCall(
+  { region: "us-central1", timeoutSeconds: 60, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      const companyId = await resolvePortalCompanyForRequest(request);
+      return await deleteStaffTask({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        companyId,
+        taskId: request.data?.taskId,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Staff task could not be deleted.");
+    }
+  },
+);
+
+exports.portalUpdateBookingCourtRates = onCall(
+  { region: "us-central1", timeoutSeconds: 60, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      return await updateBookingCourtRates({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        firestore: admin.firestore(),
+        rates: request.data?.rates,
+        createdBy: request.auth.uid,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Court rates could not be updated.");
+    }
+  },
+);
+
+exports.portalListMemberInvoices = onCall(
+  { region: "us-central1", timeoutSeconds: 30, memory: "256MiB", secrets: databaseSecrets },
+  async (request) => {
+    await requirePortalStaff(request);
+    try {
+      return await listMemberInvoices({
+        databaseUrl: DATABASE_URL_SECRET.value(),
+        email: request.data?.email,
+      });
+    } catch (error) {
+      throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "Member invoices could not be loaded.");
+    }
+  },
+);
 
 function normalizeText(value) {
   return String(value ?? "").trim();
@@ -525,10 +728,14 @@ async function pollDatabasePackageRegistrations() {
           r."status",
           r."createdAt",
           r."updatedAt",
+          MAX(rp."playerCode") AS "playerCode",
+          COALESCE(MAX(rp."currentCycle"), 1) AS "currentCycle",
           COALESCE(
             SUM(
               CASE
-                WHEN rc."status" = 'ACTIVE' AND rc."voidedAt" IS NULL
+                WHEN rc."status" = 'ACTIVE'
+                  AND rc."voidedAt" IS NULL
+                  AND rc."cycleNumber" = COALESCE(rp."currentCycle", 1)
                 THEN rc."amountPaid"
                 ELSE 0
               END
@@ -536,6 +743,7 @@ async function pollDatabasePackageRegistrations() {
             0
           ) AS "collected"
         FROM "PackageRegistration" r
+        LEFT JOIN "RegistrationProfile" rp ON rp."registrationId" = r."id"
         LEFT JOIN "Receipt" rc ON rc."registrationId" = r."id"
         WHERE (
             r."createdAt" > $1
@@ -597,8 +805,8 @@ async function mirrorDatabasePackageRegistrationToFirestore(row) {
         customerPhone: normalizeText(row.customerPhone),
         customerEmail: normalizeText(row.customerEmail) || null,
         customerAge: nullableInteger(row.customerAge),
-        playerCode: null,
-        currentCycle: 1,
+        currentCycle: Math.max(1, Math.round(Number(row.currentCycle) || 1)),
+        playerCode: normalizeText(row.playerCode) || null,
         sessionsLeft: nullableInteger(row.sessionsLeft),
         sessionsUsedOverride: nullableInteger(row.sessionsUsedOverride),
         sessionsPerWeek: nullableInteger(row.sessionsPerWeek),
@@ -669,16 +877,20 @@ async function pollDatabaseCompetitionRegistrations() {
       `
         SELECT
           id,
+          "eventId",
+          "eventTitle",
           "competitionType",
           "participantName",
           age,
           gender,
           "customerPhone",
+          "jerseySize",
           "teamName",
           "playerOne",
           "playerTwo",
           "playerThree",
           "playerFour",
+          players,
           "isPaid",
           "amountDue",
           "amountPaid",
@@ -740,6 +952,8 @@ async function mirrorDatabaseCompetitionToFirestore(row) {
     .set(
       {
         id: registrationId,
+        eventId: normalizeText(row.eventId) || null,
+        eventTitle: normalizeText(row.eventTitle) || null,
         competitionType: normalizeText(row.competitionType).toUpperCase(),
         participantName: normalizeText(row.participantName) || null,
         age: Number.isFinite(Number(row.age))
@@ -747,11 +961,13 @@ async function mirrorDatabaseCompetitionToFirestore(row) {
           : null,
         gender: normalizeText(row.gender).toUpperCase() || null,
         customerPhone: normalizeText(row.customerPhone) || null,
+        jerseySize: normalizeText(row.jerseySize).toUpperCase() || null,
         teamName: normalizeText(row.teamName) || null,
         playerOne: normalizeText(row.playerOne) || null,
         playerTwo: normalizeText(row.playerTwo) || null,
         playerThree: normalizeText(row.playerThree) || null,
         playerFour: normalizeText(row.playerFour) || null,
+        players: Array.isArray(row.players) ? row.players : null,
         isPaid: Boolean(row.isPaid),
         amountDue: Number.isFinite(Number(row.amountDue))
           ? Number(row.amountDue)
@@ -929,6 +1145,112 @@ exports.onPortalBookingActionInboxCreated = onDocumentCreated(
   },
 );
 
+exports.onPortalClassActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalClassActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processClassAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
+exports.onPortalMemberActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalMemberActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processMemberAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
+exports.onPortalInventoryActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalInventoryActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processInventoryAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
+exports.onPortalShopActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalShopActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processShopAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
+exports.syncPortalMembersToFirestore = onSchedule(
+  {
+    schedule: "every 5 minutes",
+    timeZone: "Asia/Amman",
+    region: "us-central1",
+    timeoutSeconds: 540,
+    memory: "512MiB",
+    secrets: databaseSecrets,
+  },
+  async () => {
+    const params = { firestore: admin.firestore(), databaseUrl: DATABASE_URL_SECRET.value() };
+    await syncPortalStaffCompanyLinks(params);
+    await syncPortalMembers(params);
+    await syncPortalCoaches(params);
+    await syncPortalClasses(params);
+    await syncPortalFinance(params);
+    await syncPortalShopItems(params);
+    await syncPortalDashboardStats(params);
+  },
+);
+
+exports.onPortalFinanceActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalFinanceActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processFinanceAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
 exports.checkDatabaseBookingsForOwnerNotification = onSchedule(
   {
     schedule: "every 1 minutes",
@@ -1008,5 +1330,39 @@ exports.onPortalRegistrationInboxCreated = onDocumentCreated(
         payload: data,
       }),
     ]);
+  },
+);
+
+exports.onPortalRegistrationActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalRegistrationActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processRegistrationAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
+  },
+);
+
+exports.onPortalCompetitionActionInboxCreated = onDocumentCreated(
+  {
+    document: "portalCompetitionActionInbox/{actionId}",
+    region: "us-central1",
+    secrets: databaseSecrets,
+  },
+  async (event) => {
+    if (!event.data) return;
+    await processCompetitionAction({
+      firestore: admin.firestore(),
+      databaseUrl: DATABASE_URL_SECRET.value(),
+      snapshotId: event.data.id,
+      payload: event.data.data() || {},
+    });
   },
 );

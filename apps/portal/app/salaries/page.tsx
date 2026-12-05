@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -64,102 +64,8 @@ type SalaryFormState = {
 };
 
 const PAGE_SIZE = 4;
-
-const INITIAL_SALARIES: SalaryRow[] = [
-  {
-    id: 'SAL-2301',
-    employeeName: 'Julianna S. Thorne',
-    email: 'julianna.t@infinity.com',
-    employeeCode: 'EMP-2101',
-    position: 'Head Coach',
-    department: 'Head Coach',
-    month: '2023-10',
-    periodLabel: 'Oct 1 - Oct 31',
-    gross: 8500,
-    deductions: 1240,
-    netSalary: 7260,
-    status: 'Paid',
-    paymentMethod: 'Bank Transfer',
-    payDate: '2023-10-31',
-  },
-  {
-    id: 'SAL-2302',
-    employeeName: 'Marcus K. Sterling',
-    email: 'm.sterling@infinity.com',
-    employeeCode: 'EMP-1984',
-    position: 'Logistics Manager',
-    department: 'Logistics',
-    month: '2023-10',
-    periodLabel: 'Oct 1 - Oct 31',
-    gross: 5200,
-    deductions: 640,
-    netSalary: 4560,
-    status: 'Pending',
-    paymentMethod: 'Bank Transfer',
-  },
-  {
-    id: 'SAL-2303',
-    employeeName: 'Eleanor Woods',
-    email: 'e.woods@infinity.com',
-    employeeCode: 'EMP-1150',
-    position: 'Marketing Specialist',
-    department: 'Marketing',
-    month: '2023-10',
-    periodLabel: 'Oct 1 - Oct 31',
-    gross: 6800,
-    deductions: 980,
-    netSalary: 5820,
-    status: 'Paid',
-    paymentMethod: 'Bank Transfer',
-    payDate: '2023-10-31',
-  },
-  {
-    id: 'SAL-2304',
-    employeeName: 'David L. Rossi',
-    email: 'd.rossi@infinity.com',
-    employeeCode: 'EMP-1240',
-    position: 'Financial Analyst',
-    department: 'Financial Analyst',
-    month: '2023-10',
-    periodLabel: 'Oct 1 - Oct 31',
-    gross: 7200,
-    deductions: 1100,
-    netSalary: 6100,
-    status: 'Paid',
-    paymentMethod: 'Bank Transfer',
-    payDate: '2023-10-31',
-  },
-  {
-    id: 'SAL-2305',
-    employeeName: 'Maya Fletcher',
-    email: 'maya.f@infinity.com',
-    employeeCode: 'EMP-1521',
-    position: 'Assistant Coach',
-    department: 'Coaching',
-    month: '2023-09',
-    periodLabel: 'Sep 1 - Sep 30',
-    gross: 4100,
-    deductions: 340,
-    netSalary: 3760,
-    status: 'Approved',
-    paymentMethod: 'Cash',
-  },
-  {
-    id: 'SAL-2306',
-    employeeName: 'Rami Haddad',
-    email: 'rami.h@infinity.com',
-    employeeCode: 'EMP-1941',
-    position: 'Operations Specialist',
-    department: 'Operations',
-    month: '2023-09',
-    periodLabel: 'Sep 1 - Sep 30',
-    gross: 3950,
-    deductions: 420,
-    netSalary: 3530,
-    status: 'Draft',
-    paymentMethod: 'Wallet',
-  },
-];
+const FIREBASE_WEB_API_KEY = 'AIzaSyD9zXb_5drVmFPNPxqD14awK02DgspcWH8';
+const CURRENT_MONTH = new Date().toISOString().slice(0, 7);
 
 const DEFAULT_FORM: SalaryFormState = {
   employeeName: '',
@@ -167,7 +73,7 @@ const DEFAULT_FORM: SalaryFormState = {
   employeeCode: '',
   position: '',
   department: '',
-  month: '2023-10',
+  month: CURRENT_MONTH,
   gross: '0',
   deductions: '0',
   status: 'Draft',
@@ -175,6 +81,51 @@ const DEFAULT_FORM: SalaryFormState = {
   payDate: '',
   notes: '',
 };
+
+function firebaseAuthUrl(path: string): string {
+  const emulatorHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST;
+  const origin = emulatorHost
+    ? `http://${emulatorHost}`
+    : 'https://identitytoolkit.googleapis.com';
+  return `${origin}/v1/${path}?key=${FIREBASE_WEB_API_KEY}`;
+}
+
+async function loadSalaryRows(token: string): Promise<SalaryRow[]> {
+  const response = await fetch('/api/portal/salaries', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || 'Could not load salary records.');
+  return Array.isArray(payload.rows) ? payload.rows as SalaryRow[] : [];
+}
+
+async function persistSalaryRow(token: string, row: SalaryRow): Promise<SalaryRow> {
+  const response = await fetch('/api/portal/salaries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ row }),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || 'Could not save salary record.');
+  return payload.row as SalaryRow;
+}
+
+async function executeSalaryPayroll(token: string, input: {
+  month: string;
+  date: string;
+  method: PaymentMethod;
+  includeDraft: boolean;
+}): Promise<number> {
+  const response = await fetch('/api/portal/salaries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action: 'runPayroll', ...input }),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || 'Could not execute payroll.');
+  return Number(payload.updated) || 0;
+}
 
 function parseAmount(value: string): number {
   const parsed = Number.parseFloat(value);
@@ -211,11 +162,20 @@ function statusTone(status: SalaryStatus): 'success' | 'warning' | 'neutral' | '
 }
 
 export default function SalariesPage() {
-  const [salaryRows, setSalaryRows] = useState<SalaryRow[]>(INITIAL_SALARIES);
+  const [salaryRows, setSalaryRows] = useState<SalaryRow[]>([]);
+  const [authToken, setAuthToken] = useState('');
+  const [authReady, setAuthReady] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [dataError, setDataError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SalaryStatus>('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
-  const [monthFilter, setMonthFilter] = useState('2023-10');
+  const [monthFilter, setMonthFilter] = useState('all');
   const [page, setPage] = useState(1);
 
   const [showEditor, setShowEditor] = useState(false);
@@ -226,10 +186,82 @@ export default function SalariesPage() {
   const [form, setForm] = useState<SalaryFormState>(DEFAULT_FORM);
   const [formError, setFormError] = useState('');
 
-  const [payrollMonth, setPayrollMonth] = useState('2023-10');
+  const [payrollMonth, setPayrollMonth] = useState(CURRENT_MONTH);
   const [payrollDate, setPayrollDate] = useState('');
   const [payrollMethod, setPayrollMethod] = useState<PaymentMethod>('Bank Transfer');
   const [includeDraft, setIncludeDraft] = useState(false);
+
+  async function reloadRows(token: string) {
+    if (!token) return;
+    try {
+      const rows = await loadSalaryRows(token);
+      setSalaryRows(rows);
+      setDataError('');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not load salary records.';
+      if (message.toLowerCase().includes('session') || message.toLowerCase().includes('sign in')) {
+        sessionStorage.removeItem('portalStaffIdToken');
+        setAuthToken('');
+      }
+      setDataError(message);
+    }
+  }
+
+  useEffect(() => {
+    const savedToken = sessionStorage.getItem('portalStaffIdToken') || '';
+    if (savedToken) {
+      setAuthToken(savedToken);
+      void reloadRows(savedToken);
+    }
+    setAuthReady(true);
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void reloadRows(authToken);
+    };
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(timer);
+    };
+  }, [authToken]);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const response = await fetch(firebaseAuthUrl('accounts:signInWithPassword'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail.trim(), password: authPassword, returnSecureToken: true }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.idToken !== 'string') {
+        throw new Error('Email or password is incorrect.');
+      }
+      sessionStorage.setItem('portalStaffIdToken', payload.idToken);
+      setAuthToken(payload.idToken);
+      const rows = await loadSalaryRows(payload.idToken);
+      setSalaryRows(rows);
+      setDataError('');
+      setAuthPassword('');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not verify staff access.';
+      setAuthError(message.includes('Salary access') || message.includes('linked to a portal company')
+        ? message
+        : 'Email or password is incorrect, or this account is not authorized for payroll.');
+      sessionStorage.removeItem('portalStaffIdToken');
+      setAuthToken('');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  function signOut() {
+    sessionStorage.removeItem('portalStaffIdToken');
+    setAuthToken('');
+    setSalaryRows([]);
+  }
 
   const departments = useMemo(() => {
     return Array.from(new Set(salaryRows.map((row) => row.department))).sort((a, b) => a.localeCompare(b));
@@ -300,7 +332,7 @@ export default function SalariesPage() {
 
   function openCreateModal() {
     setEditingId(null);
-    setForm({ ...DEFAULT_FORM, month: monthFilter === 'all' ? '2023-10' : monthFilter });
+    setForm({ ...DEFAULT_FORM, month: monthFilter === 'all' ? CURRENT_MONTH : monthFilter });
     setFormError('');
     setShowEditor(true);
   }
@@ -332,7 +364,7 @@ export default function SalariesPage() {
     setFormError('');
   }
 
-  function saveSalaryRow() {
+  async function saveSalaryRow() {
     if (!form.employeeName.trim() || !form.department.trim() || !form.position.trim() || !form.month.trim()) {
       setFormError('Employee name, department, position, and month are required.');
       return;
@@ -365,32 +397,40 @@ export default function SalariesPage() {
       notes: form.notes.trim() || undefined,
     };
 
-    setSalaryRows((prev) => {
-      if (!editingId) return [payload, ...prev];
-      return prev.map((row) => (row.id === editingId ? payload : row));
-    });
-
-    closeEditor();
+    if (!authToken) return;
+    setSaving(true);
+    setFormError('');
+    setNotice('');
+    try {
+      const saved = await persistSalaryRow(authToken, payload);
+      setSalaryRows((prev) => [saved, ...prev.filter((row) => row.id !== saved.id)]);
+      setNotice('Salary record saved and shared with the portal app.');
+      closeEditor();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not save salary record.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function runPayrollUi() {
+  async function runPayrollUi() {
     if (!payrollDate) return;
-
-    const candidateIds = new Set(payrollCandidates.map((row) => row.id));
-    setSalaryRows((prev) =>
-      prev.map((row) => {
-        if (!candidateIds.has(row.id)) return row;
-        return {
-          ...row,
-          status: 'Paid',
-          payDate: payrollDate,
-          paymentMethod: payrollMethod,
-          notes: row.notes || 'Payroll executed from salaries module.',
-        };
-      })
-    );
-
-    setShowRunPayroll(false);
+    if (!authToken) return;
+    setSaving(true);
+    setDataError('');
+    setNotice('');
+    try {
+      const count = await executeSalaryPayroll(authToken, {
+        month: payrollMonth, date: payrollDate, method: payrollMethod, includeDraft,
+      });
+      await reloadRows(authToken);
+      setNotice(`Payroll updated ${count} record${count === 1 ? '' : 's'}.`);
+      setShowRunPayroll(false);
+    } catch (error) {
+      setDataError(error instanceof Error ? error.message : 'Could not execute payroll.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   const columns = [
@@ -444,6 +484,21 @@ export default function SalariesPage() {
   const startIndex = filteredRows.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endIndex = Math.min(page * PAGE_SIZE, filteredRows.length);
 
+  if (!authReady) return <div className="p-8 text-sm text-ui-textMuted">Checking payroll access…</div>;
+  if (!authToken) return (
+    <div className="mx-auto mt-10 max-w-md">
+      <Card><CardBody className="space-y-5">
+        <PageHeader title="Staff sign in" subtitle="Sign in with your portal staff account to access shared payroll records." />
+        {authError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{authError}</p>}
+        <form className="space-y-4" onSubmit={signIn}>
+          <label className="block text-sm">Email<input className="mt-1 h-11 w-full rounded-xl border px-3" type="email" autoComplete="username" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} /></label>
+          <label className="block text-sm">Password<input className="mt-1 h-11 w-full rounded-xl border px-3" type="password" autoComplete="current-password" required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} /></label>
+          <Button type="submit" disabled={authBusy}>{authBusy ? 'Signing in…' : 'Sign in'}</Button>
+        </form>
+      </CardBody></Card>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -460,6 +515,11 @@ export default function SalariesPage() {
           </>
         }
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="text-sm text-ui-textMuted">{notice || (dataError ? <span className="text-red-700">{dataError}</span> : 'Shared payroll records')}</p>
+        <Button variant="secondary" onClick={signOut}>Sign out</Button>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KPIStatCard
@@ -623,7 +683,7 @@ export default function SalariesPage() {
             <Button variant="ghost" onClick={closeEditor}>
               Cancel
             </Button>
-            <Button onClick={saveSalaryRow}>{editingId ? 'Save Changes' : 'Create Entry'}</Button>
+            <Button onClick={saveSalaryRow} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Entry'}</Button>
           </>
         }
       >

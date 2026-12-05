@@ -222,167 +222,6 @@ const FALLBACK_FACILITIES: { id: string; name: string; description: string }[] =
   { id: 'volleyball', name: 'Official Volleyball Court', description: 'Full-size official volleyball court.' },
 ];
 
-const FALLBACK_PACKAGES: PackageResponse[] = ([
-  // --- Volleyball ---
-  {
-    id: 'fallback-volleyball',
-    sportType: 'VOLLEYBALL',
-    name: 'Volleyball',
-    description: 'Volleyball training programme open to all ages.',
-    descriptionBullets: [
-      'Sunday, Tuesday, Saturday 7–9 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 100,
-    timeSlots: [{ label: 'Sunday, Tuesday, Saturday 7–9 PM' }],
-    isActive: true,
-    sortOrder: 0,
-  },
-  // --- Boxing ---
-  {
-    id: 'fallback-boxing-juniors',
-    sportType: 'BOXING',
-    name: 'Boxing - Juniors (Age 6–11)',
-    description: 'Boxing fundamentals for ages 6–11.',
-    descriptionBullets: [
-      'Age group: 6–11 years.',
-      'Sunday, Tuesday, Thursday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 80,
-    timeSlots: [{ label: 'Sunday, Tuesday, Thursday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 10,
-  },
-  {
-    id: 'fallback-boxing-youth',
-    sportType: 'BOXING',
-    name: 'Boxing - Youth (Age 12–18)',
-    description: 'Boxing training for ages 12–18.',
-    descriptionBullets: [
-      'Age group: 12–18 years.',
-      'Sunday, Tuesday, Thursday 7–8 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 80,
-    timeSlots: [{ label: 'Sunday, Tuesday, Thursday 7–8 PM' }],
-    isActive: true,
-    sortOrder: 11,
-  },
-  // --- Basketball ---
-  {
-    id: 'fallback-basketball-academy',
-    sportType: 'BASKETBALL',
-    name: 'Basketball Academy (Age 8–11)',
-    description: 'Group academy programme for ages 8–11.',
-    descriptionBullets: [
-      'Age group: 8–11 years.',
-      'Monday, Wednesday, Saturday 5–6 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 120,
-    timeSlots: [{ label: 'Monday, Wednesday, Saturday 5–6 PM' }],
-    isActive: true,
-    sortOrder: 20,
-  },
-  {
-    id: 'fallback-basketball-private',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Private Lessons',
-    description: 'One-on-one private basketball coaching.',
-    descriptionBullets: [
-      'Monday, Wednesday, Saturday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday, Saturday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 21,
-  },
-  {
-    id: 'fallback-basketball-small-group-u16',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Small Group U16',
-    description: 'Small-group training for U16 players.',
-    descriptionBullets: [
-      'Monday, Wednesday 7–8 PM.',
-      'Friday 11 AM–12 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday 7–8 PM' }, { label: 'Friday 11 AM–12 PM' }],
-    isActive: true,
-    sortOrder: 22,
-  },
-  {
-    id: 'fallback-basketball-women',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Women',
-    description: 'Basketball sessions for women.',
-    descriptionBullets: [
-      'Monday, Wednesday 8–9 PM.',
-      'Saturday 4–5 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday 8–9 PM' }, { label: 'Saturday 4–5 PM' }],
-    isActive: true,
-    sortOrder: 23,
-  },
-  {
-    id: 'fallback-basketball-men',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Men',
-    description: 'Basketball sessions for men.',
-    descriptionBullets: [
-      'Tuesday, Sunday 9–10 PM.',
-      'Thursday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Tuesday, Sunday 9–10 PM' }, { label: 'Thursday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 24,
-  },
-  {
-    id: 'fallback-basketball-girls-u16',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Girls U16',
-    description: 'Basketball sessions for girls under 16.',
-    descriptionBullets: [
-      'Friday, Saturday 12–1 PM.',
-      'Sunday 4–5 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Friday, Saturday 12–1 PM' }, { label: 'Sunday 4–5 PM' }],
-    isActive: true,
-    sortOrder: 25,
-  },
-]).map((pkg) => ({
-  ...pkg,
-  durationMonths: 1,
-  showOnWebsite: true,
-}));
-
 const FALLBACK_COACHES: CoachResponse[] = [
   {
     id: 'fallback-coach-samer',
@@ -618,19 +457,20 @@ export async function fetchPrograms(): Promise<ProgramResponse[]> {
   }
 }
 
-export async function fetchPackages(): Promise<PackageResponse[]> {
-  const fresh = getFreshCache<PackageResponse[]>('packages');
-  if (fresh) return fresh;
+export async function fetchPackages(options: { bypassCache?: boolean } = {}): Promise<PackageResponse[]> {
+  if (!options.bypassCache) {
+    const fresh = getFreshCache<PackageResponse[]>('packages');
+    if (fresh) return fresh;
+  }
 
-  const stale = getStaleCache<PackageResponse[]>('packages');
-  if (!canUseDb()) return stale || FALLBACK_PACKAGES;
-  if (!(await canAttemptDatabaseQuery())) return stale || FALLBACK_PACKAGES;
+  if (!canUseDb()) return [];
+  if (!(await canAttemptDatabaseQuery())) return [];
   try {
     const sql = getNeonSql();
     const rows = await sql`SELECT "id","sportType","name","description","descriptionBullets","durationMonths","sessionsCount","trackingType","pricingType","currentPriceJod","timeSlots","isActive","showOnWebsite","sortOrder" FROM "Package" WHERE "isActive" = true AND "showOnWebsite" = true ORDER BY "sortOrder" ASC, "name" ASC`;
     if (!rows.length) {
-      writeCache('packages', FALLBACK_PACKAGES);
-      return FALLBACK_PACKAGES;
+      if (!options.bypassCache) writeCache('packages', []);
+      return [];
     }
     const mapped = rows.map((row) => ({
       id: row.id as string, sportType: row.sportType as string, name: row.name as string,
@@ -641,11 +481,11 @@ export async function fetchPackages(): Promise<PackageResponse[]> {
       pricingType: row.pricingType as string, currentPriceJod: row.currentPriceJod as number | null,
       timeSlots: row.timeSlots as unknown, isActive: row.isActive as boolean, showOnWebsite: Boolean(row.showOnWebsite ?? true), sortOrder: row.sortOrder as number,
     }));
-    writeCache('packages', mapped);
+    if (!options.bypassCache) writeCache('packages', mapped);
     return mapped;
   } catch (error) {
     noteDatabaseFailure('fetchPackages', error);
-    return stale || FALLBACK_PACKAGES;
+    return [];
   }
 }
 
@@ -831,32 +671,6 @@ export async function fetchFooter(): Promise<LandingFooter | null> {
 }
 
 export function getLandingFallback(): LandingContent {
-  const fallbackPrograms: LandingProgram[] = FALLBACK_PACKAGES.map((program) => {
-    const slots = Array.isArray(program.timeSlots)
-      ? (program.timeSlots as { label?: string }[])
-          .map((s) => (typeof s === 'string' ? s : s?.label ?? ''))
-          .filter(Boolean)
-          .join(' · ')
-      : undefined;
-    const priceLabel =
-      program.pricingType === 'MANUAL' || program.currentPriceJod == null
-        ? 'Contact for pricing'
-        : `${program.currentPriceJod} JOD`;
-    return {
-      id: program.id,
-      title: program.name,
-      description: program.description?.trim() || 'Program details available on the sports page.',
-      sportType: program.sportType || 'multi',
-      badge: program.sportType || undefined,
-      link: `/sports#${(program.sportType || 'other').toLowerCase().replace(/\s+/g, '-')}`,
-      mediaUrl: undefined,
-      isFeatured: false,
-      isActive: true,
-      schedule: slots || undefined,
-      priceLabel,
-    };
-  });
-
   return {
     hero: {
       title: 'Elevating Jordanian Athletes',
@@ -869,7 +683,7 @@ export function getLandingFallback(): LandingContent {
       backgroundVideoUrl: undefined,
     },
     highlights: [],
-    programs: fallbackPrograms,
+    programs: [],
     offers: [],
     events: [],
     announcements: [],

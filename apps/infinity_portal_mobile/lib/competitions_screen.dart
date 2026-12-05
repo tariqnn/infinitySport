@@ -25,9 +25,11 @@ class CompetitionsScreen extends StatefulWidget {
   const CompetitionsScreen({
     super.key,
     required this.repository,
+    this.refreshVersion = 0,
   });
 
   final PortalRepository repository;
+  final int refreshVersion;
 
   @override
   State<CompetitionsScreen> createState() => _CompetitionsScreenState();
@@ -54,6 +56,14 @@ class _CompetitionsScreenState extends State<CompetitionsScreen> {
     _searchController.removeListener(_handleSearchChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant CompetitionsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      unawaited(_loadCompetitions());
+    }
   }
 
   Future<void> _loadCompetitions() async {
@@ -123,10 +133,243 @@ class _CompetitionsScreenState extends State<CompetitionsScreen> {
       );
   }
 
+  Future<void> _editCompetition(CompetitionRegistrationRow row) async {
+    final name = TextEditingController(text: row.participantName ?? '');
+    final team = TextEditingController(text: row.teamName ?? '');
+    final phone = TextEditingController(text: row.customerPhone ?? '');
+    final roster = TextEditingController(
+        text: row.roster.map((item) => item.name).join('\n'));
+    final amountDue =
+        TextEditingController(text: _competitionRate(row).toStringAsFixed(0));
+    final amountPaid =
+        TextEditingController(text: row.amountPaid?.toStringAsFixed(0) ?? '');
+    var status = row.status;
+    var paid = row.isPaid;
+    var method = row.paymentMethod ?? 'CASH';
+    try {
+      final values = await showDialog<JsonMap>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Edit competition entry'),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (row.isTeamCompetition)
+                    TextField(
+                        controller: team,
+                        decoration:
+                            const InputDecoration(labelText: 'Team name'))
+                  else
+                    TextField(
+                        controller: name,
+                        decoration:
+                            const InputDecoration(labelText: 'Player name')),
+                  const SizedBox(height: 10),
+                  TextField(
+                      controller: phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(labelText: 'Phone')),
+                  if (row.isTeamCompetition) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                        controller: roster,
+                        minLines: 3,
+                        maxLines: 7,
+                        decoration: const InputDecoration(
+                            labelText: 'Players, one per line')),
+                  ],
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: const {
+                      'NEW',
+                      'CONFIRMED',
+                      'CANCELLED',
+                      'COMPLETED'
+                    }.contains(status)
+                        ? status
+                        : 'NEW',
+                    decoration: const InputDecoration(labelText: 'Status'),
+                    items: const [
+                      DropdownMenuItem(value: 'NEW', child: Text('New')),
+                      DropdownMenuItem(
+                          value: 'CONFIRMED', child: Text('Confirmed')),
+                      DropdownMenuItem(
+                          value: 'CANCELLED', child: Text('Cancelled')),
+                      DropdownMenuItem(
+                          value: 'COMPLETED', child: Text('Completed')),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => status = value ?? 'NEW'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                      controller: amountDue,
+                      keyboardType: TextInputType.number,
+                      decoration:
+                          const InputDecoration(labelText: 'Amount due (JOD)')),
+                  const SizedBox(height: 10),
+                  TextField(
+                      controller: amountPaid,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Amount paid (JOD)')),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Paid'),
+                    value: paid,
+                    onChanged: (value) => setDialogState(() => paid = value),
+                  ),
+                  if (paid)
+                    DropdownButtonFormField<String>(
+                      initialValue: const {'CASH', 'CARD', 'TRANSFER', 'OTHER'}
+                              .contains(method)
+                          ? method
+                          : 'CASH',
+                      decoration:
+                          const InputDecoration(labelText: 'Payment method'),
+                      items: const [
+                        DropdownMenuItem(value: 'CASH', child: Text('Cash')),
+                        DropdownMenuItem(value: 'CARD', child: Text('Card')),
+                        DropdownMenuItem(
+                            value: 'TRANSFER', child: Text('Transfer')),
+                        DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => method = value ?? 'CASH'),
+                    ),
+                ]),
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () {
+                    final due = int.tryParse(amountDue.text.trim());
+                    final paidAmount = int.tryParse(amountPaid.text.trim());
+                    if (due == null ||
+                        due < 0 ||
+                        (amountPaid.text.trim().isNotEmpty &&
+                            (paidAmount == null || paidAmount < 0))) {
+                      return;
+                    }
+                    final data = <String, dynamic>{
+                      if (!row.isTeamCompetition)
+                        'participantName': name.text.trim(),
+                      if (row.isTeamCompetition) 'teamName': team.text.trim(),
+                      'customerPhone': phone.text.trim(),
+                      'status': status,
+                      'amountDue': due,
+                      'amountPaid': amountPaid,
+                      'isPaid': paid,
+                      'paymentMethod': paid ? method : null,
+                    };
+                    if (row.isTeamCompetition) {
+                      final previous = {
+                        for (final player in row.roster) player.name: player
+                      };
+                      final names = roster.text
+                          .split('\n')
+                          .map((line) => line.trim())
+                          .where((line) => line.isNotEmpty)
+                          .toList();
+                      data['players'] = names.map((playerName) {
+                        final old = previous[playerName];
+                        return {
+                          'name': playerName,
+                          'age': old?.age,
+                          'jerseySize': old?.jerseySize
+                        };
+                      }).toList();
+                    }
+                    Navigator.of(dialogContext).pop(data);
+                  },
+                  child: const Text('Save changes')),
+            ],
+          ),
+        ),
+      );
+      if (values == null) return;
+      final message = await widget.repository
+          .updateCompetition(registrationId: row.id, data: values);
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadCompetitions();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      name.dispose();
+      team.dispose();
+      phone.dispose();
+      roster.dispose();
+      amountDue.dispose();
+      amountPaid.dispose();
+    }
+  }
+
+  Future<void> _setCompetitionPaid(
+      CompetitionRegistrationRow row, bool paid) async {
+    try {
+      final message = await widget.repository.updateCompetition(
+        registrationId: row.id,
+        data: {
+          'isPaid': paid,
+          'amountPaid': paid
+              ? (row.amountPaid ?? row.amountDue ?? _competitionRate(row))
+                  .round()
+              : null,
+          'paymentMethod': paid ? (row.paymentMethod ?? 'CASH') : null,
+        },
+      );
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadCompetitions();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
+  Future<void> _deleteCompetition(CompetitionRegistrationRow row) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete competition entry?'),
+        content: Text(
+            'This removes ${row.displayName} from the competition. The change will sync to the Portal.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Delete entry')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final message = await widget.repository.deleteCompetition(row.id);
+      if (!mounted) return;
+      _showMessage(message);
+      await _loadCompetitions();
+    } catch (error) {
+      if (mounted) {
+        _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final bottomSpacing = MediaQuery.of(context).padding.bottom + 118;
+    final bottomSpacing = portalBottomSpacing(context);
     final teamCount = _rows.where((row) => row.isTeamCompetition).length;
     final paidCount = _rows.where((row) => row.isPaid).length;
     final expectedTotal = _rows.fold<double>(
@@ -152,7 +395,7 @@ class _CompetitionsScreenState extends State<CompetitionsScreen> {
                 Text('Competitions', style: textTheme.displaySmall),
                 const SizedBox(height: 10),
                 Text(
-                  'Read-only weekend competition registrations mirrored from the portal for phone access.',
+                  'Live weekend competition registrations, synced with the portal and ready to manage on the go.',
                   style: textTheme.bodyLarge?.copyWith(
                     color: AppPalette.ink.withValues(alpha: 0.74),
                   ),
@@ -379,6 +622,39 @@ class _CompetitionsScreenState extends State<CompetitionsScreen> {
                   DetailLine(label: 'Player', value: player),
               ],
               DetailLine(label: 'Registration ID', value: row.id),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      unawaited(_editCompetition(row));
+                    },
+                    icon: const Icon(Icons.edit_rounded),
+                    label: const Text('Edit entry'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      unawaited(_setCompetitionPaid(row, !row.isPaid));
+                    },
+                    icon: Icon(row.isPaid
+                        ? Icons.money_off_rounded
+                        : Icons.payments_rounded),
+                    label: Text(row.isPaid ? 'Mark unpaid' : 'Mark paid'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      unawaited(_deleteCompetition(row));
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Delete entry'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

@@ -1,48 +1,22 @@
-import { Card, Input, Table } from '@infinity/ui';
-import { getDocs } from '@infinity/mock-api';
+'use client';
 
-export const metadata = {
-  title: 'Documents'
-};
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Button, Card, CardBody, PageHeader } from '../_components/ui';
 
-export default async function DocsPage() {
-  const docs = await getDocs();
-  const rows = docs.map((d) => ({
-    id: d.id,
-    name: d.name,
-    folder: d.folder ?? 'General',
-    tags: (d.tags ?? []).join(', '),
-    access: d.access.join(', '),
-    uploadedBy: d.uploadedBy,
-    uploadedAt: new Date(d.uploadedAt).toLocaleString()
-  }));
+type PortalDocument = { id: string; name: string; url: string; folder?: string; tags?: string[]; access?: string[]; uploadedBy?: string; uploadedAt?: string };
+const API_KEY = 'AIzaSyD9zXb_5drVmFPNPxqD14awK02DgspcWH8';
+function authUrl(path: string) { const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST; return `${host ? `http://${host}` : 'https://identitytoolkit.googleapis.com'}/v1/${path}?key=${API_KEY}`; }
+async function requestDocs(token: string) { const response = await fetch('/api/portal/documents', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }); const payload = await response.json(); if (!response.ok) throw new Error(payload.error || 'Could not load company documents.'); return (payload.documents || []) as PortalDocument[]; }
 
-  return (
-    <div className="space-y-6">
-      <Card title="Search documents">
-        <div className="grid gap-4 md:grid-cols-3">
-          <Input label="Search" placeholder="Name or tag" />
-          <Input label="Folder" placeholder="Finance, Compliance…" />
-          <Input label="Tag" placeholder="template, policy…" />
-        </div>
-      </Card>
-      <Card title="Library">
-        <Table
-          rows={rows}
-          columns={[
-            { id: 'name', header: 'Name' },
-            { id: 'folder', header: 'Folder' },
-            { id: 'tags', header: 'Tags' },
-            { id: 'access', header: 'Access' },
-            { id: 'uploadedBy', header: 'Uploaded by' },
-            { id: 'uploadedAt', header: 'Uploaded at' }
-          ]}
-          emptyMessage="No documents found."
-        />
-      </Card>
-    </div>
-  );
+export default function DocsPage() {
+  const [docs, setDocs] = useState<PortalDocument[]>([]); const [token, setToken] = useState(''); const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [authError, setAuthError] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [query, setQuery] = useState('');
+  useEffect(() => { setToken(sessionStorage.getItem('portalStaffIdToken') || ''); setReady(true); }, []);
+  useEffect(() => { if (!token) return; const reload = () => { if (document.visibilityState === 'visible') void requestDocs(token).then(setDocs).then(() => setError('')).catch((e) => setError(e instanceof Error ? e.message : 'Could not load documents.')); }; reload(); window.addEventListener('focus', reload); const timer = window.setInterval(reload, 60000); return () => { window.removeEventListener('focus', reload); window.clearInterval(timer); }; }, [token]);
+  async function signIn(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setAuthError(''); try { const response = await fetch(authUrl('accounts:signInWithPassword'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }) }); const payload = await response.json(); if (!response.ok || typeof payload.idToken !== 'string') throw new Error('Sign in failed.'); const rows = await requestDocs(payload.idToken); sessionStorage.setItem('portalStaffIdToken', payload.idToken); setToken(payload.idToken); setDocs(rows); setPassword(''); } catch (e) { setAuthError(e instanceof Error ? e.message : 'Sign in failed, or this account cannot view documents.'); } finally { setBusy(false); } }
+  function signOut() { sessionStorage.removeItem('portalStaffIdToken'); setToken(''); setDocs([]); }
+  const filtered = useMemo(() => docs.filter((doc) => `${doc.name} ${doc.folder || ''} ${(doc.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase().trim())), [docs, query]);
+  if (!ready) return <div className="p-8 text-sm text-ui-textMuted">Checking document access…</div>;
+  if (!token) return <div className="mx-auto mt-10 max-w-md"><Card><CardBody className="space-y-5"><PageHeader title="Staff sign in" subtitle="Sign in to open company documents." />{authError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{authError}</p>}<form className="space-y-4" onSubmit={signIn}><label className="block text-sm">Email<input className="mt-1 h-11 w-full rounded-xl border px-3" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label className="block text-sm">Password<input className="mt-1 h-11 w-full rounded-xl border px-3" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label><Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button></form></CardBody></Card></div>;
+  return <div className="space-y-6"><PageHeader title="Documents" subtitle="Browse files shared with your company and available on the tablet app." /><div className="flex items-center justify-between gap-3"><p aria-live="polite" className="text-sm text-ui-textMuted">{error || `${filtered.length} document${filtered.length === 1 ? '' : 's'}`}</p><Button variant="secondary" onClick={signOut}>Sign out</Button></div><Card><CardBody className="space-y-4"><label className="block text-sm">Search documents<input className="mt-1 h-11 w-full rounded-xl border px-3" placeholder="Name, folder, or tag" value={query} onChange={(e) => setQuery(e.target.value)} /></label>{filtered.length === 0 ? <p className="py-8 text-center text-sm text-ui-textMuted">No company documents found.</p> : <div className="divide-y divide-ui-border">{filtered.map((doc) => <article key={doc.id} className="flex flex-wrap items-center justify-between gap-4 py-4"><div className="min-w-[220px] flex-1"><h2 className="font-semibold">{doc.name}</h2><p className="mt-1 text-sm text-ui-textMuted">{doc.folder || 'General'}{doc.tags?.length ? ` · ${doc.tags.join(', ')}` : ''}</p><p className="mt-1 text-xs text-ui-textMuted">{doc.uploadedBy || ''}{doc.uploadedAt ? ` · ${new Date(doc.uploadedAt).toLocaleString()}` : ''}</p></div><a className="inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-medium" href={doc.url} target="_blank" rel="noreferrer">Open file</a></article>)}</div>}</CardBody></Card></div>;
 }
-
-
-

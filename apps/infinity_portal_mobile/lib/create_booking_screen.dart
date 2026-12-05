@@ -268,7 +268,7 @@ class _CreateBookingScreenState extends State<CreateBookingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomSpacing = MediaQuery.of(context).padding.bottom + 118;
+    final bottomSpacing = portalBottomSpacing(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(20, 18, 20, bottomSpacing),
       children: [

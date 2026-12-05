@@ -145,7 +145,7 @@ class _CreateRegistrationScreenState extends State<CreateRegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomSpacing = MediaQuery.of(context).padding.bottom + 118;
+    final bottomSpacing = portalBottomSpacing(context);
     final selectedPrice = _selectedPackage == null
         ? null
         : registrationPriceSnapshot(_selectedPackage!);

@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
 import { getFirestore } from "../../../../lib/firebase-admin";
 import {
+  loadCurrentCycleReceiptTotals,
+  loadRegistrationProfiles,
+} from "../../../../lib/registrationLifecycle";
+import {
   listMobileRegistrationInboxEntries,
   syncCanceledSessionsToFirestore,
   syncPackagesToFirestore,
@@ -110,7 +114,9 @@ function billingPeriodFromDate(date: Date) {
   };
 }
 
-export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
+async function runRegistrationDbSync(
+  options: { fullMirrorRefresh?: boolean } = {},
+): Promise<RegistrationSyncRunResult> {
   if (registrationSyncRun) {
     return registrationSyncRun;
   }
@@ -121,10 +127,12 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
     const cursorSnap = await cursorRef.get();
     const appImportedRegistrationIds = new Set<string>();
 
-    const inboxEntries = await listMobileRegistrationInboxEntries({
-      firestore,
-      limit: 200,
-    });
+    const inboxEntries = options.fullMirrorRefresh
+      ? []
+      : await listMobileRegistrationInboxEntries({
+          firestore,
+          limit: 200,
+        });
     for (const entry of inboxEntries) {
       const status = normalizeText(entry.data.status).toUpperCase();
       const imported = entry.data.dbImported === true;
@@ -261,10 +269,16 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
       }
     }
 
-    let since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    let since = options.fullMirrorRefresh
+      ? new Date(0)
+      : new Date(Date.now() - 24 * 60 * 60 * 1000);
     const existingCursor =
       cursorSnap.data()?.lastSyncedUpdatedAt ?? cursorSnap.data()?.lastSyncedCreatedAt ?? null;
-    if (cursorSnap.exists && existingCursor != null) {
+    if (
+      !options.fullMirrorRefresh &&
+      cursorSnap.exists &&
+      existingCursor != null
+    ) {
       since =
         existingCursor &&
         typeof existingCursor === "object" &&
@@ -279,7 +293,6 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
         where: { updatedAt: { gt: since } },
         orderBy: { updatedAt: "asc" },
         take: 500,
-        include: { receipts: { where: { status: "ACTIVE", voidedAt: null } } },
       }),
       prisma.package.findMany({
         where: { isActive: true },
@@ -315,6 +328,12 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
     let maxUpdated = since;
     let synced = 0;
 
+    const registrationIds = rows.map((row) => row.id);
+    const [currentCycleCollected, profiles] = await Promise.all([
+      loadCurrentCycleReceiptTotals(prisma, registrationIds),
+      loadRegistrationProfiles(prisma, registrationIds),
+    ]);
+
     await Promise.all([
       syncPackagesToFirestore({ firestore, packages }),
       syncCanceledSessionsToFirestore({ firestore, sessions: canceledSessions }),
@@ -323,10 +342,13 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
     for (const row of rows) {
       if (row.updatedAt > maxUpdated) maxUpdated = row.updatedAt;
       try {
-        const collected = (row.receipts || []).reduce(
-          (sum, receipt) => sum + Number(receipt.amountPaid || 0),
-          0,
-        );
+        const collected = currentCycleCollected.get(row.id) ?? 0;
+        const profile = profiles.get(row.id);
+        const existingMirror = await firestore
+          .collection("portalRegistrations")
+          .doc(row.id)
+          .get();
+        const existingSource = normalizeText(existingMirror.data()?.source);
         const isPaid = isRegistrationPaid(
           row.finalPriceJod,
           collected,
@@ -342,9 +364,11 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
             customerPhone: row.customerPhone,
             customerEmail: row.customerEmail,
             customerAge: row.customerAge,
-            playerCode: null,
-            currentCycle: 1,
+            playerCode: profile?.playerCode ?? null,
+            currentCycle: profile?.currentCycle ?? 1,
             sessionsLeft: row.sessionsLeft,
+            sessionsUsedOverride: row.sessionsUsedOverride,
+            sessionsPerWeek: row.sessionsPerWeek,
             nextPaymentDate: row.nextPaymentDate,
             planLabel: row.planLabel,
             isPaid,
@@ -361,7 +385,9 @@ export async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult
             sessionsBonus: row.sessionsBonus,
             collected,
             status: row.status,
-            source: appImportedRegistrationIds.has(row.id) ? "APP" : "PORTAL_DB",
+            source:
+              existingSource ||
+              (appImportedRegistrationIds.has(row.id) ? "APP" : "PORTAL_DB"),
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
             deleted: false,
@@ -408,7 +434,10 @@ async function handle(request: Request) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  return NextResponse.json(await runRegistrationDbSync());
+  const fullMirrorRefresh =
+    new URL(request.url).searchParams.get("full") === "1" &&
+    isInternalLoopRequest(request);
+  return NextResponse.json(await runRegistrationDbSync({ fullMirrorRefresh }));
 }
 
 export async function GET(request: Request) {

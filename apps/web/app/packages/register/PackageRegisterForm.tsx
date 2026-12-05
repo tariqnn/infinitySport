@@ -2,7 +2,6 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { fetchPackages } from '../../../lib/apiClient';
 
 const PHONE_COUNTRIES: Array<{ value: string; label: string }> = [
   { value: '+962', label: 'Jordan (+962)' },
@@ -34,7 +33,8 @@ export function PackageRegisterForm() {
   const searchParams = useSearchParams();
   const decodedPackage = safeDecode(searchParams.get('package'));
 
-  const [packagesFromApi, setPackagesFromApi] = useState<Array<{ name: string }>>([]);
+  const [packagesFromApi, setPackagesFromApi] = useState<Array<{ id: string; name: string }>>([]);
+  const [packagesLoading, setPackagesLoading] = useState(true);
   const [name, setName] = useState('');
   const [phoneCountry, setPhoneCountry] = useState('+962');
   const [phoneLocal, setPhoneLocal] = useState('');
@@ -48,7 +48,22 @@ export function PackageRegisterForm() {
   const phone = `${phoneCountry}${phoneDigits}`;
 
   useEffect(() => {
-    fetchPackages().then((list) => setPackagesFromApi(list.map((p) => ({ name: p.name })))).catch(() => setPackagesFromApi([]));
+    let active = true;
+    fetch('/api/packages', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Unable to load packages.');
+        return response.json() as Promise<{ packages?: Array<{ id: string; name: string }> }>;
+      })
+      .then((data) => {
+        if (active) setPackagesFromApi(Array.isArray(data.packages) ? data.packages : []);
+      })
+      .catch(() => {
+        if (active) setPackagesFromApi([]);
+      })
+      .finally(() => {
+        if (active) setPackagesLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const options = useMemo(() => {
@@ -74,6 +89,11 @@ export function PackageRegisterForm() {
       customerEmail: normalizedEmail,
       customerAge: age.trim() ? parseInt(age.trim(), 10) : undefined,
     };
+    if (!payload.packageName || !options.includes(payload.packageName)) {
+      setError('Please select an available package.');
+      setStatus('error');
+      return;
+    }
 
     // Always use the Next.js API route so the same origin is used (works on Hostinger and locally).
     let res: Response | null = null;
@@ -144,11 +164,16 @@ export function PackageRegisterForm() {
           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
           required
         >
-          {options.length === 0 ? <option value="">No programs available</option> : null}
+          <option value="" disabled>
+            {packagesLoading ? 'Loading packages…' : options.length === 0 ? 'No packages available' : 'Select a package'}
+          </option>
           {options.map((o) => (
             <option key={o} value={o}>{o}</option>
           ))}
         </select>
+        {!packagesLoading && options.length === 0 ? (
+          <p className="mt-1 text-sm text-red-600">Packages are temporarily unavailable. Please try again shortly.</p>
+        ) : null}
       </div>
 
       <div>
@@ -220,7 +245,7 @@ export function PackageRegisterForm() {
 
       <button
         type="submit"
-        disabled={status === 'submitting'}
+        disabled={status === 'submitting' || packagesLoading || options.length === 0}
         className="w-full rounded-lg bg-[#003DA5] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#003DA5]/90 disabled:opacity-70"
       >
         {status === 'submitting' ? 'Submitting...' : 'Submit'}

@@ -17,6 +17,7 @@ export type PackageRow = {
   currentPriceJod: number | null;
   timeSlots: unknown;
   isActive: boolean;
+  showOnWebsite?: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -118,6 +119,7 @@ export function PackagesManager() {
       pricingType: pricingType || 'FIXED',
       currentPriceJod: pricingType === 'MANUAL' ? null : (parseInt(formData.get('currentPriceJod')?.toString() || '0', 10) || 0),
       isActive: formData.get('isActive') === 'on',
+      showOnWebsite: formData.get('showOnWebsite') === 'on',
       sortOrder: parseInt(formData.get('sortOrder')?.toString() || '0', 10) || 0,
     };
 
@@ -378,19 +380,27 @@ export function PackagesManager() {
             </div>
           </details>
 
-          {/* Active toggle */}
-          <div className="flex items-center gap-3">
-            <input
-              name="isActive"
-              type="checkbox"
-              defaultChecked={current?.isActive !== false}
-              className="h-5 w-5 rounded border-2 border-slate-300"
-              id="isActive"
-            />
-            <label htmlFor="isActive" className="text-base font-bold text-slate-800 cursor-pointer">
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 text-base font-bold text-slate-800 cursor-pointer">
+              <input
+                name="showOnWebsite"
+                type="checkbox"
+                defaultChecked={current?.showOnWebsite !== false}
+                className="h-5 w-5 rounded border-2 border-slate-300"
+              />
               Show on the website
             </label>
-            <span className="text-sm text-[var(--text-muted)]">(Uncheck to hide this program without deleting it)</span>
+            <p className="ml-8 text-sm text-[var(--text-muted)]">Controls visibility on the landing page and Programs page.</p>
+            <label className="flex items-center gap-3 text-base font-bold text-slate-800 cursor-pointer">
+              <input
+                name="isActive"
+                type="checkbox"
+                defaultChecked={current?.isActive !== false}
+                className="h-5 w-5 rounded border-2 border-slate-300"
+              />
+              Available for registration
+            </label>
+            <p className="ml-8 text-sm text-[var(--text-muted)]">Inactive programs are hidden from active registration flows.</p>
           </div>
 
           {/* Status message */}

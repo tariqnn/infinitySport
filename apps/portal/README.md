@@ -1,5 +1,17 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Staff authentication
+
+Portal staff sign in with Firebase Authentication email/password accounts. Configure
+`NEXT_PUBLIC_FIREBASE_API_KEY`, `PORTAL_AUTH_ALLOWED_EMAILS` (comma-separated
+Firebase account emails), `PORTAL_AUTH_SECRET` (at least 32 characters), and the
+existing Firebase Admin service account variables on the Portal server. The
+Firebase project must keep its current sign-in providers enabled; this app does
+not change Firebase Auth providers or Firestore rules. The Flutter app's existing
+anonymous Firebase sign-in remains independent.
+
+The Portal login page sends password reset requests through Firebase Auth.
+
 ## Getting Started
 
 First, run the development server:

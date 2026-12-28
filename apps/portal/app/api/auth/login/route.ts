@@ -4,8 +4,9 @@ import {
   portalAuthConfigured,
   PORTAL_SESSION_COOKIE,
   PORTAL_SESSION_TTL_SECONDS,
-  verifyPortalCredentials,
+  isPortalEmailAllowed,
 } from "../../../../lib/authSession";
+import { getFirebaseAuth } from "../../../../lib/firebase-admin";
 import { hasSameRequestOrigin } from "../../../../lib/requestOrigin";
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
@@ -26,26 +27,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
   }
 
-  let body: { username?: unknown; password?: unknown };
+  let body: { idToken?: unknown };
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Enter your username and password." }, { status: 400 });
+    return NextResponse.json({ error: "Sign-in could not be completed." }, { status: 400 });
   }
-  const username = typeof body.username === "string" ? body.username.slice(0, 120) : "";
-  const password = typeof body.password === "string" ? body.password.slice(0, 256) : "";
-  if (!username || !password || password.length > 256) {
-    return NextResponse.json({ error: "Enter your username and password." }, { status: 400 });
+  const idToken = typeof body.idToken === "string" ? body.idToken.slice(0, 8192) : "";
+  if (!idToken) {
+    return NextResponse.json({ error: "Sign-in could not be completed." }, { status: 400 });
   }
 
-  if (!(await verifyPortalCredentials(username, password))) {
+  let email = "";
+  try {
+    const decoded = await getFirebaseAuth().verifyIdToken(idToken, true);
+    email = decoded.email?.trim().toLowerCase() ?? "";
+  } catch {
+    email = "";
+  }
+  if (!email || !isPortalEmailAllowed(email)) {
     attempts.set(key, record && record.resetAt > now ? { count: record.count + 1, resetAt: record.resetAt } : { count: 1, resetAt: now + 15 * 60_000 });
-    return NextResponse.json({ error: "The username or password is incorrect." }, { status: 401 });
+    return NextResponse.json({ error: "This Firebase account is not authorized for the portal." }, { status: 401 });
   }
 
   attempts.delete(key);
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(PORTAL_SESSION_COOKIE, await createPortalSession(username.trim()), {
+  response.cookies.set(PORTAL_SESSION_COOKIE, await createPortalSession(email), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",

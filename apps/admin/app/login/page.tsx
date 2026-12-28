@@ -2,23 +2,27 @@
 
 import Image from "next/image";
 import { FormEvent, useState } from "react";
+import { sendFirebasePasswordReset, signInWithFirebaseEmail } from "../../lib/firebaseWebAuth";
 
 export default function AdminLoginPage() {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading) return;
     setError("");
+    setNotice("");
     setLoading(true);
     try {
+      const idToken = await signInWithFirebaseEmail(email.trim(), password);
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ idToken }),
         cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
@@ -27,6 +31,24 @@ export default function AdminLoginPage() {
       window.location.replace(requested.startsWith("/") && !requested.startsWith("//") ? requested : "/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign-in failed. Try again.");
+      setLoading(false);
+    }
+  }
+
+  async function resetPassword() {
+    setError("");
+    setNotice("");
+    if (!email.trim()) {
+      setError("Enter your email address first.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await sendFirebasePasswordReset(email.trim());
+      setNotice("If this email belongs to a Firebase account, a password reset link is on its way.");
+    } catch {
+      setNotice("If this email belongs to a Firebase account, a password reset link is on its way.");
+    } finally {
       setLoading(false);
     }
   }
@@ -47,14 +69,18 @@ export default function AdminLoginPage() {
         <p className="mt-2 text-sm leading-6 text-slate-600">Sign in to manage Infinity Sport content and operations.</p>
         <form onSubmit={submit} className="mt-8 space-y-5">
           <div>
-            <label htmlFor="admin-username" className="mb-2 block text-sm font-semibold text-slate-800">Username</label>
-            <input id="admin-username" name="username" type="text" autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
+            <label htmlFor="admin-email" className="mb-2 block text-sm font-semibold text-slate-800">Email</label>
+            <input id="admin-email" name="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
           </div>
           <div>
             <label htmlFor="admin-password" className="mb-2 block text-sm font-semibold text-slate-800">Password</label>
             <input id="admin-password" name="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
           </div>
+          <div className="flex justify-end">
+            <button type="button" disabled={loading} onClick={resetPassword} className="text-sm font-semibold text-blue-700 underline-offset-4 hover:underline disabled:opacity-60">Forgot password?</button>
+          </div>
           {error && <p role="alert" aria-live="polite" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+          {notice && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
           <button type="submit" disabled={loading} className="flex h-12 w-full items-center justify-center rounded-xl bg-[#123a83] px-4 text-sm font-semibold text-white shadow-md shadow-blue-950/15 transition hover:bg-[#174ca8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-70">{loading ? "Signing in…" : "Sign in to admin"}</button>
         </form>
         <p className="mt-7 text-center text-xs text-slate-500">Authorized staff only · Your session expires after 12 hours</p>

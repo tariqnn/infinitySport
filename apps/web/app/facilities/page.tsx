@@ -41,35 +41,6 @@ export default async function FacilitiesPage() {
         </div>
       </div>
 
-      {/* Facilities List */}
-      <div className="mx-auto mt-16 max-w-4xl px-6 lg:px-8">
-        <div className="rounded-card border border-brand-lightBlue/20 bg-white p-8 shadow-card">
-          <h2 className="text-2xl font-bold text-brand-black mb-6">Available Venues</h2>
-          <ul className="space-y-3 text-gray-600">
-            <li className="flex items-center gap-2">
-              <span className="block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-              FIBA approved court 5x5
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-              FIBA approved 3x3 court
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-1.5 block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-              <span>Multipurpose hall suitable for Yoga, Pilates, Ballet, Kickboxing, and more</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-              Padel Court by Merry Sports
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-              Official Volleyball Court
-            </li>
-          </ul>
-        </div>
-      </div>
-
       {/* Facilities Section with Expandable Cards */}
       <FacilitiesSection facilities={facilities} />
     </div>

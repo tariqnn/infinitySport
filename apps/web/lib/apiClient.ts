@@ -214,263 +214,7 @@ export type PackageResponse = {
   sortOrder: number;
 };
 
-const FALLBACK_FACILITIES: { id: string; name: string; description: string }[] = [
-  { id: 'iba-5x5', name: 'FIBA Approved Court 5x5', description: 'Full-size basketball court meeting FIBA standards for official 5x5 play.' },
-  { id: 'fiba-3x3', name: 'FIBA Approved 3x3 Court', description: 'FIBA-approved half-court for official 3x3 basketball.' },
-  { id: 'multipurpose-hall', name: 'Multipurpose Hall', description: 'Suitable for Yoga, Pilates, Ballet, Kickboxing, and more.' },
-  { id: 'padel-merry', name: 'Padel Court by Merry Sports', description: 'Professional padel court by Merry Sports.' },
-  { id: 'volleyball', name: 'Official Volleyball Court', description: 'Full-size official volleyball court.' },
-];
-
-const FALLBACK_PACKAGES: PackageResponse[] = ([
-  // --- Volleyball ---
-  {
-    id: 'fallback-volleyball',
-    sportType: 'VOLLEYBALL',
-    name: 'Volleyball',
-    description: 'Volleyball training programme open to all ages.',
-    descriptionBullets: [
-      'Sunday, Tuesday, Saturday 7–9 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 100,
-    timeSlots: [{ label: 'Sunday, Tuesday, Saturday 7–9 PM' }],
-    isActive: true,
-    sortOrder: 0,
-  },
-  // --- Boxing ---
-  {
-    id: 'fallback-boxing-juniors',
-    sportType: 'BOXING',
-    name: 'Boxing - Juniors (Age 6–11)',
-    description: 'Boxing fundamentals for ages 6–11.',
-    descriptionBullets: [
-      'Age group: 6–11 years.',
-      'Sunday, Tuesday, Thursday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 80,
-    timeSlots: [{ label: 'Sunday, Tuesday, Thursday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 10,
-  },
-  {
-    id: 'fallback-boxing-youth',
-    sportType: 'BOXING',
-    name: 'Boxing - Youth (Age 12–18)',
-    description: 'Boxing training for ages 12–18.',
-    descriptionBullets: [
-      'Age group: 12–18 years.',
-      'Sunday, Tuesday, Thursday 7–8 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 80,
-    timeSlots: [{ label: 'Sunday, Tuesday, Thursday 7–8 PM' }],
-    isActive: true,
-    sortOrder: 11,
-  },
-  // --- Basketball ---
-  {
-    id: 'fallback-basketball-academy',
-    sportType: 'BASKETBALL',
-    name: 'Basketball Academy (Age 8–11)',
-    description: 'Group academy programme for ages 8–11.',
-    descriptionBullets: [
-      'Age group: 8–11 years.',
-      'Monday, Wednesday, Saturday 5–6 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'FIXED',
-    currentPriceJod: 120,
-    timeSlots: [{ label: 'Monday, Wednesday, Saturday 5–6 PM' }],
-    isActive: true,
-    sortOrder: 20,
-  },
-  {
-    id: 'fallback-basketball-private',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Private Lessons',
-    description: 'One-on-one private basketball coaching.',
-    descriptionBullets: [
-      'Monday, Wednesday, Saturday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday, Saturday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 21,
-  },
-  {
-    id: 'fallback-basketball-small-group-u16',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Small Group U16',
-    description: 'Small-group training for U16 players.',
-    descriptionBullets: [
-      'Monday, Wednesday 7–8 PM.',
-      'Friday 11 AM–12 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday 7–8 PM' }, { label: 'Friday 11 AM–12 PM' }],
-    isActive: true,
-    sortOrder: 22,
-  },
-  {
-    id: 'fallback-basketball-women',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Women',
-    description: 'Basketball sessions for women.',
-    descriptionBullets: [
-      'Monday, Wednesday 8–9 PM.',
-      'Saturday 4–5 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Monday, Wednesday 8–9 PM' }, { label: 'Saturday 4–5 PM' }],
-    isActive: true,
-    sortOrder: 23,
-  },
-  {
-    id: 'fallback-basketball-men',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Men',
-    description: 'Basketball sessions for men.',
-    descriptionBullets: [
-      'Tuesday, Sunday 9–10 PM.',
-      'Thursday 6–7 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Tuesday, Sunday 9–10 PM' }, { label: 'Thursday 6–7 PM' }],
-    isActive: true,
-    sortOrder: 24,
-  },
-  {
-    id: 'fallback-basketball-girls-u16',
-    sportType: 'BASKETBALL',
-    name: 'Basketball - Girls U16',
-    description: 'Basketball sessions for girls under 16.',
-    descriptionBullets: [
-      'Friday, Saturday 12–1 PM.',
-      'Sunday 4–5 PM.',
-    ],
-    sessionsCount: 0,
-    trackingType: 'DAYS',
-    pricingType: 'MANUAL',
-    currentPriceJod: null,
-    timeSlots: [{ label: 'Friday, Saturday 12–1 PM' }, { label: 'Sunday 4–5 PM' }],
-    isActive: true,
-    sortOrder: 25,
-  },
-]).map((pkg) => ({
-  ...pkg,
-  durationMonths: 1,
-  showOnWebsite: true,
-}));
-
-const FALLBACK_COACHES: CoachResponse[] = [
-  {
-    id: 'fallback-coach-samer',
-    name: 'Coach Samer Nino',
-    sport: 'Basketball',
-    description:
-      'Founder of Infinity Sports Academy with extensive national team and club coaching experience focused on youth development.',
-    quote: 'Developing disciplined athletes through modern training systems.',
-    achievements: [
-      'Former assistant coach for Jordan national teams',
-      'Led multiple championship-winning age groups',
-      'Founder of Infinity Sports Academy',
-    ],
-    imageUrl: '/samer.png',
-    isActive: true,
-    order: 1,
-  },
-  {
-    id: 'fallback-coach-naef',
-    name: 'Coach Naef Asfour',
-    sport: 'Basketball',
-    description: 'FIBA-licensed basketball coach specializing in player development, performance optimization, and tactical systems.',
-    achievements: ['FIBA licensed coach', 'Head Coach of Fuhies Women Team', 'Arab Women Champions 2024'],
-    imageUrl: '/naef-asfour.jpeg',
-    isActive: true,
-    order: 2,
-  },
-  {
-    id: 'fallback-coach-wahab',
-    name: 'Coach Abdulwahab Abu Khanfar',
-    sport: 'Volleyball',
-    description: 'Former national team player and founder of Spikers Academy, experienced in youth player development.',
-    achievements: ['Former Jordan national team member', 'Founder of Spikers Academy', 'Premier and First Division competition experience'],
-    imageUrl: '/wahab-abu-khanfar.jpeg',
-    isActive: true,
-    order: 6,
-  },
-  {
-    id: 'fallback-coach-leen',
-    name: 'Coach Leen Al Qassem',
-    sport: 'Volleyball',
-    description: 'Former national team player with physical education background and coaching experience across schools and academies.',
-    achievements: ['Former Jordan national team player', 'Physical education degree', 'FIVB coaching and refereeing certification'],
-    imageUrl: '/leen.jpeg',
-    isActive: true,
-    order: 7,
-  },
-  {
-    id: 'fallback-coach-rahaf',
-    name: 'Coach Rahaf Haimour',
-    sport: 'Volleyball',
-    description: 'Experienced volleyball coach and mentor with strong communication and team leadership skills.',
-    achievements: ['Former Jordan national team player', 'Youth mentorship and professional training experience'],
-    imageUrl: '/rahaf-haimour.jpeg',
-    isActive: true,
-    order: 8,
-  },
-  {
-    id: 'fallback-coach-raghad',
-    name: 'Coach Raghad Haimour',
-    sport: 'Volleyball',
-    description: 'Professional volleyball player and coach with experience preparing athletes for competitions and tournaments.',
-    achievements: ['Coach at Abd Alhammed Sharaf International School', 'Player with Al-Nassr club', 'Jordan national team member'],
-    imageUrl: '/raghad-haimour.jpeg',
-    isActive: true,
-    order: 9,
-  },
-  {
-    id: 'fallback-coach-abdullah',
-    name: 'Coach Abdullah Yahya',
-    sport: 'Volleyball',
-    description: 'National team player and youth coach at Spikers Academy with official FIVB coaching certification.',
-    achievements: ['Jordan men national team player', 'Spikers Academy youth coach', 'FIVB official coaching certificate'],
-    imageUrl: '/abdallah-yahya.jpeg',
-    isActive: true,
-    order: 10,
-  },
-  {
-    id: 'fallback-coach-ayham',
-    name: 'Coach Ayham',
-    sport: 'Volleyball',
-    description: 'Volleyball coach and national-level player committed to youth athlete development.',
-    achievements: ['Jordan men national team player', 'Spikers Academy youth coach'],
-    imageUrl: '/ayham.jpeg',
-    isActive: true,
-    order: 11,
-  },
-];
+const FALLBACK_PACKAGES: PackageResponse[] = [];
 
 type CacheKey = 'packages' | 'coaches' | 'landingContent';
 type CacheStore = {
@@ -717,8 +461,8 @@ export async function fetchCoaches(): Promise<CoachResponse[]> {
   if (fresh) return fresh;
 
   const stale = getStaleCache<CoachResponse[]>('coaches');
-  if (!canUseDb()) return stale || FALLBACK_COACHES;
-  if (!(await canAttemptDatabaseQuery())) return stale || FALLBACK_COACHES;
+  if (!canUseDb()) return stale || [];
+  if (!(await canAttemptDatabaseQuery())) return stale || [];
   try {
     const sql = getNeonSql();
     const landingRows = await sql`SELECT "id","name","sport","description","quote","achievements","imageUrl","isActive","order" FROM "LandingCoach" WHERE "isActive" = true ORDER BY "order" ASC, "createdAt" ASC`;
@@ -746,29 +490,27 @@ export async function fetchCoaches(): Promise<CoachResponse[]> {
       return mappedFromPortal;
     }
 
-    writeCache('coaches', FALLBACK_COACHES);
-    return FALLBACK_COACHES;
+    writeCache('coaches', []);
+    return [];
   } catch (error) {
     noteDatabaseFailure('fetchCoaches', error);
-    return stale || FALLBACK_COACHES;
+    return stale || [];
   }
 }
 
 export async function fetchFacilities(): Promise<FacilityResponse[]> {
-  const fallbackFacilities = FALLBACK_FACILITIES.map((item) => ({ id: item.id, name: item.name, description: item.description }));
-  if (!canUseDb()) return fallbackFacilities;
-  if (!(await canAttemptDatabaseQuery())) return fallbackFacilities;
+  if (!canUseDb()) return [];
+  if (!(await canAttemptDatabaseQuery())) return [];
   try {
     const sql = getNeonSql();
     const rows = await sql`SELECT "id","name","description","imageUrl" FROM "FacilityHighlight" ORDER BY "order" ASC, "createdAt" ASC`;
-    if (rows.length === 0) return fallbackFacilities;
     return rows.map((row) => ({
       id: row.id as string, name: row.name as string, description: (row.description as string) ?? '',
       imageUrl: (row.imageUrl as string) ?? undefined, specs: undefined,
     }));
   } catch (error) {
     noteDatabaseFailure('fetchFacilities', error);
-    return fallbackFacilities;
+    return [];
   }
 }
 
@@ -873,13 +615,15 @@ export function getLandingFallback(): LandingContent {
     offers: [],
     events: [],
     announcements: [],
-    facilityHighlights: FALLBACK_FACILITIES.map((item): LandingFacilityHighlight => ({
-      id: item.id,
-      name: item.name,
-      description: item.description,
-      mediaUrl: undefined,
-      badge: undefined,
-    })),
+    // Keep the homepage's existing presentation fallback separate from the
+    // Facilities page, which now displays database records only.
+    facilityHighlights: [
+      { id: 'iba-5x5', name: 'FIBA Approved Court 5x5', description: 'Full-size basketball court meeting FIBA standards for official 5x5 play.', mediaUrl: undefined, badge: undefined },
+      { id: 'fiba-3x3', name: 'FIBA Approved 3x3 Court', description: 'FIBA-approved half-court for official 3x3 basketball.', mediaUrl: undefined, badge: undefined },
+      { id: 'multipurpose-hall', name: 'Multipurpose Hall', description: 'Suitable for Yoga, Pilates, Ballet, Kickboxing, and more.', mediaUrl: undefined, badge: undefined },
+      { id: 'padel-merry', name: 'Padel Court by Merry Sports', description: 'Professional padel court by Merry Sports.', mediaUrl: undefined, badge: undefined },
+      { id: 'volleyball', name: 'Official Volleyball Court', description: 'Full-size official volleyball court.', mediaUrl: undefined, badge: undefined },
+    ],
     footer: {
       address: 'Shemisani, Princess Alia College',
       phone: '07 9624 4059',
@@ -1050,12 +794,10 @@ async function _fetchLandingContent(): Promise<LandingContent> {
 
     // Map facilities
     const facData = Array.isArray(data.facilities) ? data.facilities as Record<string, unknown>[] : [];
-    const facilityHighlights = facData.length > 0
-      ? facData.map((row): LandingFacilityHighlight => ({
+    const facilityHighlights = facData.length > 0 ? facData.map((row): LandingFacilityHighlight => ({
           id: row.id as string, name: row.name as string, description: (row.description as string) ?? '',
           mediaUrl: undefined, badge: undefined,
-        }))
-      : fallback.facilityHighlights;
+        })) : fallback.facilityHighlights;
 
     // Map footer
     const footerData = data.footer as Record<string, unknown> | null;

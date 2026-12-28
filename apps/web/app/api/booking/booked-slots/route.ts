@@ -109,13 +109,12 @@ export async function GET(request: Request) {
 
   try {
     if (!process.env.DATABASE_URL?.trim()) {
-      const payload: BookedPayload = { booked: {} };
-      return withCacheHeaders(NextResponse.json(payload), false);
+      return NextResponse.json({ error: 'Booking availability is temporarily unavailable.' }, { status: 503 });
     }
     const start = parseAmmanDayStart(startDate);
     const end = parseAmmanDayEnd(endDate);
     if (!start || !end) {
-      return withCacheHeaders(NextResponse.json({ booked: {} }), false);
+      return NextResponse.json({ error: 'Invalid booking date range.' }, { status: 400 });
     }
 
     const pool = getPgPool();
@@ -179,7 +178,12 @@ export async function GET(request: Request) {
         mergeBookedRange(booked, courtType, startTime, endTime);
       }
     } catch (error) {
-      console.warn('[booked-slots] firestore overlay skipped', error);
+      noteDatabaseFailure('booked-slots.firestore', error);
+      console.error('[booked-slots] mobile booking availability unavailable', error);
+      return NextResponse.json(
+        { error: 'Booking availability could not be checked.' },
+        { status: 503 },
+      );
     }
 
     const payload: BookedPayload = { booked };
@@ -189,7 +193,6 @@ export async function GET(request: Request) {
     noteDatabaseFailure('booked-slots.GET', error);
     console.error('[booked-slots] error', error);
     if (cached) return withCacheHeaders(NextResponse.json(cached.payload), true);
-    const payload: BookedPayload = { booked: {} };
-    return withCacheHeaders(NextResponse.json(payload), false);
+    return NextResponse.json({ error: 'Booking availability could not be checked.' }, { status: 503 });
   }
 }

@@ -464,6 +464,7 @@ async function handlePost(resource: string, body: JsonBody) {
         currentPriceJod,
         timeSlots: hasOwn(body, 'timeSlots') ? (body.timeSlots as object) : undefined,
         isActive: toBoolean(body.isActive, true),
+        showOnWebsite: toBoolean(body.showOnWebsite, true),
         sortOrder: Math.max(0, toInteger(body.sortOrder, 0)),
       },
     });
@@ -827,6 +828,7 @@ async function handlePatch(resource: string, id: string | null, body: JsonBody) 
     }
     if (hasOwn(body, 'timeSlots')) data.timeSlots = body.timeSlots as object;
     if (hasOwn(body, 'isActive')) data.isActive = toBoolean(body.isActive, true);
+    if (hasOwn(body, 'showOnWebsite')) data.showOnWebsite = toBoolean(body.showOnWebsite, true);
     if (hasOwn(body, 'sortOrder')) data.sortOrder = Math.max(0, toInteger(body.sortOrder, 0));
 
     // If name changed, cascade to PackageRegistration records

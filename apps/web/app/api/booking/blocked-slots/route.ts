@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getPgPool } from '../../../../lib/pg';
 import { noteDatabaseFailure } from '../../../../lib/dbGuard';
+import { parseAmmanDayEnd, parseAmmanDayStart } from '../../../../../../lib/ammanTime';
 
 type BlockedPayload = { blocked: Record<string, Record<string, string[]>> };
 type CacheEntry = { expiresAt: number; payload: BlockedPayload };
@@ -50,17 +51,16 @@ export async function GET(request: Request) {
 
   try {
     if (!process.env.DATABASE_URL?.trim()) {
-      const payload: BlockedPayload = { blocked: {} };
-      return withCacheHeaders(NextResponse.json(payload), false);
+      return NextResponse.json({ error: 'Booking availability is temporarily unavailable.' }, { status: 503 });
     }
     const pool = getPgPool();
     let rows: Array<{ dayOfWeek: string; courtType: string; time: string; isBlocked: boolean }> = [];
     if (date) {
-      const d = new Date(date);
-      const start = new Date(d);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(d);
-      end.setHours(23, 59, 59, 999);
+      const start = parseAmmanDayStart(date);
+      const end = parseAmmanDayEnd(date);
+      if (!start || !end) {
+        return NextResponse.json({ error: 'Invalid booking date.' }, { status: 400 });
+      }
 
       const result = await pool.query<{
         dayOfWeek: string;
@@ -101,7 +101,6 @@ export async function GET(request: Request) {
     noteDatabaseFailure('blocked-slots.GET', error);
     console.error('[blocked-slots] error', error);
     if (cached) return withCacheHeaders(NextResponse.json(cached.payload), true);
-    const payload: BlockedPayload = { blocked: {} };
-    return withCacheHeaders(NextResponse.json(payload), false);
+    return NextResponse.json({ error: 'Booking availability could not be checked.' }, { status: 503 });
   }
 }

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { isValidPhoneNumber } from '../../lib/phoneValidation';
 import { useLanguage } from '../_components/LanguageProvider';
 import { tr } from '../../lib/translations';
+import { addDaysToDateKey, ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeKey } from '../../../../lib/ammanTime';
 
 type CourtType = 'Basketball AC' | 'Basketball 3x3' | 'Padel' | 'Volleyball';
 
@@ -47,12 +48,7 @@ const generateTimeSlots = () => {
 
 const TIME_SLOTS = generateTimeSlots();
 
-const dayKey = (dateStr: string) => {
-  // dateStr is YYYY-MM-DD; treat as local date
-  const [y, m, d] = dateStr.split('-').map((n) => Number(n));
-  const date = new Date(y, (m ?? 1) - 1, d ?? 1);
-  return date.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
-};
+const dayKey = (dateStr: string) => ammanWeekdayKey(dateStr);
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map((n) => Number(n));
@@ -86,16 +82,6 @@ const formatSlotLabel = (hhmm: string, lang: 'en' | 'ar') => {
   const isPm = hour >= 12;
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${hour12}:00 ${isPm ? tr(lang, 'booking_pm') : tr(lang, 'booking_am')}`;
-};
-
-// Fallback when API fails: these slots are blocked. Admin can override via Booking Availability.
-// Includes basketball academy: Little Kobes (Sat/Mon/Wed 17:00, Fri 10:00), Ballers & Hoopers (18:00, Fri 11:00), Warriors (19:00, Fri 12:00).
-const FALLBACK_BLOCKED: Record<string, Partial<Record<CourtType, string[]>>> = {
-  MONDAY: { 'Basketball AC': ['17:00', '18:00', '19:00'], Volleyball: ['19:00'] },
-  WEDNESDAY: { 'Basketball AC': ['17:00', '18:00', '19:00'] },
-  FRIDAY: { 'Basketball AC': ['10:00', '11:00', '12:00', '22:00', '23:00', '00:00'] },
-  SATURDAY: { 'Basketball AC': ['17:00', '18:00', '19:00'], Volleyball: ['15:00', '16:00'] },
-  SUNDAY: { Volleyball: ['15:00', '16:00'] },
 };
 
 const isBlockedSlot = (
@@ -138,8 +124,10 @@ const isRangeBlockedOrBooked = (
 
 export function BookingForm() {
   const { language } = useLanguage();
-  const [blocked, setBlocked] = useState<Record<string, Partial<Record<CourtType, string[]>>>>(FALLBACK_BLOCKED);
+  const [blocked, setBlocked] = useState<Record<string, Partial<Record<CourtType, string[]>>>>({});
   const [booked, setBooked] = useState<Record<string, Partial<Record<CourtType, string[]>>>>({});
+  const [availabilityStatus, setAvailabilityStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [availabilityMessage, setAvailabilityMessage] = useState('');
   const [selectedCourt, setSelectedCourt] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
@@ -157,35 +145,37 @@ export function BookingForm() {
   const phone = `${phoneCountry}${phoneDigits}`;
 
   useEffect(() => {
-    if (!selectedDate || !selectedCourt) return;
-
-    const url = selectedDate ? `/api/booking/blocked-slots?date=${encodeURIComponent(selectedDate)}` : '/api/booking/blocked-slots';
-    const controller = new AbortController();
-
-    fetch(url, { signal: controller.signal })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.blocked && typeof d.blocked === 'object' && Object.keys(d.blocked).length > 0) setBlocked(d.blocked);
-      })
-      .catch(() => {});
-
-    return () => controller.abort();
-  }, [selectedDate, selectedCourt]);
-
-  const fetchBookedForDate = (date: string, signal?: AbortSignal) => {
-    fetch(`/api/booking/booked-slots?startDate=${date}&endDate=${date}`, { signal })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.booked && typeof d.booked === 'object') setBooked(d.booked);
-      })
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    if (!selectedDate || !selectedCourt) return;
+    if (!selectedDate || !selectedCourt) {
+      setAvailabilityStatus('idle');
+      setBlocked({});
+      setBooked({});
+      return;
+    }
 
     const controller = new AbortController();
-    fetchBookedForDate(selectedDate, controller.signal);
+    setAvailabilityStatus('loading');
+    setAvailabilityMessage('');
+    setBlocked({});
+    setBooked({});
+
+    Promise.all([
+      fetch(`/api/booking/blocked-slots?date=${encodeURIComponent(selectedDate)}`, { signal: controller.signal, cache: 'no-store' }),
+      fetch(`/api/booking/booked-slots?startDate=${encodeURIComponent(selectedDate)}&endDate=${encodeURIComponent(selectedDate)}`, { signal: controller.signal, cache: 'no-store' }),
+    ])
+      .then(async ([blockedResponse, bookedResponse]) => {
+        if (!blockedResponse.ok || !bookedResponse.ok) {
+          throw new Error('Booking availability is temporarily unavailable. Please try again shortly.');
+        }
+        const [blockedData, bookedData] = await Promise.all([blockedResponse.json(), bookedResponse.json()]);
+        setBlocked(blockedData?.blocked && typeof blockedData.blocked === 'object' ? blockedData.blocked : {});
+        setBooked(bookedData?.booked && typeof bookedData.booked === 'object' ? bookedData.booked : {});
+        setAvailabilityStatus('ready');
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setAvailabilityStatus('error');
+        setAvailabilityMessage(error instanceof Error ? error.message : 'Could not check booking availability.');
+      });
 
     return () => controller.abort();
   }, [selectedDate, selectedCourt]);
@@ -197,11 +187,8 @@ export function BookingForm() {
   ];
 
   // Get today's date in YYYY-MM-DD format
-  const today = new Date().toISOString().split('T')[0];
-  // Get date 30 days from now
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + 30);
-  const maxDateStr = maxDate.toISOString().split('T')[0];
+  const today = formatAmmanDateKey(new Date());
+  const maxDateStr = addDaysToDateKey(today, 30);
 
   // Filter out past time slots for today and apply day-specific restrictions
   const getAvailableTimeSlots = () => {
@@ -227,8 +214,7 @@ export function BookingForm() {
     
     // If it's today, also filter out past time slots
     if (selectedDate === today) {
-      const now = new Date();
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const currentMinutes = toMinutes(formatAmmanTimeKey(new Date()));
       availableSlots = availableSlots.filter(slot => {
         // Allow selecting the next slot if we're already past it
         return toMinutes(slot) > currentMinutes;
@@ -256,6 +242,12 @@ export function BookingForm() {
     if (!selectedCourt || !selectedDate || !selectedTime || !name || !email || !phoneDigits || !selectedDuration) {
       setSubmitStatus('error');
       setSubmitMessage('Please fill in all required fields.');
+      setIsSubmitting(false);
+      return;
+    }
+    if (availabilityStatus !== 'ready') {
+      setSubmitStatus('error');
+      setSubmitMessage(availabilityMessage || 'Wait for availability to finish loading before booking.');
       setIsSubmitting(false);
       return;
     }
@@ -308,7 +300,6 @@ export function BookingForm() {
 
       setSubmitStatus('success');
       setSubmitMessage(tr(language, 'booking_success_email'));
-      fetchBookedForDate(selectedDate);
       // Reset form
       setSelectedCourt('');
       setSelectedDate('');
@@ -423,8 +414,8 @@ export function BookingForm() {
                       if (full) return;
                       setSelectedTime(time);
                     }}
-                    disabled={full || !selectedCourt}
-                    title={!selectedCourt ? tr(language, 'booking_select_court_first') : full ? tr(language, 'booking_always_full_tooltip') : ''}
+                    disabled={full || !selectedCourt || availabilityStatus !== 'ready'}
+                    title={!selectedCourt ? tr(language, 'booking_select_court_first') : availabilityStatus !== 'ready' ? availabilityMessage || 'Checking availability…' : full ? tr(language, 'booking_always_full_tooltip') : ''}
                     className={`rounded-lg border-2 px-3 py-2 text-sm font-medium transition-all ${
                       !selectedCourt
                         ? 'border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed'
@@ -440,8 +431,14 @@ export function BookingForm() {
                 );
               })}
             </div>
+            {selectedCourt && availabilityStatus === 'loading' && (
+              <p role="status" className="mt-3 text-sm text-gray-500">Checking live availability…</p>
+            )}
+            {selectedCourt && availabilityStatus === 'error' && (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityMessage}</p>
+            )}
             {getTimeSlotsForDuration().length === 0 && (
-              <p className="mt-2 text-sm text-gray-500">{tr(language, 'booking_no_slots_today')}</p>
+              availabilityStatus === 'ready' ? <p className="mt-2 text-sm text-gray-500">{tr(language, 'booking_no_slots_today')}</p> : null
             )}
           </div>
         )}
@@ -558,6 +555,7 @@ export function BookingForm() {
             type="submit"
             disabled={
               isSubmitting ||
+              availabilityStatus !== 'ready' ||
               !selectedCourt ||
               !selectedDate ||
               !selectedTime ||

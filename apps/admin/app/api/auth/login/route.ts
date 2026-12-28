@@ -6,12 +6,12 @@ import {
   createAdminSession,
   verifyAdminCredentials,
 } from "../../../../lib/authSession";
+import { hasSameRequestOrigin } from "../../../../lib/requestOrigin";
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin) {
+  if (!hasSameRequestOrigin(request)) {
     return NextResponse.json({ error: "Request rejected" }, { status: 403 });
   }
   if (!adminAuthConfigured()) {

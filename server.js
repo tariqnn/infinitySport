@@ -1,7 +1,34 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const next = require('next');
+
+// Hostinger serves portal and admin from separate subdomains but runs the
+// repository-root entry file for both. Route to the matching standalone build
+// when that app's private auth configuration is present; keep the main site
+// startup below as the default for infinitysportsjo.com.
+function startHostingerStandaloneApp() {
+  const appName = process.env.ADMIN_AUTH_SECRET
+    ? 'admin'
+    : process.env.PORTAL_AUTH_SECRET
+      ? 'portal'
+      : null;
+
+  if (!appName) return false;
+
+  const appEntry = path.join(__dirname, 'hostinger-output', 'server.js');
+  if (!fs.existsSync(appEntry)) {
+    throw new Error(`Hostinger ${appName} standalone entry was not found: ${appEntry}`);
+  }
+
+  console.log(`Starting Hostinger ${appName} standalone application`);
+  require(appEntry);
+  return true;
+}
+
+if (startHostingerStandaloneApp()) {
+  // The generated standalone entry starts and owns the HTTP server.
+} else {
+  const next = require('next');
 
 function resolveNextAppDir() {
   const monorepoWebDir = path.join(__dirname, 'apps', 'web');
@@ -69,3 +96,4 @@ app
     console.error('Failed to start Next server:', error);
     process.exit(1);
   });
+}

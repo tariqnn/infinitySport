@@ -135,12 +135,7 @@ export default function ReceiptPrintPage() {
         </div>
 
         <div
-          className="print-document a4-sheet mx-auto rounded-2xl border border-ui-border bg-white shadow-[0_18px_60px_rgba(15,23,42,0.12)]"
-          style={{
-            width: "210mm",
-            minHeight: "297mm",
-            padding: "16mm",
-          }}
+          className="print-document a4-sheet mx-auto min-h-[297mm] w-full max-w-[210mm] rounded-2xl border border-ui-border bg-white p-5 shadow-[0_18px_60px_rgba(15,23,42,0.12)] sm:p-8 md:p-[16mm]"
         >
           {loading ? (
             <div className="text-sm text-ui-textMuted">Loading…</div>
@@ -150,11 +145,13 @@ export default function ReceiptPrintPage() {
             <div className="text-sm text-ui-textMuted">Receipt not found.</div>
           ) : (
             <div className="text-ui-textPrimary">
-              {/* Header */}
+              <div className="mb-6 h-1.5 w-20 rounded-full bg-gradient-to-r from-[#003DA5] to-[#25c8c0]" />
               <div className="flex items-start justify-between gap-6">
                 <LogoBlock />
                 <div className="text-right">
-                  <div className="text-3xl font-extrabold tracking-wide text-ui-textPrimary">RECEIPT</div>
+                  <div className="text-xs font-bold uppercase tracking-[.22em] text-ui-textMuted">Payment receipt</div>
+                  <div className="mt-1 text-xl font-bold text-ui-textPrimary sm:text-2xl">{receipt.receiptId}</div>
+                  <span className="mt-3 inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-800">Paid</span>
                 </div>
               </div>
 
@@ -215,29 +212,23 @@ export default function ReceiptPrintPage() {
                     </div>
                   ) : null}
                 </div>
-                <div className="mt-4">
-                  <div className="text-ui-textMuted text-sm">Private Note</div>
-                  <div className="mt-1 whitespace-pre-wrap text-sm text-ui-textPrimary">
-                    {receipt.privateNote || "—"}
-                  </div>
-                </div>
               </div>
 
               {/* Items */}
               <div className="mt-8">
                 <table className="w-full border-collapse overflow-hidden rounded-xl border border-ui-border text-sm">
                   <thead>
-                    <tr className="bg-[#003DA5] text-white">
-                      <th className="px-4 py-3 text-left font-bold">Description</th>
-                      <th className="px-4 py-3 text-right font-bold">Amount</th>
+                    <tr className="bg-[#0b2454] text-white">
+                      <th className="px-3 py-3 text-left text-xs font-bold uppercase tracking-wide sm:px-4">Description</th>
+                      <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide sm:px-4">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr className="border-t border-ui-border">
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3 sm:px-4">
                         Registration payment — {receipt.packageName || receipt.registration?.packageName || "Program"}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold">{formatMoneyJod(computed.amountPaid)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums sm:px-4">{formatMoneyJod(computed.amountPaid)}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -261,17 +252,17 @@ export default function ReceiptPrintPage() {
                     </>
                   )}
                   <div className="mt-2 h-px w-full bg-ui-border" />
-                  <div className="flex items-center justify-between gap-6 text-base">
+                  <div className="flex items-center justify-between gap-6 rounded-xl bg-[#0b2454] px-4 py-3 text-base text-white">
                     <span className="font-bold">Total Paid</span>
-                    <span className="font-extrabold">{formatMoneyJod(computed.amountPaid)}</span>
+                    <span className="font-extrabold tabular-nums">{formatMoneyJod(computed.amountPaid)}</span>
                   </div>
                 </div>
               </div>
 
               {/* Footer */}
-              <div className="mt-12 text-center">
+              <div className="mt-12 border-t border-ui-border pt-5 text-center">
                 <div className="text-sm font-semibold text-ui-textPrimary">Thank you for your payment.</div>
-                <div className="mt-1 text-xs text-ui-textMuted">Infinity Sport · +962 · infinitysports.jo</div>
+                <div className="mt-1 text-xs text-ui-textMuted">Infinity Sport · Thank you for supporting your athlete.</div>
               </div>
             </div>
           )}

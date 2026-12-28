@@ -2,9 +2,11 @@
 
 import { ReactNode } from "react";
 import clsx from "clsx";
+import { useRouter } from "next/navigation";
 import {
   Bars3Icon,
   BellIcon,
+  ArrowRightOnRectangleIcon,
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 
@@ -15,6 +17,13 @@ export function PortalTopbar({
   onOpenSidebar?: () => void;
   rightSlot?: ReactNode;
 }) {
+  const router = useRouter();
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST", cache: "no-store" }).catch(() => undefined);
+    router.replace("/login");
+    router.refresh();
+  }
+
   return (
     <header className="portal-topbar sticky top-0 z-30">
       <div className="flex h-[80px] items-center gap-4 px-5 md:px-7">
@@ -51,6 +60,16 @@ export function PortalTopbar({
             Workspace:
             <span className="ml-1.5 font-extrabold text-ui-textPrimary">InfinitySports</span>
           </p>
+          <button
+            type="button"
+            onClick={signOut}
+            className="portal-icon-button inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-ui-textPrimary"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <ArrowRightOnRectangleIcon className="h-5 w-5" />
+            <span className="hidden sm:inline">Sign out</span>
+          </button>
         </div>
       </div>
     </header>

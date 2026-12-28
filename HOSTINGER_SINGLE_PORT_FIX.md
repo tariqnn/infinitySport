@@ -24,7 +24,7 @@ This runs: `npm --workspace apps/web run start`
 ### Environment Variables (Production):
 ```
 NODE_ENV=production
-DATABASE_URL=postgresql://neondb_owner:npg_nZdJDv0WuIx7@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require
+DATABASE_URL=postgresql://<user>:<password>@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require
 LANDING_ORIGIN=https://infinitysportsjo.com
 ```
 

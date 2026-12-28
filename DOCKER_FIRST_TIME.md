@@ -134,7 +134,7 @@ To run Admin and Portal:
 1. Install **Node.js** (see [CLIENT_SETUP.md](CLIENT_SETUP.md) – “What to Download”).
 2. In the **project root**, create a file named **`.env`** with this inside:
    ```env
-   DATABASE_URL="postgresql://infinity:infinity@localhost:5432/infinity_sports"
+   DATABASE_URL="postgresql://<user>:<password>@localhost:5432/infinity_sports"
    NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
    ```
 3. In a terminal (in the project folder) run:

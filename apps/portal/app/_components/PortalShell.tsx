@@ -12,6 +12,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const contentRef = useRef<HTMLDivElement>(null);
   const previousPath = useRef(pathname);
+  const isLoginPage = pathname === "/login";
   const isReceiptPage = pathname?.startsWith("/receipts/");
   const isInvoicePage = pathname?.startsWith("/invoices/");
 
@@ -64,6 +65,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
       </div>
     );
   }, [mobileOpen]);
+
+  if (isLoginPage) return <>{children}</>;
 
   if (isReceiptPage || isInvoicePage) {
     return <div className="min-h-screen print-document bg-white">{children}</div>;

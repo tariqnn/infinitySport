@@ -19,7 +19,7 @@ All apps read/write directly to the same Neon Postgres database through Prisma.
 Create `.env` in repo root:
 
 ```bash
-DATABASE_URL="postgresql://user:password@host:5432/database?sslmode=require"
+DATABASE_URL="postgresql://<user>:<password>@host:5432/database?sslmode=require"
 ```
 
 ## Install

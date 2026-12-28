@@ -79,7 +79,7 @@ Set these in Hostinger's Environment Variables section:
 
 ```env
 NODE_ENV=production
-DATABASE_URL=postgresql://user:password@host:5432/database?sslmode=require
+DATABASE_URL=postgresql://<user>:<password>@host:5432/database?sslmode=require
 API_PORT=4000
 API_RUNNING_LOCALLY=true
 NEXT_PUBLIC_API_SAME_DOMAIN=true

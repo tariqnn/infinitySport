@@ -85,7 +85,7 @@ With the API and database running in Docker:
 1. Install **Node.js** (see [CLIENT_SETUP.md](CLIENT_SETUP.md) section 1).
 2. In the project root, create a **`.env`** file with:
    ```env
-   DATABASE_URL="postgresql://infinity:infinity@localhost:5432/infinity_sports"
+   DATABASE_URL="postgresql://<user>:<password>@localhost:5432/infinity_sports"
    NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
    ```
    (This matches the database and API from `docker-compose.yml`.)
@@ -129,7 +129,7 @@ You can run **only the API** in Docker and use **Neon** as the database:
 1. Create a database at [https://neon.tech](https://neon.tech) and copy the connection string.
 2. Create a file **`.env`** in the project root with:
    ```env
-   DATABASE_URL="postgresql://user:password@host/db?sslmode=require"
+   DATABASE_URL="postgresql://<user>:<password>@host/db?sslmode=require"
    ```
 3. Run only the API with Docker, and pass your `.env`:
    ```bash

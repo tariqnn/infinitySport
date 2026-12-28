@@ -103,19 +103,13 @@ export default function InvoicePrintPage() {
     if (!invoice) return null;
 
     const items = Array.isArray(invoice.lineItems) ? invoice.lineItems : [];
-    const subtotal =
-      invoice.subtotal ??
-      items.reduce((sum, item) => sum + Number(item?.lineTotal || 0), 0) ??
-      invoice.amount ??
-      0;
+    const itemSubtotal = items.reduce((sum, item) => sum + Number(item?.lineTotal || 0), 0);
+    const subtotal = invoice.subtotal ?? (items.length ? itemSubtotal : Number(invoice.amount || 0));
     const tax = Number(invoice.tax || 0);
     const discount = Number(invoice.discount || 0);
     const total = Number(invoice.amount ?? subtotal + tax - discount);
     const amountPaid = Number(invoice.amountPaid || 0);
     const remaining = Math.max(0, total - amountPaid);
-    const headlineAmount = amountPaid > 0 ? amountPaid : total;
-    const headlineLabel = amountPaid > 0 ? "Amount Paid" : "Amount Due";
-
     return {
       items,
       subtotal,
@@ -124,8 +118,6 @@ export default function InvoicePrintPage() {
       total,
       amountPaid,
       remaining,
-      headlineAmount,
-      headlineLabel,
     };
   }, [invoice]);
 
@@ -184,12 +176,7 @@ export default function InvoicePrintPage() {
         </div>
 
         <div
-          className="print-document a4-sheet mx-auto rounded-2xl border border-ui-border bg-white shadow-[0_18px_60px_rgba(15,23,42,0.12)]"
-          style={{
-            width: "210mm",
-            minHeight: "297mm",
-            padding: "16mm",
-          }}
+          className="print-document a4-sheet mx-auto min-h-[297mm] w-full max-w-[210mm] rounded-2xl border border-ui-border bg-white p-5 shadow-[0_18px_60px_rgba(15,23,42,0.12)] sm:p-8 md:p-[16mm]"
         >
           {loading ? (
             <div className="text-sm text-ui-textMuted">Loading...</div>
@@ -199,10 +186,13 @@ export default function InvoicePrintPage() {
             <div className="text-sm text-ui-textMuted">Invoice not found.</div>
           ) : (
             <div className="text-ui-textPrimary">
+              <div className="mb-6 h-1.5 w-20 rounded-full bg-gradient-to-r from-[#003DA5] to-[#25c8c0]" />
               <div className="flex items-start justify-between gap-6">
                 <LogoBlock />
                 <div className="text-right">
-                  <div className="text-3xl font-extrabold tracking-wide text-ui-textPrimary">INVOICE</div>
+                  <div className="text-xs font-bold uppercase tracking-[.22em] text-ui-textMuted">Invoice</div>
+                  <div className="mt-1 text-xl font-bold text-ui-textPrimary sm:text-2xl">{invoice.number || "Invoice"}</div>
+                  <span className="mt-3 inline-flex rounded-full border border-ui-border bg-slate-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-ui-textPrimary">{invoice.status || "Issued"}</span>
                 </div>
               </div>
 
@@ -232,11 +222,9 @@ export default function InvoicePrintPage() {
                 </div>
 
                 <div className="text-right">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ui-textMuted">
-                    {computed.headlineLabel}
-                  </div>
-                  <div className="mt-1 text-3xl font-extrabold text-ui-textPrimary">
-                    {formatMoney(computed.headlineAmount, invoice.currency || "JOD")}
+                  <div className="text-xs font-semibold uppercase tracking-wide text-ui-textMuted">Balance Due</div>
+                  <div className="mt-1 text-3xl font-extrabold tabular-nums text-ui-textPrimary">
+                    {formatMoney(computed.remaining, invoice.currency || "JOD")}
                   </div>
                 </div>
               </div>
@@ -265,27 +253,21 @@ export default function InvoicePrintPage() {
                     </span>
                   </div>
                 </div>
-                <div className="mt-4">
-                  <div className="text-sm text-ui-textMuted">Private Note</div>
-                  <div className="mt-1 whitespace-pre-wrap text-sm text-ui-textPrimary">
-                    {invoice.note || invoice.notes || "-"}
-                  </div>
-                </div>
               </div>
 
               <div className="mt-8">
                 <table className="w-full border-collapse overflow-hidden rounded-xl border border-ui-border text-sm">
                   <thead>
-                    <tr className="bg-[#003DA5] text-white">
-                      <th className="px-4 py-3 text-left font-bold">Description</th>
-                      <th className="px-4 py-3 text-right font-bold">Amount</th>
+                    <tr className="bg-[#0b2454] text-white">
+                      <th className="px-3 py-3 text-left text-xs font-bold uppercase tracking-wide sm:px-4">Description</th>
+                      <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide sm:px-4">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {computed.items.length > 0 ? (
                       computed.items.map((item, index) => (
                         <tr key={`${item.description || "item"}-${index}`} className="border-t border-ui-border">
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3 sm:px-4">
                             <div>{item.description || invoice.meta?.descriptionText || "Invoice item"}</div>
                             {item.quantity && item.quantity > 1 ? (
                               <div className="mt-1 text-xs text-ui-textMuted">
@@ -293,15 +275,15 @@ export default function InvoicePrintPage() {
                               </div>
                             ) : null}
                           </td>
-                          <td className="px-4 py-3 text-right font-semibold">
+                          <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums sm:px-4">
                             {formatMoney(item.lineTotal || 0, invoice.currency || "JOD")}
                           </td>
                         </tr>
                       ))
                     ) : (
                       <tr className="border-t border-ui-border">
-                        <td className="px-4 py-3">{invoice.meta?.descriptionText || "Invoice item"}</td>
-                        <td className="px-4 py-3 text-right font-semibold">
+                        <td className="px-3 py-3 sm:px-4">{invoice.meta?.descriptionText || "Invoice item"}</td>
+                        <td className="px-3 py-3 text-right font-semibold tabular-nums sm:px-4">
                           {formatMoney(computed.total, invoice.currency || "JOD")}
                         </td>
                       </tr>
@@ -314,45 +296,40 @@ export default function InvoicePrintPage() {
                 <div className="w-full max-w-[320px] space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-6">
                     <span className="text-ui-textMuted">Subtotal</span>
-                    <span className="font-semibold">{formatMoney(computed.subtotal, invoice.currency || "JOD")}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(computed.subtotal, invoice.currency || "JOD")}</span>
                   </div>
                   {computed.tax > 0 ? (
                     <div className="flex items-center justify-between gap-6">
                       <span className="text-ui-textMuted">Tax</span>
-                      <span className="font-semibold">{formatMoney(computed.tax, invoice.currency || "JOD")}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(computed.tax, invoice.currency || "JOD")}</span>
                     </div>
                   ) : null}
                   {computed.discount > 0 ? (
                     <div className="flex items-center justify-between gap-6">
                       <span className="text-ui-textMuted">Discount</span>
-                      <span className="font-semibold">- {formatMoney(computed.discount, invoice.currency || "JOD")}</span>
+                    <span className="font-semibold tabular-nums">− {formatMoney(computed.discount, invoice.currency || "JOD")}</span>
                     </div>
                   ) : null}
                   <div className="flex items-center justify-between gap-6">
                     <span className="text-ui-textMuted">Paid</span>
-                    <span className="font-semibold">{formatMoney(computed.amountPaid, invoice.currency || "JOD")}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(computed.amountPaid, invoice.currency || "JOD")}</span>
                   </div>
                   <div className="flex items-center justify-between gap-6">
                     <span className="text-ui-textMuted">Remaining</span>
-                    <span className="font-semibold">{formatMoney(computed.remaining, invoice.currency || "JOD")}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(computed.remaining, invoice.currency || "JOD")}</span>
                   </div>
                   <div className="mt-2 h-px w-full bg-ui-border" />
-                  <div className="flex items-center justify-between gap-6 text-base">
-                    <span className="font-bold">{computed.amountPaid > 0 ? "Total Paid" : "Total Due"}</span>
-                    <span className="font-extrabold">
-                      {formatMoney(
-                        computed.amountPaid > 0 ? computed.amountPaid : computed.total,
-                        invoice.currency || "JOD",
-                      )}
-                    </span>
+                  <div className="flex items-center justify-between gap-6 rounded-xl bg-[#0b2454] px-4 py-3 text-base text-white">
+                    <span className="font-bold">Balance Due</span>
+                    <span className="font-extrabold tabular-nums">{formatMoney(computed.remaining, invoice.currency || "JOD")}</span>
                   </div>
                 </div>
               </div>
 
               <div className="mt-12 text-center">
-                <div className="text-sm font-semibold text-ui-textPrimary">Thank you for your business.</div>
+                <div className="text-sm font-semibold text-ui-textPrimary">Thank you for choosing Infinity Sport.</div>
                 <div className="mt-1 text-xs text-ui-textMuted">
-                  {invoice.companyName || "Infinity Sport"} | {invoice.companyPhone || "+962"} | infinitysports.jo
+                  Questions? Contact {invoice.companyEmail || invoice.companyPhone || "Infinity Sport"}
                 </div>
               </div>
             </div>

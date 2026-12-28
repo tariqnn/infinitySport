@@ -4114,10 +4114,6 @@ async function getInvoicePdf(id: string) {
     lines.push(`${description}: ${row.currency} ${lineTotal}`);
   }
 
-  if (row.note) {
-    lines.push(`Note: ${row.note}`);
-  }
-
   const pdf = buildSimpleReceiptPdf(lines);
   return new NextResponse(new Uint8Array(pdf), {
     status: 200,

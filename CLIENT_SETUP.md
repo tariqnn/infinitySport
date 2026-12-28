@@ -71,7 +71,7 @@ You can also use Notepad or another editor; you just need a **terminal** to run 
 3. Click **“Create a project”** (e.g. name it “infinity-sports”).
 4. After the project is created, you’ll see a **connection string** that looks like:
    ```text
-   postgresql://user:password@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require
+   postgresql://<user>:<password>@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require
    ```
 5. **Copy** that string. You will paste it into the project’s `.env` file as `DATABASE_URL` (see section 3 in this guide).
 
@@ -118,7 +118,7 @@ Put this inside (replace the database URL with your real one):
 
 ```env
 # Database – REQUIRED. Use your Neon or PostgreSQL connection string.
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require"
+DATABASE_URL="postgresql://<user>:<password>@HOST:5432/DATABASE?sslmode=require"
 
 # API (optional – these are the defaults)
 PORT=4000

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from 'next/link';
-import { ArrowUpRight, ExternalLink, Menu, Search } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { ArrowUpRight, ExternalLink, LogOut, Menu, Search } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 
 const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_ORIGIN ?? 'http://localhost:3000';
 
@@ -30,8 +30,15 @@ function getPageHint(pathname: string): string {
 
 export function AdminTopbar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
   const pageTitle = formatPageTitle(pathname);
   const pageHint = getPageHint(pathname);
+
+  async function signOut() {
+    await fetch('/api/auth/logout', { method: 'POST', cache: 'no-store' }).catch(() => undefined);
+    router.replace('/login');
+    router.refresh();
+  }
 
   return (
     <header className="sticky top-0 z-30 flex h-[80px] items-center justify-between gap-4 border-b-2 border-[var(--border-muted)] bg-white px-5 sm:px-7">
@@ -67,6 +74,10 @@ export function AdminTopbar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
           <span className="hidden sm:inline">View Website</span>
           <ExternalLink className="h-5 w-5" />
         </Link>
+        <button type="button" onClick={signOut} className="btn-secondary inline-flex h-11 items-center gap-2" aria-label="Sign out" title="Sign out">
+          <span className="hidden sm:inline">Sign out</span>
+          <LogOut className="h-5 w-5" />
+        </button>
       </div>
     </header>
   );

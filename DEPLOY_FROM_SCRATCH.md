@@ -96,7 +96,7 @@ NODE_ENV=production
 ```
 
 ```env
-DATABASE_URL=postgresql://user:password@host:5432/database?sslmode=require
+DATABASE_URL=postgresql://<user>:<password>@host:5432/database?sslmode=require
 ```
 *(Replace with your actual Neon/Postgres connection string)*
 

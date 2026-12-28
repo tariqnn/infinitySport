@@ -30,9 +30,9 @@ Add them in this order:
 
 ### 2. DATABASE_URL
 - **Variable Name:** `DATABASE_URL`
-- **Value:** `postgresql://user:password@host:5432/database?sslmode=require`
+- **Value:** `postgresql://<user>:<password>@host:5432/database?sslmode=require`
   - ⚠️ **Replace with your actual Neon/Postgres connection string**
-  - Example: `postgresql://username:password@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require`
+  - Example: `postgresql://<user>:<password>@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require`
 - Click **"Add"**
 
 ---
@@ -110,7 +110,7 @@ If you don't have your database connection string:
 2. Select your project
 3. Go to "Connection Details"
 4. Copy the connection string
-5. It should look like: `postgresql://user:pass@host/db?sslmode=require`
+5. It should look like: `postgresql://<user>:<password>@host/db?sslmode=require`
 
 ---
 

@@ -14,7 +14,7 @@ Follow these steps to get your database working:
 
 3. **Get your connection string**:
    - After creating the project, you'll see a connection string
-   - It looks like: `postgresql://username:password@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require`
+   - It looks like: `postgresql://<user>:<password>@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require`
    - **Copy this connection string** - you'll need it in the next step
 
 ## Step 2: Set Up Environment Variables
@@ -27,7 +27,7 @@ Follow these steps to get your database working:
 2. **Add your environment variables** to the `.env` file:
    ```env
    # Database - Replace with your Neon connection string
-   DATABASE_URL="postgresql://username:password@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require"
+   DATABASE_URL="postgresql://<user>:<password>@ep-xxx-xxx.region.aws.neon.tech/dbname?sslmode=require"
 
    # API Configuration
    PORT=4000

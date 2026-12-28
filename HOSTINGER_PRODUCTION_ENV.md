@@ -10,7 +10,7 @@ For production, set **API_BASE_URL** (or NEXT_PUBLIC_API_BASE_URL) to your deplo
 
 ### 2. DATABASE_URL
 - **Variable Name:** `DATABASE_URL`
-- **Value:** `postgresql://neondb_owner:npg_nZdJDv0WuIx7@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require`
+- **Value:** `postgresql://<user>:<password>@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require`
 
 ### 3. LANDING_ORIGIN
 - **Variable Name:** `LANDING_ORIGIN`
@@ -34,7 +34,7 @@ Only set these 3:
 
 ```
 NODE_ENV=production
-DATABASE_URL=postgresql://neondb_owner:npg_nZdJDv0WuIx7@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require
+DATABASE_URL=postgresql://<user>:<password>@ep-calm-mountain-ahustq8p-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require
 LANDING_ORIGIN=https://infinitysportsjo.com
 ```
 

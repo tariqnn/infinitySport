@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input, Modal, Textarea } from '../../_components/ui';
+import { chosenDayToIso } from '../../../../../lib/ammanTime';
 import { joinDocumentText } from '../../../../../lib/printDocument';
 import { financeApi, getFirstCompany } from '../../../lib/portalApi';
 
@@ -32,6 +33,7 @@ export function StandaloneInvoiceModal({ open, onClose }: { open: boolean; onClo
         description,
         lineItems: [{ description, quantity: 1, unitPrice: amount, lineTotal: amount }],
         amount, subtotal: amount, currency: 'JOD', status: 'DRAFT',
+        issuedAt: chosenDayToIso(String(form.get('issueDate') || '')),
         dueDate: String(form.get('dueDate') || '') || undefined,
         notes: String(form.get('notes') || '').trim() || undefined,
       }) as { id: string; number?: string };
@@ -56,7 +58,10 @@ export function StandaloneInvoiceModal({ open, onClose }: { open: boolean; onClo
       <Input label="Description" name="description" required />
       <Input label="Description in Arabic (optional) / الوصف" name="descriptionAr" dir="rtl" lang="ar" />
       <Input label="Amount (whole JOD)" name="amount" type="number" min="1" step="1" required />
-      <Input label="Due date (optional)" name="dueDate" type="date" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Invoice date (optional)" name="issueDate" type="date" hint="Leave empty for today." />
+        <Input label="Due date (optional)" name="dueDate" type="date" />
+      </div>
       <Textarea label="Notes (optional)" name="notes" rows={3} />
       <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" isLoading={busy}>Create invoice</Button></div>
     </form>}

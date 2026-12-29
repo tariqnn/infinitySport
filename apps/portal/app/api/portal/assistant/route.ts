@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       const beat = setInterval(() => send(''), 5_000);
       try {
         send(JSON.stringify({ type: 'start' }));
-        const reply = await runAssistant(request, history, input?.language === 'ar' ? 'ar' : 'en', (doing) => send(JSON.stringify({ type: 'doing', doing })));
+        const reply = await runAssistant(request, history, input?.language === 'ar' ? 'ar' : 'en', (doing) => send(JSON.stringify({ type: 'doing', doing })), input?.spoken === true);
         send(JSON.stringify({ type: 'answer', ...reply }));
       } catch (error) {
         if (!(error instanceof AiOffline)) console.error('[assistant] failed', error);

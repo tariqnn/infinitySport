@@ -1,0 +1,107 @@
+"""
+Ears and voice of the portal assistant. Runs on the owner's computer, started by ai-helper.mjs.
+Reads one JSON job per line on stdin and writes one JSON answer per line on stdout.
+Sound is handled in memory only: nothing is saved, logged or sent anywhere else.
+Setup: python -m venv ~/.infinity/voice/env, then pip install supertonic faster-whisper soundfile
+"""
+import base64, io, json, os, queue, sys, threading
+
+# The graphics card libraries come with PyTorch when that is installed.
+_cuda = os.path.join(sys.base_prefix, "Lib", "site-packages", "torch", "lib")
+if os.path.isdir(_cuda):
+    os.environ["PATH"] = _cuda + os.pathsep + os.environ["PATH"]
+
+import soundfile
+from faster_whisper import WhisperModel, decode_audio
+from supertonic import TTS
+
+VOICE = os.environ.get("INFINITY_VOICE", "F1")
+HINT = {
+    "ar": "حكي أردني عادي في أكاديمية رياضية: شو، مين، لسا، هسا، بدك، بكرا، حجز، ملعب البادل، كرة سلة، اشتراك، فاتورة، دينار.",
+    "en": "Infinity Sports academy in Amman: booking, padel court, basketball, volleyball, registration, invoice, dinars.",
+}
+lock = threading.Lock()
+
+
+def answer(job_id, **data):
+    with lock:
+        sys.stdout.write(json.dumps({"id": job_id, **data}) + "\n")
+        sys.stdout.flush()
+
+
+def rest(ears):
+    # The answering model needs nearly the whole graphics card, so listening only borrows it for a second.
+    if ears.shares_card:
+        ears.model.unload_model(to_cpu=True)
+
+
+def load_ears():
+    for model, device, kind in (("large-v3-turbo", "cuda", "int8_float16"), ("small", "cpu", "int8")):
+        try:
+            ears = WhisperModel(model, device=device, compute_type=kind, cpu_threads=8)
+            list(ears.transcribe(__import__("numpy").zeros(16000, "float32"), language="ar")[0])
+            ears.shares_card = device == "cuda"
+            rest(ears)
+            return ears
+        except Exception as error:
+            print(f"{model} on {device}: {error}", file=sys.stderr)
+    raise RuntimeError("no speech recognition")
+
+
+def listen(ears, job):
+    if ears.shares_card:
+        ears.model.load_model()
+    try:
+        return understand(ears, job)
+    finally:
+        rest(ears)
+
+
+def understand(ears, job):
+    sound = decode_audio(io.BytesIO(base64.b64decode(job["audio"])))
+    if len(sound) < 16000 * 0.3:
+        return {"text": "", "language": job.get("language") or "ar"}
+    # Staff mix both languages; other languages are only ever a mistake here.
+    chances = dict(ears.detect_language(sound, vad_filter=True)[2] or [])
+    language = "ar" if chances.get("ar", 0) >= chances.get("en", 0) else "en"
+    if not chances:
+        language = job.get("language") or "ar"
+    parts, _ = ears.transcribe(sound, language=language, beam_size=3, initial_prompt=HINT[language], vad_filter=True, without_timestamps=True, condition_on_previous_text=False)
+    text = " ".join(part.text.strip() for part in parts if part.no_speech_prob < 0.7).strip()
+    return {"text": "" if text and text in HINT[language] and len(text) > 25 else text, "language": language}
+
+
+def speak(voice, style, job):
+    sound, _ = voice.synthesize(job["text"], voice_style=style, lang="ar" if job.get("language") == "ar" else "en", total_steps=6, speed=1.08)
+    out = io.BytesIO()
+    soundfile.write(out, sound.squeeze(), voice.sample_rate, format="MP3")
+    return {"audio": base64.b64encode(out.getvalue()).decode()}
+
+
+def worker(jobs, load, run):
+    tools = None
+    try:
+        tools = load()  # ready before the first question
+    except Exception as error:
+        print(type(error).__name__, str(error)[:200], file=sys.stderr)
+    while True:
+        job = jobs.get()
+        try:
+            tools = tools or load()
+            answer(job["id"], **run(*tools, job))
+        except Exception as error:
+            print(type(error).__name__, str(error)[:200], file=sys.stderr)
+            answer(job["id"], error="failed")
+
+
+def load_voice():
+    voice = TTS(auto_download=True)
+    return voice, voice.get_voice_style(voice_name=VOICE)
+
+
+queues = {"listen": queue.Queue(), "speak": queue.Queue()}
+threading.Thread(target=worker, args=(queues["listen"], lambda: (load_ears(),), listen), daemon=True).start()
+threading.Thread(target=worker, args=(queues["speak"], load_voice, speak), daemon=True).start()
+for line in sys.stdin:
+    job = json.loads(line)
+    queues[job["kind"]].put(job) if job.get("kind") in queues else answer(job.get("id"), error="unknown")

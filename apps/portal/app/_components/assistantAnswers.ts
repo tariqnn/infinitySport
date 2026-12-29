@@ -58,18 +58,18 @@ export function answerTopic(topic: AssistantTopic, facts: AssistantFacts, lang: 
   const ar = lang === 'ar';
   switch (topic) {
     case 'registrations': return ar
-      ? `التسجيلات النشطة: ${facts.activeRegistrations} (${facts.regularRegistrations} عادية و${facts.campRegistrations} مخيم صيفي).\nإجمالي التسجيلات منذ البداية: ${facts.registrations}.`
+      ? `التسجيلات الفعّالة: ${facts.activeRegistrations} (${facts.regularRegistrations} عادية و${facts.campRegistrations} مخيم صيفي).\nكل التسجيلات من البداية: ${facts.registrations}.`
       : `Active registrations: ${facts.activeRegistrations} (${facts.regularRegistrations} regular and ${facts.campRegistrations} summer camp).\nAll registrations to date: ${facts.registrations}.`;
     case 'packages': return facts.topPackages.length
-      ? `${ar ? 'أكثر الباقات نشاطاً:' : 'Largest active packages:'}\n${facts.topPackages.map(item => `• ${item.name}: ${item.count}`).join('\n')}`
-      : ar ? 'لا توجد باقات نشطة حالياً.' : 'There are no active packages right now.';
+      ? `${ar ? 'أكثر الباقات اللي فيها لاعبين:' : 'Largest active packages:'}\n${facts.topPackages.map(item => `• ${item.name}: ${item.count}`).join('\n')}`
+      : ar ? 'ما في باقات فعّالة هسا.' : 'There are no active packages right now.';
     case 'today': return ar ? `حجوزات اليوم بتوقيت عمّان: ${facts.bookingsToday}.` : `Bookings today (Amman time): ${facts.bookingsToday}.`;
-    case 'tomorrow': return ar ? `حجوزات الغد بتوقيت عمّان: ${facts.bookingsTomorrow}.` : `Bookings tomorrow (Amman time): ${facts.bookingsTomorrow}.`;
+    case 'tomorrow': return ar ? `حجوزات بكرا بتوقيت عمّان: ${facts.bookingsTomorrow}.` : `Bookings tomorrow (Amman time): ${facts.bookingsTomorrow}.`;
     case 'upcoming': return facts.nextBookings.length
-      ? `${ar ? 'الحجوزات القادمة:' : 'Next bookings:'}\n${facts.nextBookings.map(item => `• ${item.when}, ${item.court}, ${item.customer}`).join('\n')}`
-      : ar ? 'لا توجد حجوزات قادمة.' : 'There are no upcoming bookings.';
+      ? `${ar ? 'الحجوزات الجاي:' : 'Next bookings:'}\n${facts.nextBookings.map(item => `• ${item.when}, ${item.court}, ${item.customer}`).join('\n')}`
+      : ar ? 'ما في حجوزات جاي.' : 'There are no upcoming bookings.';
     case 'invoices': return ar
-      ? `الفواتير غير المدفوعة: ${facts.outstandingInvoices}، والمبلغ المتبقي ${facts.outstandingAmount} دينار.`
+      ? `الفواتير اللي مش مدفوعة: ${facts.outstandingInvoices}، والباقي ${facts.outstandingAmount} دينار.`
       : `Outstanding invoices: ${facts.outstandingInvoices}, with JOD ${facts.outstandingAmount} left to collect.`;
     case 'tasks': return ar ? `مهام الموظفين المفتوحة: ${facts.openTasks}.` : `Open staff tasks: ${facts.openTasks}.`;
   }

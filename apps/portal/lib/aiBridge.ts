@@ -112,6 +112,13 @@ export async function askAi(input: AiRequest, timeoutMs = 90_000): Promise<AiMes
   }
 }
 
+/** Speech to words, and words to speech. Only the owner's computer does this, so recordings go nowhere else. */
+export async function useVoice(job: { kind: 'listen'; audio: string; language: string } | { kind: 'speak'; text: string; language: string }): Promise<Record<string, unknown>> {
+  const result = await askHelper(JSON.stringify(job), 45_000);
+  if (result.status !== 200) throw new AiOffline('The voice is not available.');
+  return JSON.parse(result.answer);
+}
+
 /* ---------------- the helper's side (/api/ai-bridge) ---------------- */
 export function helperAllowed(header: string | null): boolean {
   const expected = hash();

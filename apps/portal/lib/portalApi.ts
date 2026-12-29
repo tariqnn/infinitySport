@@ -361,8 +361,9 @@ export const bookingsApi = {
       customerId?: string | null;
       createdByAdminId?: string | null;
       note?: string | null;
+      paidAt?: string;
     }
-  ) => portalDbFetch<{ success: boolean; bookingId: string; financials: BookingOverviewRow['financials']; payments: BookingPaymentRow[] }>(
+  ) => portalDbFetch<{ success: boolean; bookingId: string; paymentId: string; financials: BookingOverviewRow['financials']; payments: BookingPaymentRow[] }>(
     `/portal/bookings/${bookingId}/payments`,
     { method: 'POST', body: JSON.stringify(data) }
   ),

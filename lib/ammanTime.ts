@@ -137,6 +137,15 @@ export function parseAmmanDayEnd(dateKey: string): Date | null {
   return nextStart ? new Date(nextStart.getTime() - 1) : null;
 }
 
+/** A date chosen in a form, as noon in Amman so it is the same day everywhere. Empty or today means now. */
+export function chosenDayToIso(dateKey: string): string | undefined {
+  if (!dateKey || dateKey === formatAmmanDateKey(new Date())) return undefined;
+  return parseAmmanDateTime(dateKey, "12:00")?.toISOString();
+}
+
+/** A day that was chosen by hand has no real clock time to show. */
+export const isWholeDay = (date: Date) => /T(?:09|00):00:00\.000Z$/.test(date.toISOString());
+
 export function isAmmanDateBeforeToday(dateKey: string): boolean {
   return dateKey < formatAmmanDateKey(new Date());
 }

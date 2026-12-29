@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input, Modal, Select } from '../../_components/ui';
+import { chosenDayToIso, formatAmmanDateKey } from '../../../../../lib/ammanTime';
 import { formatDocumentWhen, joinDocumentText, openDocument, type PrintDocument } from '../../../../../lib/printDocument';
 import { bookingsApi, financeApi, getFirstCompany, type BookingOverviewRow, type BookingPaymentMethod, type BookingPaymentsResponse } from '../../../lib/portalApi';
 
@@ -12,7 +13,7 @@ type Props = {
   onSaved: () => void;
   bookings: BookingOverviewRow[];
   bookingId?: string;
-  bookingReceipt: (bookingId: string, saved: Pick<BookingPaymentsResponse, 'payments' | 'financials'>) => PrintDocument | null;
+  bookingReceipt: (bookingId: string, saved: Pick<BookingPaymentsResponse, 'payments' | 'financials'> & { paymentId?: string }) => PrintDocument | null;
 };
 
 /** Money already received: as a payment on a booking, or on its own for anything else. */
@@ -32,11 +33,14 @@ export function CreateReceiptModal({ onClose, onSaved, bookings, bookingId = '',
     const amount = Number(read('amount'));
     if (!Number.isSafeInteger(amount) || amount <= 0) { setError('Enter an amount in whole Jordanian dinars greater than zero.'); return; }
     if (booking && amount > booking.financials.remainingAmount) { setError(`Only JOD ${booking.financials.remainingAmount} is left to pay on this booking.`); return; }
+    const date = read('date');
+    if (date > formatAmmanDateKey(new Date())) { setError('A receipt cannot have a future date.'); return; }
+    const paidAt = chosenDayToIso(date);
     setBusy(true); setError('');
     try {
       let open: () => void;
       if (booking) {
-        const saved = await bookingsApi.addPayment(booking.id, { amount, method: read('method') as BookingPaymentMethod, status: 'PAID', transactionRef: read('reference') || null });
+        const saved = await bookingsApi.addPayment(booking.id, { amount, method: read('method') as BookingPaymentMethod, status: 'PAID', transactionRef: read('reference') || null, paidAt });
         const receipt = bookingReceipt(booking.id, saved);
         open = () => { if (receipt) openDocument(receipt, false); };
       } else {
@@ -46,7 +50,7 @@ export function CreateReceiptModal({ onClose, onSaved, bookings, bookingId = '',
         const saved = await financeApi.invoices.create({
           companyId: company.id, clientName: read('clientName'), description, invoiceSource: 'RECEIPT', paymentMethod: read('method'),
           lineItems: [{ description, quantity: 1, unitPrice: amount, lineTotal: amount }],
-          amount, amountPaid: amount, subtotal: amount, currency: 'JOD', status: 'PAID', notes: reference ? `Reference: ${reference}` : undefined,
+          amount, amountPaid: amount, subtotal: amount, currency: 'JOD', status: 'PAID', issuedAt: paidAt, paidAt, notes: reference ? `Reference: ${reference}` : undefined,
         }) as { id?: string };
         if (!saved?.id) throw new Error('The receipt was not returned. Check Financials before trying again.');
         open = () => { window.open(`/invoices/${encodeURIComponent(saved.id!)}`, '_blank', 'noopener'); };
@@ -77,6 +81,7 @@ export function CreateReceiptModal({ onClose, onSaved, bookings, bookingId = '',
       </>}
       <Input key={chosen} label="Amount received (whole JOD)" name="amount" type="number" min="1" step="1" required defaultValue={booking?.financials.remainingAmount} />
       <Select label="Payment method" name="method" options={METHODS} />
+      <Input label="Receipt date (optional)" name="date" type="date" max={formatAmmanDateKey(new Date())} hint="Leave empty for today." />
       <Input label="Reference (optional)" name="reference" maxLength={100} />
       <p className="text-sm text-ui-textMuted">{booking ? 'This saves the payment on the booking.' : 'Only the bookings shown on this page are listed. For a booking, choose it above, so the payment counts on the booking.'}</p>
       <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" isLoading={busy}>Create receipt</Button></div>

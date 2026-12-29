@@ -1,3 +1,5 @@
+import { isWholeDay } from "./ammanTime";
+
 /** One design for every receipt and invoice, on screen, on paper and as a PDF. */
 
 export type DocumentText = { en: string; ar: string };
@@ -62,7 +64,7 @@ export function formatDocumentDate(value: string | null | undefined, withTime = 
     day: "numeric",
     month: "short",
     year: "numeric",
-    ...(withTime ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
+    ...(withTime && !isWholeDay(date) ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
   }).format(date);
 }
 

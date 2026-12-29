@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Modal, Input, Select, Textarea, Button } from '../../_components/ui';
+import { formatAmmanDateKey, parseAmmanDateTime } from '../../../../../lib/ammanTime';
 import { financeApi, membersApi, getFirstCompany } from '../../../lib/portalApi';
 import { useRouter } from 'next/navigation';
 import { INVOICE_CONFIG } from '../../../lib/invoiceConfig';
@@ -62,6 +63,7 @@ export function EditInvoiceModal({ open, invoice, onClose }: { open: boolean; in
         amountPaid,
         currency: String(formData.get('currency')),
         status,
+        ...(formData.get('issueDate') && formData.get('issueDate') !== issueDate && { issuedAt: parseAmmanDateTime(String(formData.get('issueDate')), '12:00')?.toISOString() }),
         dueDate: formData.get('dueDate') ? new Date(String(formData.get('dueDate'))).toISOString() : undefined,
         description: formData.get('description') ? String(formData.get('description')) : undefined,
         companyEmail: formData.get('companyEmail') ? String(formData.get('companyEmail')) : undefined,
@@ -80,6 +82,7 @@ export function EditInvoiceModal({ open, invoice, onClose }: { open: boolean; in
     }
   }
 
+  const issueDate = invoice.issuedAt ? formatAmmanDateKey(new Date(invoice.issuedAt)) : '';
   const dueDate = invoice.dueDate ? new Date(invoice.dueDate).toISOString().split('T')[0] : '';
 
   return (
@@ -145,7 +148,10 @@ export function EditInvoiceModal({ open, invoice, onClose }: { open: boolean; in
             </div>
           </div>
         </div>
-        <Input label="Due Date" name="dueDate" type="date" defaultValue={dueDate} />
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="Invoice Date" name="issueDate" type="date" defaultValue={issueDate} />
+          <Input label="Due Date" name="dueDate" type="date" defaultValue={dueDate} />
+        </div>
         <Select
           label="Status *"
           name="status"

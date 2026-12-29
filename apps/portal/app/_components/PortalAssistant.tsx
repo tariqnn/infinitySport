@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { MicrophoneIcon, PaperAirplaneIcon, PlusIcon, SparklesIcon, SpeakerWaveIcon, SpeakerXMarkIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { parseAmmanDateTime } from '../../../../lib/ammanTime';
 import type { AssistantDraft, AssistantReply } from '../../lib/assistant';
+import { VoiceProblem, VoiceTalk } from './voiceTalk';
 import { answerTopic, detectTopic, findPage, isGreeting, topicPage, type AssistantFacts, type AssistantLink } from './assistantAnswers';
 
 type Lang = 'en' | 'ar';
 type Message = { role: 'user' | 'assistant'; content: string; links?: AssistantLink[]; facts?: string; draft?: AssistantDraft; draftState?: 'open' | 'done' | 'cancelled' | 'replaced' };
-type SpeechRecognitionLike = { lang: string; interimResults: boolean; onresult: ((event: any) => void) | null; onerror: ((event: any) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void };
+type Phase = 'off' | 'starting' | 'listening' | 'thinking' | 'speaking';
 
 const STORE = 'infinity-assistant';
 const words = {
@@ -17,27 +18,31 @@ const words = {
     hello: 'Hi! Ask me anything about the academy.', about: 'I look up players, payments, bookings and free courts, and prepare bookings, invoices, tasks and app messages for you to confirm.',
     note: 'AI can make mistakes. Check important figures on the page.', ask: 'Ask or tell me what to do', send: 'Send', confirm: 'Confirm', sendIt: 'Send now', cancel: 'Cancel', thinking: 'Thinking', fresh: 'New chat',
     cancelled: 'Cancelled. Nothing was saved or sent.', done: 'Done', off: 'Cancelled', replaced: 'Replaced by a newer draft', offline: 'The AI is offline right now, so this is a quick answer.', offlineHelp: 'The AI is offline right now. I can still give the basic numbers, for example “bookings today” or “active registrations”. Please try again in a few minutes.', lost: 'The connection was interrupted. Please try again.',
+    talk: 'Talk to the assistant', endTalk: 'End conversation', interrupt: 'Tap the circle to interrupt', goOn: 'Just speak. I answer when you stop.', starting: 'Starting', listening: 'Listening', speaking: 'Speaking', aloud: 'Read answers aloud', moment: 'One moment, let me check.',
+    noMicrophone: 'I cannot use the microphone. Allow it for this site in the browser, then try again.', voiceOffline: 'The voice is offline right now. You can still type.', signIn: 'Your sign-in has expired. Please sign in again.',
     ideas: ['How are we doing today?', 'Who still has to pay?', 'Is padel free tomorrow evening?', 'Whose subscription ends this week?', 'Write a message to all families'],
   },
   ar: {
-    hello: 'أهلاً! اسألني أي شيء عن الأكاديمية.', about: 'أبحث عن اللاعبين والدفعات والحجوزات والملاعب الفارغة، وأجهّز الحجوزات والفواتير والمهام ورسائل التطبيق لتؤكدها أنت.',
-    note: 'قد يخطئ الذكاء الاصطناعي. راجع الأرقام المهمة من الصفحة.', ask: 'اسأل أو اطلب شيئاً', send: 'إرسال', confirm: 'تأكيد', sendIt: 'إرسال الآن', cancel: 'إلغاء', thinking: 'أفكر', fresh: 'محادثة جديدة',
-    cancelled: 'تم الإلغاء. لم يُحفظ أو يُرسل شيء.', done: 'تم', off: 'ملغي', replaced: 'استُبدلت بمسودة أحدث', offline: 'الذكاء الاصطناعي غير متصل الآن، وهذه إجابة سريعة.', offlineHelp: 'الذكاء الاصطناعي غير متصل الآن. ما زلت أستطيع إعطاء الأرقام الأساسية، مثل «حجوزات اليوم» أو «التسجيلات النشطة». حاول مرة أخرى بعد دقائق.', lost: 'انقطع الاتصال. حاول مرة أخرى.',
+    hello: 'أهلين! اسألني أي إشي عن الأكاديمية.', about: 'بدوّرلك على اللاعبين والدفعات والحجوزات والملاعب الفاضية، وبجهزلك الحجوزات والفواتير والمهام ورسايل التطبيق وإنت بتأكدها.',
+    note: 'الذكاء الاصطناعي ممكن يغلط. راجع الأرقام المهمة من الصفحة.', ask: 'اسأل أو احكيلي شو بدك', send: 'إرسال', confirm: 'تأكيد', sendIt: 'ابعت هسا', cancel: 'إلغاء', thinking: 'بفكر', fresh: 'محادثة جديدة',
+    cancelled: 'خلص، لغيتها. ما انحفظ ولا انبعت إشي.', done: 'تم', off: 'ملغي', replaced: 'في مسودة أحدث منها', offline: 'الذكاء الاصطناعي مش متصل هسا، وهاد جواب سريع.', offlineHelp: 'الذكاء الاصطناعي مش متصل هسا. بقدر أعطيك الأرقام الأساسية، مثل «حجوزات اليوم» أو «التسجيلات الفعّالة». جرّب كمان كم دقيقة.', lost: 'انقطع الاتصال. جرّب مرة ثانية.',
+    talk: 'احكي مع المساعد', endTalk: 'إنهاء المحادثة', interrupt: 'اضغط الدائرة لتقاطعني', goOn: 'احكي عادي، وبس توقف بجاوبك.', starting: 'لحظة', listening: 'سامعك', speaking: 'بحكي', aloud: 'قراءة الأجوبة بصوت', moment: 'ثواني، خليني أشوف.',
+    noMicrophone: 'مش قادر أستخدم المايك. اسمحله من إعدادات المتصفح لهاد الموقع وجرّب مرة ثانية.', voiceOffline: 'الصوت مش متصل هسا. بتقدر تكتب عادي.', signIn: 'خلصت مدة تسجيل الدخول. سجّل دخولك مرة ثانية.',
     ideas: ['كيف وضعنا اليوم؟', 'مين لسا ما دفع؟', 'البادل فاضي بكرا المسا؟', 'مين بخلص اشتراكه هالأسبوع؟', 'اكتب رسالة لكل الأهالي'],
   },
 };
 const doingAr: Record<string, string> = {
-  'Looking at the numbers': 'أراجع الأرقام', 'Looking through registrations': 'أبحث في التسجيلات', 'Looking at the bookings': 'أراجع الحجوزات', 'Checking the courts': 'أتحقق من الملاعب', 'Looking at the invoices': 'أراجع الفواتير',
-  'Adding up the payments': 'أجمع الدفعات', 'Looking at the packages': 'أراجع الباقات', 'Looking it up': 'أبحث', 'Finding the page': 'أبحث عن الصفحة', 'Preparing the booking': 'أجهّز الحجز', 'Preparing the invoice': 'أجهّز الفاتورة', 'Preparing the task': 'أجهّز المهمة', 'Preparing the message': 'أجهّز الرسالة',
+  'Looking at the numbers': 'بشوف الأرقام', 'Looking through registrations': 'بدوّر بالتسجيلات', 'Looking at the bookings': 'بشوف الحجوزات', 'Checking the courts': 'بشوف الملاعب', 'Looking at the invoices': 'بشوف الفواتير',
+  'Adding up the payments': 'بجمع الدفعات', 'Looking at the packages': 'بشوف الباقات', 'Looking it up': 'بدوّر', 'Finding the page': 'بدوّر على الصفحة', 'Preparing the booking': 'بجهّز الحجز', 'Preparing the invoice': 'بجهّز الفاتورة', 'Preparing the task': 'بجهّز المهمة', 'Preparing the message': 'بجهّز الرسالة',
 };
 
 function draftRows(draft: AssistantDraft, lang: Lang): Array<[string, string]> {
   const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   const day = (date: string) => `${new Date(`${date}T12:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-JO' : 'en-GB', { weekday: 'long', timeZone: 'UTC' })} ${date}`;
-  if (draft.kind === 'booking') return [[t('Court', 'الملعب'), draft.court], [t('Date', 'التاريخ'), day(draft.date)], [t('Time (Amman)', 'الوقت (عمّان)'), `${draft.start} – ${draft.end}`], [t('Customer', 'العميل'), draft.customer], [t('Phone', 'الهاتف'), draft.phone || t('not given', 'غير مذكور')]];
+  if (draft.kind === 'booking') return [[t('Court', 'الملعب'), draft.court], [t('Date', 'التاريخ'), day(draft.date)], [t('Time (Amman)', 'الوقت (عمّان)'), `${draft.start} – ${draft.end}`], [t('Customer', 'العميل'), draft.customer], [t('Phone', 'الهاتف'), draft.phone || t('not given', 'مش مذكور')]];
   if (draft.kind === 'invoice') return [[t('Client', 'العميل'), draft.customer], [t('For', 'مقابل'), draft.description], [t('Amount', 'المبلغ'), `JOD ${draft.amount.toLocaleString('en-US')}`]];
-  if (draft.kind === 'task') return [[t('Task', 'المهمة'), draft.title], [t('For', 'المسؤول'), draft.assignedTo || t('nobody yet', 'لا أحد بعد')], [t('Due', 'الموعد'), (draft.dueDate && day(draft.dueDate)) || t('no date', 'بدون تاريخ')], ...(draft.description ? [[t('Details', 'التفاصيل'), draft.description] as [string, string]] : [])];
-  return [[t('To', 'إلى'), draft.audience], [t('Reaches', 'تصل إلى'), t(`${draft.families} families, ${draft.phones} phones get a notification now`, `${draft.families} عائلة، و${draft.phones} هاتفاً يصله إشعار الآن`)], [t('Title', 'العنوان'), draft.title], [t('Message', 'الرسالة'), draft.message]];
+  if (draft.kind === 'task') return [[t('Task', 'المهمة'), draft.title], [t('For', 'المسؤول'), draft.assignedTo || t('nobody yet', 'لسا ما حدا')], [t('Due', 'الموعد'), (draft.dueDate && day(draft.dueDate)) || t('no date', 'بدون تاريخ')], ...(draft.description ? [[t('Details', 'التفاصيل'), draft.description] as [string, string]] : [])];
+  return [[t('To', 'إلى'), draft.audience], [t('Reaches', 'تصل إلى'), t(`${draft.families} families, ${draft.phones} phones get a notification now`, `${draft.families} عيلة، و${draft.phones} تلفون بوصله إشعار هسا`)], [t('Title', 'العنوان'), draft.title], [t('Message', 'الرسالة'), draft.message]];
 }
 const draftTitle = (draft: AssistantDraft, lang: Lang) => ({ booking: ['New booking', 'حجز جديد'], invoice: ['Draft invoice', 'مسودة فاتورة'], task: ['Staff task', 'مهمة موظف'], notification: ['App notification', 'إشعار للتطبيق'] }[draft.kind][lang === 'ar' ? 1 : 0]);
 
@@ -67,7 +72,7 @@ async function saveDraft(draft: AssistantDraft, lang: Lang): Promise<{ answer: s
   const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   if (draft.kind === 'notification') {
     const result = await post('/api/portal/notifications', { id: draft.id, title: draft.title, body: draft.message, kind: draft.type, scope: draft.scope, target: draft.target, expectedFamilies: draft.families });
-    return { answer: t(`Sent to ${result.families} families. ${result.phones} phones get a notification now.`, `أُرسلت إلى ${result.families} عائلة، ويصل الإشعار الآن إلى ${result.phones} هاتفاً.`), link: { href: '/notifications', label: 'Notifications / الإشعارات' } };
+    return { answer: t(`Sent to ${result.families} families. ${result.phones} phones get a notification now.`, `انبعتت لـ ${result.families} عيلة، والإشعار واصل هسا على ${result.phones} تلفون.`), link: { href: '/notifications', label: 'Notifications / الإشعارات' } };
   }
   const companies = await fetch('/api/portal/companies', { cache: 'no-store' }).then((response) => response.json()).catch(() => null);
   const companyId = Array.isArray(companies) ? companies[0]?.id : null;
@@ -77,15 +82,15 @@ async function saveDraft(draft: AssistantDraft, lang: Lang): Promise<{ answer: s
     if (!start || !end) throw new Error('The booking date or time is invalid.');
     const result = await post('/api/portal/bookings', { companyId, facilityArea: draft.court, startTime: start.toISOString(), endTime: end.toISOString(), customerName: draft.customer, customerPhone: draft.phone || null, status: 'PENDING', source: 'ADMIN' });
     if (!result.id) throw new Error('The server did not confirm the booking. Check the Bookings page before you try again.');
-    return { answer: [t('The booking is saved as pending.', 'تم حفظ الحجز بانتظار التأكيد.'), ...(Array.isArray(result.warnings) ? result.warnings : [])].join(' '), link: { href: '/bookings', label: 'Bookings / الحجوزات' } };
+    return { answer: [t('The booking is saved as pending.', 'انحفظ الحجز وبستنى التأكيد.'), ...(Array.isArray(result.warnings) ? result.warnings : [])].join(' '), link: { href: '/bookings', label: 'Bookings / الحجوزات' } };
   }
   if (draft.kind === 'invoice') {
     const result = await post('/api/portal/invoices', { companyId, clientName: draft.customer, description: draft.description, amount: draft.amount, subtotal: draft.amount, currency: 'JOD', status: 'DRAFT', lineItems: [{ description: draft.description, quantity: 1, unitPrice: draft.amount, lineTotal: draft.amount }] });
     if (!result.id) throw new Error('The server did not confirm the invoice. Check the Financials page before you try again.');
-    return { answer: t(`Draft invoice ${result.number || ''} is saved.`, `تم حفظ مسودة الفاتورة ${result.number || ''}.`), link: { href: `/invoices/${encodeURIComponent(result.id)}`, label: 'Open invoice / فتح الفاتورة' } };
+    return { answer: t(`Draft invoice ${result.number || ''} is saved.`, `انحفظت مسودة الفاتورة ${result.number || ''}.`), link: { href: `/invoices/${encodeURIComponent(result.id)}`, label: 'Open invoice / فتح الفاتورة' } };
   }
   await post('/api/portal/staff-tasks', { companyId, title: draft.title, description: draft.description || undefined, assignedTo: draft.assignedTo || undefined, dueDate: draft.dueDate ? parseAmmanDateTime(draft.dueDate, '12:00')?.toISOString() : undefined, status: 'OPEN' });
-  return { answer: t('The task is saved.', 'تم حفظ المهمة.'), link: { href: '/staff', label: 'Staff / الموظفون' } };
+  return { answer: t('The task is saved.', 'انحفظت المهمة.'), link: { href: '/staff', label: 'Staff / الموظفون' } };
 }
 
 export function PortalAssistant() {
@@ -97,10 +102,13 @@ export function PortalAssistant() {
   const [doing, setDoing] = useState('');
   const [status, setStatus] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
-  const [listening, setListening] = useState(false);
+  const [phase, setPhase] = useState<Phase>('off');
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const talk = useRef<VoiceTalk | null>(null);
+  const talking = useRef(false);
+  const circle = useRef<HTMLSpanElement>(null);
+  const live = useRef<{ messages: Message[]; language: Lang; send: (value: string, spoken?: boolean) => Promise<Message | null> } | null>(null);
   const working = useRef(false);
   const ready = useRef(false);
   const t = words[language];
@@ -113,7 +121,7 @@ export function PortalAssistant() {
       if (Array.isArray(saved?.messages)) setMessages(saved.messages);
     } catch { /* start fresh */ }
     ready.current = true;
-    return () => { recognition.current?.stop(); window.speechSynthesis?.cancel(); };
+    return () => { talking.current = false; talk.current?.end(); };
   }, []);
   useEffect(() => {
     if (!ready.current) return;
@@ -123,29 +131,44 @@ export function PortalAssistant() {
   useEffect(() => {
     if (!open) return;
     box.current?.focus();
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    void fetch('/api/portal/assistant/voice', { cache: 'no-store' }).catch(() => undefined);
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { endTalk(); setOpen(false); } };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [open]);
 
-  function speak(value: string) {
-    if (!voice || !('speechSynthesis' in window)) return;
-    const utterance = new SpeechSynthesisUtterance(value.replace(/\*\*/g, ''));
-    utterance.lang = /[\u0600-\u06FF]/.test(value) ? 'ar-JO' : 'en-US';
-    window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
-  }
+  const speaker = () => (talk.current ??= new VoiceTalk());
+  function speak(value: string) { if (voice || talking.current) void speaker().say(value); }
 
-  function microphone() {
-    const browser = window as any;
-    const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
-    if (!Recognition) { setStatus('Speech input is not supported by this browser. / الإدخال الصوتي غير مدعوم في هذا المتصفح.'); return; }
-    if (listening) { recognition.current?.stop(); return; }
-    const listener: SpeechRecognitionLike = new Recognition();
-    listener.lang = language === 'ar' ? 'ar-JO' : 'en-US'; listener.interimResults = false;
-    listener.onresult = (event) => setInput(String(event.results?.[0]?.[0]?.transcript || ''));
-    listener.onerror = () => setStatus('Microphone unavailable. Check browser permissions. / تحقق من إذن الميكروفون.');
-    listener.onend = () => setListening(false);
-    recognition.current = listener; setStatus(''); setListening(true); listener.start();
+  function endTalk() { talking.current = false; talk.current?.end(); setPhase('off'); }
+  function close() { endTalk(); setOpen(false); }
+
+  /** A spoken conversation: listen, answer aloud, listen again. Saving or sending still takes a press on Confirm. */
+  async function startTalk() {
+    if (talking.current) return;
+    const machine = speaker();
+    talking.current = true; machine.quiet(); setStatus(''); setPhase('starting');
+    try {
+      await machine.openMicrophone();
+      machine.prepare(words.ar.moment); machine.prepare(words.en.moment);
+      while (talking.current) {
+        setPhase('listening');
+        const recording = await machine.listen((level) => { if (circle.current) circle.current.style.transform = `scale(${1 + level * 0.45})`; });
+        if (!talking.current || !recording) break;
+        setPhase('thinking');
+        const heard = await machine.understand(recording, live.current!.language);
+        if (!talking.current) break;
+        if (!heard) continue;
+        while (working.current && talking.current) await new Promise((done) => setTimeout(done, 100));
+        if (!talking.current) break;
+        const answer = await live.current!.send(heard, true);
+        if (!talking.current || !answer) break;
+        await machine.say(answer.content, () => setPhase('speaking'));
+      }
+    } catch (error) {
+      const now = words[live.current!.language]; const kind = error instanceof VoiceProblem ? error.kind : 'offline';
+      if (talking.current) setStatus(kind === 'microphone' ? now.noMicrophone : kind === 'signin' ? now.signIn : now.voiceOffline);
+    } finally { if (talk.current === machine) endTalk(); }
   }
 
   /** The basic numbers still work when the AI cannot be reached. */
@@ -164,28 +187,28 @@ export function PortalAssistant() {
     return { role: 'assistant', content: t.offlineHelp, links: page ? [page] : [] };
   }
 
-  async function send(value: string) {
+  async function send(value: string, spoken = false): Promise<Message | null> {
     const question = value.trim().slice(0, 1500);
-    if (!question || working.current) return;
+    if (!question || working.current) return null;
     working.current = true;
-    const history: Message[] = [...messages, { role: 'user', content: question }];
+    const history: Message[] = [...(live.current?.messages ?? messages), { role: 'user', content: question }];
     setMessages(history); setInput(''); setBusy(true); setDoing(''); setStatus('');
     const add = (message: Message) => {
       // One open draft at a time, so there is never doubt about what Confirm does.
       setMessages([...history.map((old) => (message.draft && old.draftState === 'open' ? { ...old, draftState: 'replaced' as const } : old)), message]);
-      speak(message.content);
+      if (!spoken) speak(message.content);
     };
     try {
       const response = await fetch('/api/portal/assistant', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language, messages: history.slice(-10).map((message, i, all) => ({ role: message.role, content: forModel(message, i >= all.length - 4) })) }),
+        body: JSON.stringify({ language, spoken, messages: history.slice(-10).map((message, i, all) => ({ role: message.role, content: forModel(message, i >= all.length - 4) })) }),
       });
       if (!response.ok || !response.body) {
         const result = await response.json().catch(() => ({}));
-        setStatus(result.error || t.lost); return;
+        setStatus(result.error || t.lost); return null;
       }
       const reader = response.body.getReader(); const decoder = new TextDecoder();
-      let rest = ''; let answer: Message | null = null; let offline = false;
+      let rest = ''; let answer: Message | null = null; let offline = false; let told = false;
       for (;;) {
         const { done, value: chunk } = await reader.read();
         rest += decoder.decode(chunk, { stream: !done });
@@ -193,7 +216,7 @@ export function PortalAssistant() {
         for (const line of lines) {
           if (!line.trim()) continue;
           const event = JSON.parse(line) as { type: string; doing?: string } & Partial<AssistantReply>;
-          if (event.type === 'doing') setDoing(event.doing ?? '');
+          if (event.type === 'doing') { setDoing(event.doing ?? ''); if (spoken && !told) { told = true; talk.current?.sayReady(words[/[\u0600-\u06FF]/.test(question) ? 'ar' : 'en'].moment); } }
           if (event.type === 'answer') answer = { role: 'assistant', content: event.text ?? '', links: event.links, facts: event.facts, draft: event.draft, draftState: event.draft ? 'open' : undefined };
           if (event.type === 'offline') offline = true;
         }
@@ -201,8 +224,11 @@ export function PortalAssistant() {
       }
       if (offline) answer = await quickAnswer(question);
       if (answer) add(answer); else setStatus(t.lost);
-    } catch { setStatus(t.lost); } finally { working.current = false; setBusy(false); setDoing(''); }
+      return answer;
+    } catch { setStatus(t.lost); return null; } finally { working.current = false; setBusy(false); setDoing(''); }
   }
+
+  live.current = { messages, language, send };
 
   async function confirm(index: number) {
     const draft = messages[index]?.draft;
@@ -213,7 +239,7 @@ export function PortalAssistant() {
       const { answer, link } = await saveDraft(draft, language);
       settle('done', { role: 'assistant', content: answer, links: [link] }); speak(answer);
     } catch (error) {
-      settle('open', { role: 'assistant', content: `${error instanceof Error ? error.message : 'It could not be completed.'} ${language === 'ar' ? 'إذا انقطع الاتصال، راجع الصفحة قبل المحاولة مرة أخرى.' : 'If the connection was interrupted, check the page before you try again.'}` });
+      settle('open', { role: 'assistant', content: `${error instanceof Error ? error.message : 'It could not be completed.'} ${language === 'ar' ? 'إذا انقطع الاتصال، شوف الصفحة قبل ما تجرّب مرة ثانية.' : 'If the connection was interrupted, check the page before you try again.'}` });
     } finally { working.current = false; setBusy(false); }
   }
   function cancel(index: number) {
@@ -227,9 +253,9 @@ export function PortalAssistant() {
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-primaryBlue text-white"><SparklesIcon className="h-5 w-5" /></span>
         <strong className="min-w-0 flex-1 truncate">Infinity Assistant</strong>
         <button type="button" onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')} aria-label={language === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'} className="h-9 rounded-lg px-2 text-sm text-ui-textMuted hover:text-white">{language === 'ar' ? 'EN' : 'عربي'}</button>
-        <button type="button" onClick={() => { if (voice) window.speechSynthesis?.cancel(); setVoice(!voice); }} aria-pressed={voice} aria-label="Read answers aloud" title="Read answers aloud" className="flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted hover:text-white">{voice ? <SpeakerWaveIcon className="h-5 w-5 text-white" /> : <SpeakerXMarkIcon className="h-5 w-5" />}</button>
+        <button type="button" onClick={() => { if (voice) talk.current?.quiet(); else speaker().unlock(); setVoice(!voice); }} aria-pressed={voice} aria-label={t.aloud} title={t.aloud} className="flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted hover:text-white">{voice ? <SpeakerWaveIcon className="h-5 w-5 text-white" /> : <SpeakerXMarkIcon className="h-5 w-5" />}</button>
         {messages.length > 0 && <button type="button" disabled={busy} onClick={() => { setMessages([]); setStatus(''); }} aria-label={t.fresh} title={t.fresh} className="flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted hover:text-white disabled:opacity-40"><PlusIcon className="h-5 w-5" /></button>}
-        <button type="button" aria-label="Close assistant" onClick={() => setOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted hover:text-white"><XMarkIcon className="h-5 w-5" /></button>
+        <button type="button" aria-label="Close assistant" onClick={close} className="flex h-9 w-9 items-center justify-center rounded-lg text-ui-textMuted hover:text-white"><XMarkIcon className="h-5 w-5" /></button>
       </header>
       <div ref={log} className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
         {!messages.length && <div dir={rtl} className="space-y-4">
@@ -246,20 +272,27 @@ export function PortalAssistant() {
               <button type="button" disabled={busy} onClick={() => cancel(index)} className="min-h-10 rounded-lg border border-ui-border px-3 text-sm disabled:opacity-50">{t.cancel}</button>
             </div> : <p className="mt-2 text-xs text-ui-textMuted">{message.draftState === 'done' ? t.done : message.draftState === 'replaced' ? t.replaced : t.off}</p>}
           </div>}
-          {!!message.links?.length && <div className="mt-2 flex flex-wrap gap-2">{message.links.map((link) => <Link key={link.href} href={link.href} onClick={() => { if (window.innerWidth < 640) setOpen(false); }} className="rounded-lg border border-ui-border px-2.5 py-1.5 text-xs hover:bg-[#0f1826]">{link.label}</Link>)}</div>}
+          {!!message.links?.length && <div className="mt-2 flex flex-wrap gap-2">{message.links.map((link) => <Link key={link.href} href={link.href} onClick={() => { if (window.innerWidth < 640) close(); }} className="rounded-lg border border-ui-border px-2.5 py-1.5 text-xs hover:bg-[#0f1826]">{link.label}</Link>)}</div>}
         </div>)}
         {busy && <p role="status" dir={rtl} className="flex items-center gap-2 text-sm text-ui-textMuted"><SparklesIcon className="h-4 w-4 motion-safe:animate-pulse" />{doing ? (language === 'ar' ? doingAr[doing] ?? t.thinking : doing) : t.thinking}…</p>}
         {status && <p className="text-sm text-amber-300" role="alert" dir="auto">{status}</p>}
       </div>
-      <form dir={rtl} onSubmit={(event) => { event.preventDefault(); void send(input); }} className="border-t border-ui-border p-3">
+      {phase !== 'off' ? <div dir={rtl} data-phase={phase} className="flex items-center gap-4 border-t border-ui-border p-4">
+        <button type="button" onClick={() => { if (phase === 'speaking') talk.current?.quiet(); }} aria-label={phase === 'speaking' ? t.interrupt : t[phase]} className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full">
+          <span ref={circle} aria-hidden="true" className={`absolute inset-1 rounded-full transition-transform duration-100 ${phase === 'listening' ? 'bg-brand-primaryBlue/40' : phase === 'speaking' ? 'bg-teal-400/40 motion-safe:animate-pulse' : 'bg-white/10 motion-safe:animate-pulse'}`} />
+          <span className={`relative flex h-11 w-11 items-center justify-center rounded-full text-white ${phase === 'speaking' ? 'bg-teal-600' : 'bg-brand-primaryBlue'}`}>{phase === 'speaking' ? <SpeakerWaveIcon className="h-5 w-5" /> : phase === 'listening' ? <MicrophoneIcon className="h-5 w-5" /> : <SparklesIcon className="h-5 w-5" />}</span>
+        </button>
+        <div className="min-w-0 flex-1"><p role="status" className="font-semibold text-white">{t[phase]}</p><p className="text-xs text-ui-textMuted">{phase === 'speaking' ? t.interrupt : phase === 'listening' ? t.goOn : t.note}</p></div>
+        <button type="button" onClick={endTalk} aria-label={t.endTalk} title={t.endTalk} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><XMarkIcon className="h-6 w-6" /></button>
+      </div> : <form dir={rtl} onSubmit={(event) => { event.preventDefault(); void send(input); }} className="border-t border-ui-border p-3">
         <div className="flex items-end gap-2">
-          <button type="button" aria-label="Speak" aria-pressed={listening} onClick={microphone} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ui-border ${listening ? 'bg-red-600 text-white' : ''}`}><MicrophoneIcon className="h-5 w-5" /></button>
+          <button type="button" aria-label={t.talk} title={t.talk} disabled={busy} onClick={() => void startTalk()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ui-border hover:bg-ui-softBg disabled:opacity-40"><MicrophoneIcon className="h-5 w-5" /></button>
           <textarea ref={box} rows={1} value={input} maxLength={1500} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(input); } }} aria-label="Message" dir="auto" placeholder={t.ask} className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-ui-border bg-ui-surface px-3 py-2.5 text-sm" />
           <button type="submit" aria-label={t.send} disabled={busy || !input.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primaryBlue text-white disabled:opacity-40"><PaperAirplaneIcon className="h-5 w-5 rtl:-scale-x-100" /></button>
         </div>
         <p className="mt-2 text-xs text-ui-textMuted">{t.note}</p>
-      </form>
+      </form>}
     </section>}
-    <button type="button" onClick={() => setOpen(!open)} aria-label="Open portal assistant" aria-expanded={open} className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primaryBlue text-white shadow-xl">{open ? <XMarkIcon className="h-7 w-7" /> : <SparklesIcon className="h-7 w-7" />}</button>
+    <button type="button" onClick={() => { if (open) close(); else setOpen(true); }} aria-label="Open portal assistant" aria-expanded={open} className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primaryBlue text-white shadow-xl">{open ? <XMarkIcon className="h-7 w-7" /> : <SparklesIcon className="h-7 w-7" />}</button>
   </div>;
 }

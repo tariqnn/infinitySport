@@ -8328,8 +8328,14 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
     customerId?: string | null;
     createdByAdminId?: string | null;
     note?: string | null;
+    paidAt?: string | null;
   };
   const amount = Math.round(Number(body.amount || 0));
+  const paidAt = body.paidAt ? new Date(body.paidAt) : new Date();
+  if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now() + 86_400_000 || paidAt.getFullYear() < 2015) {
+    return jsonError("The payment date is not valid");
+  }
+  const paymentId = crypto.randomUUID();
   if (!Number.isFinite(amount) || amount <= 0) {
     return jsonError("amount must be greater than 0");
   }
@@ -8356,9 +8362,9 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
     `
       INSERT INTO "BookingPayment"
       ("id", "bookingId", "customerId", "amount", "method", "status", "transactionRef", "createdByAdminId", "createdAt", "updatedAt")
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, NOW())
     `,
-    crypto.randomUUID(),
+    paymentId,
     bookingId,
     body.customerId ?? null,
     amount,
@@ -8366,6 +8372,7 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
     status,
     body.transactionRef ?? null,
     body.createdByAdminId ?? null,
+    paidAt.toISOString(),
   );
 
   const payments = await listPaymentsForBookingIds([bookingId]);
@@ -8398,6 +8405,7 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
       method,
       status,
       transactionRef: body.transactionRef ?? null,
+      ...(body.paidAt ? { paidAt: paidAt.toISOString() } : {}),
       note: body.note ?? null,
       remainingAmount: financials.remainingAmount,
     },
@@ -8409,6 +8417,7 @@ async function addBookingPayment(bookingId: string, request: NextRequest) {
   return NextResponse.json({
     success: true,
     bookingId,
+    paymentId,
     financials,
     payments: payments.sort(compareByDateDesc),
   });

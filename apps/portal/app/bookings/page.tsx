@@ -27,6 +27,7 @@ import {
   type BookingPaymentsResponse,
   type BookingSource,
 } from '../../lib/portalApi';
+import { chosenDayToIso, formatAmmanDateKey } from '../../../../lib/ammanTime';
 import { bookingDocument, formatDocumentLabel, formatDocumentWhen, openDocument, type PrintDocument } from '../../../../lib/printDocument';
 import {
   ArrowPathIcon,
@@ -45,6 +46,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { CreateBookingModal } from './_components/CreateBookingModal';
 import { CreateReceiptModal } from './_components/CreateReceiptModal';
+import { InvoicesTab } from './_components/InvoicesTab';
 import { StandaloneInvoiceModal } from './_components/StandaloneInvoiceModal';
 import { EditBookingModal } from './_components/EditBookingModal';
 
@@ -52,7 +54,7 @@ type ViewPreset = NonNullable<BookingOverviewFilters['view']>;
 type BookingStatusFilter = NonNullable<BookingOverviewFilters['bookingStatus']>;
 type PaymentStatusFilter = 'ALL' | Exclude<BookingFinancialStatus, 'PARTIAL'>;
 type PaymentMethodFilter = 'ALL' | Exclude<BookingPaymentMethod, 'OTHER'>;
-type SectionTab = 'overview' | 'payments-report';
+type SectionTab = 'overview' | 'payments-report' | 'invoices';
 type CalendarEventQuickFilter = 'ALL' | 'RECURRING' | 'BOOKINGS' | 'PAID' | 'CANCELLED' | 'EXCEPTIONS';
 type SelectedOverviewEvent =
   | { kind: 'booking'; bookingId: string }
@@ -76,6 +78,7 @@ type PaymentDraft = {
   method: Exclude<BookingPaymentMethod, 'OTHER'>;
   status: BookingPaymentStatus;
   transactionRef: string;
+  date: string;
   note: string;
 };
 
@@ -102,6 +105,7 @@ const DEFAULT_PAYMENT_DRAFT: PaymentDraft = {
   method: 'CASH',
   status: 'PAID',
   transactionRef: '',
+  date: '',
   note: '',
 };
 
@@ -475,11 +479,6 @@ function toReceiptBookingSnapshot(booking: BookingOverviewRow): BookingPaymentsR
   };
 }
 
-function pickLatestPayment(payments: BookingPaymentRow[]): BookingPaymentRow | null {
-  if (payments.length === 0) return null;
-  const sorted = [...payments].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  return sorted[0] ?? null;
-}
 
 function eventTypeLabel(type: BookingCalendarEvent['type']): string {
   if (type === 'RECURRING_BLOCK') return 'Recurring';
@@ -755,6 +754,7 @@ export default function BookingsPage() {
   const overviewRequestId = useRef(0);
 
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   const [showStandaloneInvoice, setShowStandaloneInvoice] = useState(false);
   // null: closed. Empty: no booking chosen yet.
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
@@ -1042,11 +1042,17 @@ export default function BookingsPage() {
       return;
     }
 
+    if (paymentDraft.date > formatAmmanDateKey(new Date())) {
+      setPaymentError('A payment cannot have a future date');
+      return;
+    }
+
     setPaymentSubmitting(true);
     setPaymentError(null);
 
     try {
       const result = await bookingsApi.addPayment(selectedBookingId, {
+        paidAt: chosenDayToIso(paymentDraft.date),
         amount,
         method: paymentDraft.method,
         status: paymentDraft.status,
@@ -1066,7 +1072,7 @@ export default function BookingsPage() {
       }
 
       if (generateReceipt) {
-        const newestPayment = pickLatestPayment(result.payments);
+        const newestPayment = (result.payments.find((item) => item.id === result.paymentId) ?? null);
         const activeBooking = selectedBooking ? toReceiptBookingSnapshot(selectedBooking) : bookingPayments?.booking;
         if (newestPayment && activeBooking) {
           const receipt = bookingPaymentDocument({
@@ -1112,7 +1118,7 @@ export default function BookingsPage() {
         };
       });
 
-      const newestPayment = pickLatestPayment(result.payments);
+      const newestPayment = (result.payments.find((item) => item.id === result.paymentId) ?? null);
       if (newestPayment) {
         const receipt = bookingPaymentDocument({
           booking: bookingPayments.booking,
@@ -1551,10 +1557,28 @@ export default function BookingsPage() {
           >
             Payments Report
           </button>
+          <button
+            type="button"
+            onClick={() => setSection('invoices')}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${section === 'invoices' ? 'bg-[#0b1f4f] text-white shadow-sm' : 'text-ui-textMuted hover:bg-ui-softBg'}`}
+          >
+            Invoices &amp; Receipts
+          </button>
         </div>
       </div>
 
-            {section === 'overview' ? (
+            {section === 'invoices' ? (
+        <InvoicesTab
+          version={documentsVersion}
+          receiptNumber={bookingReceiptId}
+          onCreateInvoice={() => setShowStandaloneInvoice(true)}
+          onCreateReceipt={() => setReceiptFor('')}
+          bookingReceipt={(saved, paymentId) => {
+            const payment = saved.payments.find((item) => item.id === paymentId);
+            return payment ? bookingPaymentDocument({ booking: saved.booking, payment, financials: saved.financials }) : null;
+          }}
+        />
+      ) : section === 'overview' ? (
         <>
           <Card className="min-w-0 rounded-xl border border-ui-border bg-ui-surface shadow-sm">
             <CardHeader className="border-b border-ui-border px-6 py-5">
@@ -1959,6 +1983,7 @@ export default function BookingsPage() {
                 </select>
               </div>
               <Input label="Transaction Ref" value={paymentDraft.transactionRef} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, transactionRef: e.target.value }))} />
+              <Input label="Payment date (optional)" type="date" max={formatAmmanDateKey(new Date())} hint="Leave empty for today." value={paymentDraft.date} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, date: e.target.value }))} />
             </div>
             <Input label="Note" className="mt-3" value={paymentDraft.note} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, note: e.target.value }))} />
             <div className="mt-3 flex gap-2">
@@ -2165,16 +2190,16 @@ export default function BookingsPage() {
         />
       ) : null}
 
-      {showStandaloneInvoice && <StandaloneInvoiceModal open onClose={() => setShowStandaloneInvoice(false)} />}
+      {showStandaloneInvoice && <StandaloneInvoiceModal open onClose={() => { setShowStandaloneInvoice(false); setDocumentsVersion((value) => value + 1); }} />}
 
       {receiptFor !== null && (receiptFor === '' || overview) && <CreateReceiptModal
         bookings={overview?.bookings ?? []}
         bookingId={receiptFor}
         onClose={() => setReceiptFor(null)}
-        onSaved={() => { void refreshAll(); }}
+        onSaved={() => { setDocumentsVersion((value) => value + 1); void refreshAll(); }}
         bookingReceipt={(bookingId, saved) => {
           const row = overview?.bookings.find((item) => item.id === bookingId);
-          const payment = pickLatestPayment(saved.payments);
+          const payment = saved.payments.find((item) => item.id === saved.paymentId) ?? null;
           return row && payment ? bookingPaymentDocument({ booking: toReceiptBookingSnapshot(row), payment, financials: saved.financials }) : null;
         }}
       />}

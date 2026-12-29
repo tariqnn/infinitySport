@@ -78,10 +78,6 @@ export function HeroForm({
             Subtitle
             <input name="subtitle" defaultValue={hero.subtitle} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
           </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Badge
-            <input name="badge" defaultValue={hero.badge ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-          </label>
           <div className="md:col-span-2">
             <FileUpload
               label="Background Image"
@@ -130,37 +126,6 @@ export function HeroForm({
             Secondary link
             <input name="secondaryCtaLink" defaultValue={hero.secondaryCtaLink ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
           </label>
-        </div>
-      </div>
-
-      <div className="glass-card space-y-4 p-6">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display text-xl font-semibold text-slate-900">Highlights</h3>
-          <p className="text-xs text-slate-500">Displayed as marquee text under the hero</p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="rounded-3xl border border-slate-200/80 bg-white/70 p-4">
-              <input type="hidden" name={`highlight-${index}-id`} value={content.highlights[index]?.id ?? `highlight-${index}`} />
-              <label className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">
-                Title
-                <input
-                  name={`highlight-${index}-title`}
-                  defaultValue={content.highlights[index]?.title}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="mt-3 block text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">
-                Description
-                <textarea
-                  name={`highlight-${index}-description`}
-                  defaultValue={content.highlights[index]?.description}
-                  rows={3}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm"
-                />
-              </label>
-            </div>
-          ))}
         </div>
       </div>
 

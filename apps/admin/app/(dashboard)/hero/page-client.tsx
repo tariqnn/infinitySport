@@ -6,6 +6,16 @@ import { HeroForm } from './HeroForm';
 import { apiClient } from '../../../lib/apiClient';
 import type { LandingContent } from '@infinity/types';
 
+// The website shows this text until a hero is saved, so the form starts from it too.
+const WEBSITE_DEFAULT: LandingContent['hero'] = {
+  title: 'Elevating Jordanian Athletes',
+  subtitle: 'Infinity Sports delivers elite training programs, professional coaching, and world-class facilities for teams and individuals across the region.',
+  primaryCtaLabel: 'Explore Programs',
+  primaryCtaLink: '/contact',
+  secondaryCtaLabel: 'Book a Tour',
+  secondaryCtaLink: '/contact',
+};
+
 export function HeroPageClient() {
   const [content, setContent] = useState<LandingContent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,12 +35,7 @@ export function HeroPageClient() {
             secondaryCtaLink: hero.secondaryUrl || undefined,
             backgroundImageUrl: hero.backgroundImageUrl || undefined,
             backgroundVideoUrl: hero.backgroundVideoUrl || undefined,
-          } : {
-            title: '',
-            subtitle: '',
-            primaryCtaLabel: '',
-            primaryCtaLink: '',
-          },
+          } : WEBSITE_DEFAULT,
           highlights: [],
           programs: [],
           offers: [],
@@ -49,30 +54,8 @@ export function HeroPageClient() {
         setContent(transformed);
       } catch (error) {
         console.error('Failed to load hero:', error);
-        // Set error state to show user-friendly message
-        const now = new Date().toISOString();
-        setContent({
-          hero: {
-            title: 'Error loading data',
-            subtitle: error instanceof Error ? error.message : 'Failed to connect to the data service',
-            primaryCtaLabel: 'Retry',
-            primaryCtaLink: '#',
-          },
-          highlights: [],
-          programs: [],
-          offers: [],
-          events: [],
-          announcements: [],
-          facilityHighlights: [],
-          footer: {
-            address: '',
-            phone: '',
-            email: '',
-            socialLinks: [],
-          },
-          updatedAt: now,
-          updatedBy: 'System',
-        });
+        // Never show a form that did not load: saving it would replace the live text.
+        setContent(null);
       } finally {
         setLoading(false);
       }
@@ -95,14 +78,8 @@ export function HeroPageClient() {
     return (
       <div className="p-6">
         <div className="rounded-lg border-2 border-red-200 bg-red-50 p-6">
-          <h3 className="text-lg font-semibold text-red-800 mb-2">⚠️ Cannot Connect to Data Service</h3>
-          <p className="text-red-700 mb-4">
-            Make sure the admin app is running and can access the database.
-          </p>
-          
-          <p className="text-sm text-red-600 mt-4">
-            Then refresh this page.
-          </p>
+          <h3 className="text-lg font-semibold text-red-800 mb-2">This page could not load</h3>
+          <p className="text-red-700">Your website has not changed. Refresh this page to try again.</p>
         </div>
       </div>
     );
@@ -134,15 +111,7 @@ export function HeroPageClient() {
             </div>
             <div>
               <p className="font-semibold text-[var(--text-primary)]">Background media</p>
-              <p>{content.hero.backgroundVideoUrl || content.hero.backgroundImageUrl || 'Not set'}</p>
-            </div>
-            <div>
-              <p className="font-semibold text-[var(--text-primary)]">Highlights</p>
-              <ul className="mt-1 space-y-1 text-[var(--text-muted)]">
-                {content.highlights.map((highlight) => (
-                  <li key={highlight.id}>{highlight.title}</li>
-                ))}
-              </ul>
+              <p>{content.hero.backgroundVideoUrl || content.hero.backgroundImageUrl || 'The standard website video'}</p>
             </div>
           </div>
         </section>

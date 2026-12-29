@@ -25,7 +25,7 @@ function LogoImage() {
       width={160}
       height={160}
       className="h-28 w-28 sm:h-32 sm:w-32 md:h-36 md:w-36 lg:h-40 lg:w-40 object-contain flex-shrink-0"
-      unoptimized
+      priority
       onError={() => setFailed(true)}
     />
   );

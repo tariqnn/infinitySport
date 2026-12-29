@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { Photo } from "./Photo";
 import { ScrollAnimation } from "./ScrollAnimation";
 
 export interface CoachCard {
@@ -122,16 +123,7 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
                       <div className={`${isExpanded ? "h-64 w-full sm:w-64" : "h-24 w-24 sm:h-32 sm:w-32"} flex-shrink-0 overflow-hidden rounded-xl bg-slate-100`}>
                         {hasImage ? (
                           <>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={normalizedImageUrl}
-                              alt={coach.name}
-                              className="h-full w-full object-cover"
-                              loading={index < 3 ? "eager" : "lazy"}
-                              onError={() => {
-                                setBrokenImages((prev) => ({ ...prev, [coach.id]: true }));
-                              }}
-                            />
+                            <Photo src={normalizedImageUrl} alt={coach.name} sizes="(max-width: 640px) 50vw, 320px" className="object-cover" onError={() => setBrokenImages((prev) => ({ ...prev, [coach.id]: true }))} />
                           </>
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">

@@ -5,7 +5,6 @@ import type { LandingAnnouncement } from '@infinity/types';
 import { useActionToast } from '../../_components/useActionToast';
 import { apiClient } from '../../../lib/apiClient';
 import { useRouter } from 'next/navigation';
-import { FileUpload } from '../../_components/FileUpload';
 
 interface AnnouncementState {
   status: 'idle' | 'success' | 'error';
@@ -94,7 +93,7 @@ export function AnnouncementsManager() {
       const payload = {
         title: formData.get('title')?.toString() || '',
         body: formData.get('message')?.toString() || '',
-        imageUrl: imageUrl || undefined,
+        imageUrl: imageUrl || null,
         publishedAt: publishedAt,
         isPinned: formData.get('isPinned')?.toString() === 'pinned',
       };
@@ -213,22 +212,6 @@ export function AnnouncementsManager() {
             <textarea name="message" defaultValue={current?.message} rows={3} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
           </label>
           
-          <div>
-            <FileUpload
-              label="Announcement Image/Video (optional)"
-              type="media"
-              currentUrl={imageUrl}
-              onUploadComplete={(url) => {
-                setImageUrl(url);
-                const hiddenInput = document.querySelector('input[name="imageUrl"]') as HTMLInputElement;
-                if (hiddenInput) {
-                  hiddenInput.value = url;
-                }
-              }}
-            />
-            <input type="hidden" name="imageUrl" value={imageUrl} />
-          </div>
-
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-sm font-semibold text-slate-600">
               Start date

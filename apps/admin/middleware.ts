@@ -28,7 +28,7 @@ export const config = {
   // API routes are always checked. File uploads check the sign-in themselves,
   // because this check would cut large files short before they arrive.
   matcher: [
-    "/((?!api/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf)$).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf|webmanifest)$).*)",
     "/api/((?!upload/(?:image|video|media)$).*)",
   ],
 };

@@ -351,3 +351,7 @@ a {
   background-size: 200% 100%;
   animation: accent-pulse 3s ease infinite;
 }
+
+@keyframes hero-text { from { opacity: 0; transform: translateY(24px); } }
+.hero-text { animation: hero-text 0.6s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .hero-text { animation: none; } }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRightIcon, PlayIcon } from "@heroicons/react/24/solid";
 import type { LandingContent } from "@infinity/types";
 import { AnimatedText } from "./AnimatedText";
+import { HeroBackground } from "./HeroBackground";
+import { Photo } from "./Photo";
 import { ScrollAnimation } from "./ScrollAnimation";
 import { useLanguage } from "./LanguageProvider";
 import { tr } from "../../lib/translations";
@@ -17,7 +18,6 @@ interface HomeContentProps {
 }
 
 const HERO_VIDEO_FALLBACK_PATH = "/main-video.mp4"; // Fallback video path (MP4 for browser compatibility)
-const HERO_FALLBACK_IMAGE = "/hero-basketball.jpg"; // Fallback image if video fails
 
 // Coach data structure
 export function HomeContent({ content }: HomeContentProps) {
@@ -27,7 +27,8 @@ export function HomeContent({ content }: HomeContentProps) {
   const heroSubtitle =
     hero.subtitle?.trim() ||
     "Infinity features a modern sports facility designed for both leisure and competitive environments. It's a place where athletes and parents can watch kids learn, adapt, and evolve into modern-day players. Learn, adapt, and evolve with cutting-edge innovation focused on youth development and high-performance training.";
-  const heroVideoPath = hero.backgroundVideoUrl?.trim() || HERO_VIDEO_FALLBACK_PATH;
+  // A chosen picture without a video means: show the picture.
+  const heroVideoPath = hero.backgroundVideoUrl?.trim() || (hero.backgroundImageUrl?.trim() ? "" : HERO_VIDEO_FALLBACK_PATH);
   const primaryCta = {
     href: hero.primaryCtaLink || "/sports",
     label: hero.primaryCtaLabel || "Explore Programs"
@@ -53,69 +54,10 @@ export function HomeContent({ content }: HomeContentProps) {
   const announcements = content.announcements?.filter((announcement) => announcement.isActive !== false) ?? [];
   const footer = content.footer;
 
-  // Parallax effect for hero
-  const [scrollY, setScrollY] = useState(0);
-  const heroRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoError, setVideoError] = useState(false);
   const [contactForm, setContactForm] = useState({ name: "", email: "", message: "" });
   const [contactStatus, setContactStatus] = useState<"idle" | "success" | "error">("idle");
   const [contactFeedback, setContactFeedback] = useState("");
   const [contactSubmitting, setContactSubmitting] = useState(false);
-
-  // Reset video state when component mounts (when navigating back to page)
-  useEffect(() => {
-    setVideoError(false);
-    // Optimize video loading - only load when in viewport
-    const video = videoRef.current;
-    if (video) {
-      // Use intersection observer to load video only when visible
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              video.load();
-              video.play().catch(() => {
-                // Autoplay can be blocked, will retry on canplay
-              });
-            } else {
-              // Pause video when not visible to save resources
-              video.pause();
-            }
-          });
-        },
-        { threshold: 0.1 }
-      );
-      
-      observer.observe(video);
-      
-      return () => {
-        observer.disconnect();
-      };
-    }
-  }, []);
-
-  useEffect(() => {
-    let ticking = false;
-    
-    const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          if (heroRef.current) {
-            const rect = heroRef.current.getBoundingClientRect();
-            if (rect.top < window.innerHeight && rect.bottom > 0) {
-              setScrollY(window.scrollY * 0.3);
-            }
-          }
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   const handleContactChange = (field: "name" | "email" | "message") => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setContactForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -156,93 +98,8 @@ export function HomeContent({ content }: HomeContentProps) {
   return (
     <div className="relative min-h-screen bg-white">
       {/* CINEMATIC HERO SECTION - Premium Redesign */}
-      <section id="home" ref={heroRef} className="relative isolate min-h-screen overflow-hidden">
-        {/* Background Media */}
-        <div
-          className="absolute inset-0 z-0"
-          style={{ 
-            transform: `translateY(${scrollY * 0.3}px)`,
-            willChange: 'transform',
-            backfaceVisibility: 'hidden'
-          }}
-        >
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            poster={hero.backgroundImageUrl || HERO_FALLBACK_IMAGE}
-            className="absolute inset-0 h-full w-full object-cover"
-            style={{ 
-              objectFit: 'cover',
-              width: '100%',
-              height: '100%',
-              minWidth: '100%',
-              minHeight: '100%',
-              display: videoError ? 'none' : 'block'
-            }}
-            onLoadedData={(e) => {
-              // Ensure video plays after loading
-              const video = e.currentTarget;
-              video.play().catch((error) => {
-                if (process.env.NODE_ENV !== "production") {
-                  console.log("Hero video play failed (will retry):", error);
-                }
-                // Retry after a short delay
-                setTimeout(() => {
-                  video.play().catch(() => {
-                    // Only set error if it truly fails after retry
-                    if (process.env.NODE_ENV !== "production") {
-                      console.warn("Hero video failed to play after retry");
-                    }
-                    setVideoError(true);
-                  });
-                }, 500);
-              });
-            }}
-            onCanPlay={(e) => {
-              // Try to play when video can play
-              const video = e.currentTarget;
-              if (video.paused) {
-                video.play().catch(() => {
-                  // Silent fail, will try again
-                });
-              }
-            }}
-            onError={(e) => {
-              // Some browsers (or codecs) fail to decode; keep logs quiet for users.
-              if (process.env.NODE_ENV !== "production") {
-                const el = e.currentTarget;
-                console.warn("Hero video error", {
-                  src: el.currentSrc,
-                  networkState: el.networkState,
-                  readyState: el.readyState,
-                  errorCode: el.error?.code,
-                  errorMessage: el.error?.message
-                });
-              }
-              // Only set error after a delay to allow for retries
-              setTimeout(() => {
-                setVideoError(true);
-              }, 2000);
-            }}
-          >
-            <source src={heroVideoPath} type="video/mp4" />
-            Your browser does not support the video tag.
-          </video>
-          {videoError && (
-            <Image
-              src={HERO_FALLBACK_IMAGE}
-              alt="Hero background"
-              fill
-              className="absolute inset-0 object-cover"
-              priority
-              sizes="100vw"
-            />
-          )}
-        </div>
+      <section id="home" className="relative isolate min-h-screen overflow-hidden">
+        <HeroBackground image={hero.backgroundImageUrl} video={heroVideoPath} />
 
         {/* Hero Content Container */}
         <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 pb-12 pt-24 sm:px-6 lg:px-8 lg:pt-32">
@@ -415,7 +272,6 @@ export function HomeContent({ content }: HomeContentProps) {
 
       {/* Premium Games Section with Gradient Background */}
       <section id="games" className="relative bg-[#003DA5] py-12 sm:py-16 md:py-20 lg:py-24 overflow-hidden">
-        <div className="absolute inset-0 bg-[url('/grid.svg')] opacity-10" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <ScrollAnimation direction="up">
             <div className="flex flex-col gap-3 sm:gap-4 text-center mx-auto">
@@ -527,12 +383,7 @@ export function HomeContent({ content }: HomeContentProps) {
             <div className="mt-8 sm:mt-12 lg:mt-16">
               <div className="group relative overflow-hidden rounded-2xl border-2 border-brand-lightBlue/20 shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-500 hover:-translate-y-2 hover:border-brand-green-primary/60 hover:shadow-[0_16px_48px_rgba(20,26,255,0.2)]">
                 <div className="relative h-64 sm:h-80 md:h-96 lg:h-[500px] w-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={featuredEventImage}
-                    alt="Upcoming Event"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                  <Photo src={featuredEventImage} alt="Upcoming Event" sizes="(max-width: 896px) 100vw, 896px" className="object-cover transition-transform duration-500 group-hover:scale-105" />
                 </div>
               </div>
               <div className="mx-auto mt-5 flex max-w-3xl flex-col items-center gap-3 text-center">
@@ -584,7 +435,6 @@ export function HomeContent({ content }: HomeContentProps) {
 
       {/* Premium Contact CTA Section with Gradient */}
       <section id="contact" className="relative bg-[#003DA5] py-12 sm:py-16 md:py-20 lg:py-24 overflow-hidden">
-        <div className="absolute inset-0 bg-[url('/grid.svg')] opacity-10" />
         <div className="relative mx-auto flex max-w-4xl flex-col items-center gap-4 px-4 text-center sm:gap-6 sm:px-6">
           <ScrollAnimation direction="up">
             <h2 className="text-3xl font-black text-white leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_ready_elevate')}</h2>

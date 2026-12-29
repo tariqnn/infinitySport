@@ -88,7 +88,7 @@ export function FacilitiesManager() {
       const payload = {
         name: formData.get('name')?.toString() || '',
         description: formData.get('description')?.toString() || '',
-        imageUrl: imageUrl || undefined,
+        imageUrl: imageUrl || null,
       };
 
       if (isEdit && editing) {
@@ -205,8 +205,8 @@ export function FacilitiesManager() {
           
           <div>
             <FileUpload
-              label="Facility Image/Video"
-              type="media"
+              label="Facility photo"
+              type="image"
               currentUrl={imageUrl}
               onUploadComplete={(url) => {
                 setImageUrl(url);

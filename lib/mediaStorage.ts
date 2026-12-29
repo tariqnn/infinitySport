@@ -18,7 +18,7 @@ export async function storePublicMedia(bytes: Uint8Array<ArrayBuffer>, mimeType:
     console.error('[media-storage] upload refused', response.status, result.error?.message);
     throw new Error('The file could not be stored. Try another photo or video.');
   }
-  return kind === 'video' ? (await playableVideoUrl(url, String(result.video?.codec || ''))).url : url;
+  return kind === 'video' ? (await playableVideoUrl(url, String(result.video?.codec || ''))).url : url.replace(/\.(heic|heif|tiff?)$/i, '.jpg'); // browsers cannot show those, so the photo is served as JPG
 }
 
 /**

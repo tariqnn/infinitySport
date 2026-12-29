@@ -49,8 +49,9 @@ export function HeroForm({
         primaryUrl: formData.get('primaryCtaLink')?.toString() || '',
         secondaryCta: formData.get('secondaryCtaLabel')?.toString() || undefined,
         secondaryUrl: formData.get('secondaryCtaLink')?.toString() || undefined,
-        backgroundImageUrl: backgroundImageUrl || undefined,
-        backgroundVideoUrl: backgroundVideoUrl || undefined,
+        // null, because leaving it out would keep the old file.
+        backgroundImageUrl: backgroundImageUrl || null,
+        backgroundVideoUrl: backgroundVideoUrl || null,
       });
 
       setStatus('success');
@@ -69,6 +70,7 @@ export function HeroForm({
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="glass-card space-y-4 p-6">
         <h3 className="font-display text-xl font-semibold text-slate-900">Hero content</h3>
+        <p className="text-sm text-slate-500">Add a picture or a video for the background, then press Save. Large videos are made smaller for visitors automatically. With neither, the website shows its standard video. A change appears on the website within two minutes.</p>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="text-sm font-semibold text-slate-600">
             Title
@@ -80,7 +82,7 @@ export function HeroForm({
           </label>
           <div className="md:col-span-2">
             <FileUpload
-              label="Background Image"
+              label="Background picture (shown instead of a video)"
               type="image"
               currentUrl={backgroundImageUrl}
               onUploadComplete={(url) => {
@@ -93,7 +95,7 @@ export function HeroForm({
           </div>
           <div className="md:col-span-2">
             <FileUpload
-              label="Background Video (optional - will override image)"
+              label="Background video"
               type="video"
               currentUrl={backgroundVideoUrl}
               onUploadComplete={(url) => {

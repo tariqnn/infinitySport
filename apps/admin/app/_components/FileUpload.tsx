@@ -62,6 +62,7 @@ export function FileUpload({
       const data = await response.json();
       const fullUrl = data.url?.startsWith('http') ? data.url : `${appBaseUrl}${data.url}`;
       
+      setError(null);
       setPreview(fullUrl);
       onUploadComplete(fullUrl);
     } catch (err) {
@@ -75,6 +76,18 @@ export function FileUpload({
       }
     }
   };
+
+  // Saving in the middle of an upload would leave the file out without a word.
+  useEffect(() => {
+    const form = fileInputRef.current?.form;
+    if (!uploading || !form) return;
+    const wait = (event: Event) => {
+      event.preventDefault(); event.stopPropagation();
+      setError('The file is still uploading. Save again when it is ready.');
+    };
+    form.addEventListener('submit', wait, true);
+    return () => form.removeEventListener('submit', wait, true);
+  }, [uploading]);
 
   const handleRemove = () => {
     setPreview(null);

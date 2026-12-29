@@ -10,6 +10,7 @@
     "verify-firebase": "node ./scripts/verify-firebase.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "@infinity/mock-api": "file:../../packages/mock-api",
     "@infinity/types": "file:../../packages/types",
     "@infinity/ui": "file:../../packages/ui",
@@ -21,7 +22,8 @@
     "next": "15.5.31",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "^2.12.7"
+    "recharts": "^2.12.7",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/forms": "^0.5.10",

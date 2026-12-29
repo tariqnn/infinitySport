@@ -91,6 +91,9 @@
   "overrides": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "@huggingface/transformers": {
+      "sharp": "0.35.6"
+    },
     "fontkit": {
       "@swc/helpers": "0.5.18"
     },

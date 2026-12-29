@@ -1,7 +1,7 @@
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../../../../lib/db";
-import { formatAmmanDateKey } from "../../../../../../lib/ammanTime";
+import { ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeKey } from "../../../../../../lib/ammanTime";
 import { getFirebaseAuth, getFirestore } from "../../../../lib/firebase-admin";
 import { loadTrackerReceiptSyncInputsForContact } from "../../../../lib/registrationReceiptSync";
 import {
@@ -2229,13 +2229,30 @@ async function listPaymentsForBookingIds(
 function hourlySlotStringsBetween(start: Date, end: Date): string[] {
   const out: string[] = [];
   const cursor = new Date(start);
+  cursor.setUTCMinutes(0, 0, 0);
   while (cursor.getTime() < end.getTime()) {
-    const hh = String(cursor.getHours()).padStart(2, "0");
-    const mm = String(cursor.getMinutes()).padStart(2, "0");
-    out.push(`${hh}:${mm}`);
-    cursor.setHours(cursor.getHours() + 1, 0, 0, 0);
+    out.push(formatAmmanTimeKey(cursor));
+    cursor.setTime(cursor.getTime() + 60 * 60 * 1000);
   }
   return out;
+}
+
+function sharedBookingAreas(area: string): string[] {
+  return area === 'Basketball AC' || area === 'Volleyball' ? ['Basketball AC', 'Volleyball'] : [area];
+}
+
+async function pendingMobileBookingConflict(area: string, startTime: Date, endTime: Date): Promise<boolean> {
+  // Do not stop at the first page: older imported entries can otherwise hide a
+  // newer pending booking and allow a double reservation.
+  const entries = await getFirestore().collection('portalBookingInbox').get();
+  return entries.docs.some((entry) => {
+    const data = entry.data();
+    if (data.dbImported === true || ['CANCELLED', 'CONFLICT', 'ERROR'].includes(normalizeText(data.status).toUpperCase())) return false;
+    const court = resolveBookingCourtNameFromPayload(data);
+    const start = parseFirestoreDateValue(data.startTime ?? data.startTimeIso);
+    const end = parseFirestoreDateValue(data.endTime ?? data.endTimeIso);
+    return !!court && !!start && !!end && sharedBookingAreas(area).includes(court) && start < endTime && end > startTime;
+  });
 }
 
 function isBlockedSlotActiveForRange(
@@ -2261,14 +2278,15 @@ async function validateBookingAvailability(input: {
 }> {
   const facilityArea = (input.facilityArea || "").trim();
   if (!facilityArea) return { conflict: null };
-  const dayOfWeek = dayOfWeekUpper(input.startTime);
+  const areas = sharedBookingAreas(facilityArea);
+  const dayOfWeek = ammanWeekdayKey(formatAmmanDateKey(input.startTime));
   const slots = hourlySlotStringsBetween(input.startTime, input.endTime);
 
   const blocked = await prisma.blockedSlot.findMany({
     where: {
       isBlocked: true,
       dayOfWeek,
-      courtType: facilityArea,
+      courtType: { in: areas },
       time: { in: slots },
     },
     select: {
@@ -2295,7 +2313,7 @@ async function validateBookingAvailability(input: {
   }
 
   await ensureBookingInfrastructure();
-  const weekday = input.startTime.getDay();
+  const weekday = new Date(`${formatAmmanDateKey(input.startTime)}T12:00:00Z`).getUTCDay();
   const workingRows = (await prisma.$queryRawUnsafe(
     `
       SELECT "openTime", "closeTime", "isClosed"
@@ -2316,9 +2334,8 @@ async function validateBookingAvailability(input: {
   if (working && !working.isClosed) {
     const open = parseClockToMinutes(working.openTime);
     const close = parseClockToMinutes(working.closeTime);
-    const startM =
-      input.startTime.getHours() * 60 + input.startTime.getMinutes();
-    const endM = input.endTime.getHours() * 60 + input.endTime.getMinutes();
+    const startM = parseClockToMinutes(formatAmmanTimeKey(input.startTime)) ?? 0;
+    const endM = parseClockToMinutes(formatAmmanTimeKey(input.endTime)) ?? 0;
     const closeAdjusted =
       close != null && open != null && close > open ? close : 24 * 60;
     if (
@@ -2338,7 +2355,7 @@ async function validateBookingAvailability(input: {
     }
   }
 
-  const dateKey = toIsoDate(input.startTime);
+  const dateKey = formatAmmanDateKey(input.startTime);
   const exceptionRows = (await prisma.$queryRawUnsafe(
     `
       SELECT "id", "openTime", "closeTime", "isClosed", "reason"
@@ -2373,9 +2390,8 @@ async function validateBookingAvailability(input: {
   ) {
     const open = parseClockToMinutes(exception.openTime);
     const close = parseClockToMinutes(exception.closeTime);
-    const startM =
-      input.startTime.getHours() * 60 + input.startTime.getMinutes();
-    const endM = input.endTime.getHours() * 60 + input.endTime.getMinutes();
+    const startM = parseClockToMinutes(formatAmmanTimeKey(input.startTime)) ?? 0;
+    const endM = parseClockToMinutes(formatAmmanTimeKey(input.endTime)) ?? 0;
     const closeAdjusted =
       close != null && open != null && close > open ? close : 24 * 60;
     if (
@@ -2399,7 +2415,7 @@ async function validateBookingAvailability(input: {
   const overlap = await prisma.booking.findFirst({
     where: {
       id: input.bookingId ? { not: input.bookingId } : undefined,
-      facilityArea,
+      facilityArea: { in: areas },
       status: { not: "CANCELLED" as any },
       startTime: { lt: input.endTime },
       endTime: { gt: input.startTime },
@@ -3163,10 +3179,10 @@ function serializeInvoiceRow(row: any) {
   };
 }
 
-async function generateInvoiceNumber(): Promise<string> {
+async function generateInvoiceNumber(database: Pick<typeof prisma, 'invoice'> = prisma): Promise<string> {
   const year = new Date().getFullYear();
   const prefix = `INV-${year}-`;
-  const latest = await prisma.invoice.findFirst({
+  const latest = await database.invoice.findFirst({
     where: { number: { startsWith: prefix } },
     orderBy: { number: "desc" },
     select: { number: true },
@@ -3809,8 +3825,10 @@ async function createInvoice(request: NextRequest) {
         ? (parseInvoiceDate(body.paidAt, "paidAt") ?? new Date())
         : parseInvoiceDate(body.paidAt, "paidAt");
 
-    const number = await generateInvoiceNumber();
-    const row = await prisma.invoice.create({
+    const finalized = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'infinity-invoice-number'}))::text AS locked`;
+      const number = await generateInvoiceNumber(tx);
+      const row = await tx.invoice.create({
       data: {
         company: { connect: { id: companyId } },
         ...(extractConnectId(body, "member") ||
@@ -3878,7 +3896,7 @@ async function createInvoice(request: NextRequest) {
       },
     });
 
-    const finalized = await prisma.invoice.update({
+      return tx.invoice.update({
       where: { id: row.id },
       data: { pdfPath: `/api/portal/invoices/${row.id}/pdf` },
       include: {
@@ -3888,6 +3906,7 @@ async function createInvoice(request: NextRequest) {
         },
         subscription: { select: { id: true, status: true } },
       },
+      });
     });
 
     return NextResponse.json(serializeInvoiceRow(finalized), { status: 201 });
@@ -8684,6 +8703,22 @@ async function dispatchGet(request: NextRequest, params: Params) {
     return NextResponse.json(rows);
   }
 
+  if (resource === "inventory" && !id) {
+    const companyId = request.nextUrl.searchParams.get("companyId") || undefined;
+    return NextResponse.json(await prisma.inventoryItem.findMany({
+      where: companyId ? { companyId } : {},
+      orderBy: { name: "asc" },
+    }));
+  }
+
+  if (resource === "staff-tasks" && !id) {
+    const companyId = request.nextUrl.searchParams.get("companyId") || undefined;
+    return NextResponse.json(await prisma.staffTask.findMany({
+      where: companyId ? { companyId } : {},
+      orderBy: { createdAt: "desc" },
+    }));
+  }
+
   if (resource === "cash-book-categories" && !id) {
     return listCashBookCategories(request);
   }
@@ -9124,6 +9159,17 @@ async function dispatchPost(request: NextRequest, params: Params) {
     if (endTime.getTime() <= startTime.getTime()) {
       return jsonError("endTime must be later than startTime");
     }
+    const requestedArea = normalizeText(body.facilityArea);
+    if (requestedArea) {
+      try {
+        if (await pendingMobileBookingConflict(requestedArea, startTime, endTime)) {
+          return NextResponse.json({ message: 'Time overlaps with a pending mobile booking.' }, { status: 409 });
+        }
+      } catch (error) {
+        console.error('[portal-booking] mobile availability unavailable', error);
+        return jsonError('Mobile booking availability is unavailable. Try again shortly.', 503);
+      }
+    }
 
     const requestedSource = normalizeSource(body.source);
     const source =
@@ -9198,29 +9244,30 @@ async function dispatchPost(request: NextRequest, params: Params) {
     if (coachId) data.coach = { connect: { id: coachId } };
     if (memberId) data.member = { connect: { id: memberId } };
 
-    const row = await prisma.booking.create({
-      data,
-      include: {
-        company: true,
-        class: true,
-        coach: true,
-        member: true,
-      },
-    });
+    await ensureBookingInfrastructure();
+    let row;
+    try {
+      row = await prisma.$transaction(async (tx) => {
+        if (requestedArea && !adminOverride) {
+          const areas = sharedBookingAreas(requestedArea);
+          const lockKey = [...areas].sort().join('|');
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
+          const overlapping = await tx.booking.findFirst({ where: { facilityArea: { in: areas }, status: { not: 'CANCELLED' }, startTime: { lt: endTime }, endTime: { gt: startTime } }, select: { id: true } });
+          if (overlapping) throw new Error('BOOKING_OVERLAP');
+        }
+        const created = await tx.booking.create({ data, include: { company: true, class: true, coach: true, member: true } });
+        await tx.bookingAuditLog.create({ data: {
+          id: crypto.randomUUID(), bookingId: created.id, action: 'BOOKING_CREATED', createdByAdminId,
+          payload: { source, adminOverride, startTime: created.startTime.toISOString(), endTime: created.endTime.toISOString(), facilityArea: created.facilityArea },
+        } });
+        return created;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'BOOKING_OVERLAP') return jsonError('Time overlaps with an existing booking.', 409);
+      throw error;
+    }
 
-    await addBookingAuditLog({
-      bookingId: row.id,
-      action: "BOOKING_CREATED",
-      payload: {
-        source,
-        adminOverride,
-        startTime: row.startTime,
-        endTime: row.endTime,
-        facilityArea: row.facilityArea,
-      },
-      createdByAdminId,
-    });
-
+    const warnings: string[] = [];
     await maybeAwardBookingRewardPoints({
       bookingId: row.id,
       startTime: row.startTime,
@@ -9231,11 +9278,11 @@ async function dispatchPost(request: NextRequest, params: Params) {
       customerName: row.customerName,
       customerEmail: row.customerEmail,
       customerPhone: row.customerPhone,
-    });
+    }).catch((error) => { console.error('[portal-booking] reward update failed', error); warnings.push('Booking created, but reward points need review.'); });
 
     await syncBookingRealtimeById(row.id);
 
-    return NextResponse.json(row);
+    return NextResponse.json({ ...row, warnings });
   }
 
   if (resource === "package-registrations" && id === "bulk") {

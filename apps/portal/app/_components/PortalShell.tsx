@@ -6,6 +6,7 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
 import { PortalSidebar } from "./PortalSidebar";
 import { PortalTopbar } from "./PortalTopbar";
+import { PortalAssistant } from "./PortalAssistant";
 
 export function PortalShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -83,6 +84,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           <div ref={contentRef} className="portal-content portal-page-transition mx-auto w-full max-w-[1500px]">{children}</div>
         </main>
       </div>
+      <PortalAssistant />
     </div>
   );
 }

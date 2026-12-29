@@ -34,6 +34,7 @@ import { ManagePackageSessionsModal } from './_components/ManagePackageSessionsM
 import { OldRegistrationImportModal } from './_components/OldRegistrationImportModal';
 import { BulkWhatsAppModal } from './_components/BulkWhatsAppModal';
 import { ExportPlayerContactsModal } from './_components/ExportPlayerContactsModal';
+import { PlayerVideoUploadModal } from './_components/PlayerVideoUploadModal';
 
 type Registration = PackageRegistrationRow;
 type SortKey = 'registered' | 'remaining';
@@ -135,6 +136,7 @@ export function RegistrationsPageClient({
   const [cashBookCopyError, setCashBookCopyError] = useState<string | null>(null);
   const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
   const [contactExportModalOpen, setContactExportModalOpen] = useState(false);
+  const [videoUploadOpen, setVideoUploadOpen] = useState(false);
 
   /**
    * Package schedule catalog.
@@ -837,11 +839,13 @@ export function RegistrationsPageClient({
 
   return (
     <div className="space-y-6">
+      {videoUploadOpen && <PlayerVideoUploadModal onClose={() => setVideoUploadOpen(false)} />}
       <PageHeader
         title={title}
         subtitle={subtitle}
         actions={
           <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setVideoUploadOpen(true)}>Upload videos</Button>
             {!hideAdminPackageTools && (
               <>
                 <Button

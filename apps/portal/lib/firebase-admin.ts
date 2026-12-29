@@ -115,3 +115,7 @@ export function getFirestore(): admin.firestore.Firestore {
   const app = initFirebaseAdmin();
   return app.firestore();
 }
+
+export function getFirebaseStorage(): admin.storage.Storage {
+  return initFirebaseAdmin().storage();
+}

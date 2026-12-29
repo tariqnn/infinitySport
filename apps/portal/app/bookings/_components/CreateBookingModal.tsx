@@ -4,11 +4,13 @@ import { useState, useEffect } from 'react';
 import { Modal, Input, Select, Textarea, Button } from '../../_components/ui';
 import { bookingsApi, classesApi, coachesApi, membersApi, getFirstCompany } from '../../../lib/portalApi';
 import { useRouter } from 'next/navigation';
+import { formatAmmanDateKey, parseAmmanDateTime } from '../../../../../lib/ammanTime';
 
 export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdWarnings, setCreatedWarnings] = useState<string[] | null>(null);
   const [classes, setClasses] = useState<any[]>([]);
   const [coaches, setCoaches] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
@@ -50,12 +52,17 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
     }
 
     try {
-      const startTime = new Date(`${formData.get('date')}T${formData.get('startTime')}`);
-      const endTime = new Date(`${formData.get('date')}T${formData.get('endTime')}`);
+      const date = String(formData.get('date') || '');
+      const startTime = parseAmmanDateTime(date, String(formData.get('startTime') || ''));
+      const endTime = parseAmmanDateTime(date, String(formData.get('endTime') || ''));
+      if (!startTime || !endTime || endTime <= startTime) throw new Error('Choose valid times with the end after the start.');
 
-      await bookingsApi.create({
+      const result = await bookingsApi.create({
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),
+        customerName: String(formData.get('customerName') || '').trim() || undefined,
+        customerPhone: String(formData.get('customerPhone') || '').trim() || undefined,
+        customerEmail: String(formData.get('customerEmail') || '').trim() || undefined,
         facilityArea: formData.get('facilityArea') ? String(formData.get('facilityArea')) : undefined,
         status: String(formData.get('status') || 'PENDING'),
         notes: formData.get('notes') ? String(formData.get('notes')) : undefined,
@@ -66,11 +73,11 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
         ...(formData.get('classId') && { class: { connect: { id: String(formData.get('classId')) } } }),
         ...(formData.get('coachId') && { coach: { connect: { id: String(formData.get('coachId')) } } }),
         ...(formData.get('memberId') && { member: { connect: { id: String(formData.get('memberId')) } } }),
-      });
+      }) as { warnings?: string[] };
 
       router.refresh();
-      onClose();
-      (e.target as HTMLFormElement).reset();
+      if (result.warnings?.length) setCreatedWarnings(result.warnings);
+      else onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to create booking');
     } finally {
@@ -78,7 +85,7 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
     }
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = formatAmmanDateKey(new Date());
 
   return (
     <Modal
@@ -91,25 +98,34 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="create-booking-form" isLoading={loading}>
+          {!createdWarnings && <Button type="submit" form="create-booking-form" isLoading={loading}>
             Create Booking
-          </Button>
+          </Button>}
         </>
       }
     >
-      <form id="create-booking-form" onSubmit={handleSubmit} className="space-y-4">
+      {createdWarnings ? <div role="status" className="rounded-lg bg-amber-50 p-4 text-amber-900"><p>Booking created.</p>{createdWarnings.map(warning => <p key={warning}>{warning}</p>)}</div> : <form id="create-booking-form" onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="rounded-lg bg-ui-danger/10 p-3 text-sm text-ui-danger">
             {error}
           </div>
         )}
 
-        <Input label="Date *" name="date" type="date" required defaultValue={today} />
+        <Input label="Customer name" name="customerName" />
+        <Input label="Customer phone" name="customerPhone" type="tel" />
+        <Input label="Customer email (optional)" name="customerEmail" type="email" />
+        <Input label="Date (Amman time) *" name="date" type="date" required defaultValue={today} />
         <div className="grid grid-cols-2 gap-4">
           <Input label="Start Time *" name="startTime" type="time" required />
           <Input label="End Time *" name="endTime" type="time" required />
         </div>
-        <Input label="Facility Area" name="facilityArea" placeholder="e.g. Court 1, Padel Court B" />
+        <Select label="Court *" name="facilityArea" required options={[
+          { value: '', label: 'Select a court' },
+          { value: 'Basketball AC', label: 'Basketball AC' },
+          { value: 'Basketball 3x3', label: 'Basketball 3x3' },
+          { value: 'Padel', label: 'Padel' },
+          { value: 'Volleyball', label: 'Volleyball' },
+        ]} />
         <Select
           label="Class (Optional)"
           name="classId"
@@ -151,7 +167,7 @@ export function CreateBookingModal({ open, onClose }: { open: boolean; onClose: 
         </div>
         <Input label="Discount reason (Optional)" name="discountReason" placeholder="e.g. promotion" />
         <Textarea label="Notes" name="notes" rows={3} />
-      </form>
+      </form>}
     </Modal>
   );
 }

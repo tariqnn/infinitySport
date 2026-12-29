@@ -1,6 +1,6 @@
 import { Card, CardBody, KPIStatCard, Badge } from './_components/ui';
-import { bookingsApi, classesApi, inventoryApi, tasksApi, financeApi, packageRegistrationsApi } from '../lib/portalApi';
-import { getFirstCompany } from '../lib/portalApi';
+import { cookies } from 'next/headers';
+import { PORTAL_SESSION_COOKIE } from '../lib/authSession';
 import { QuickActions } from './_components/QuickActions';
 import {
   UserGroupIcon,
@@ -10,6 +10,9 @@ import {
   SunIcon
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
+import { addDaysToDateKey } from '../../../lib/ammanTime';
+
+export const dynamic = 'force-dynamic';
 
 const DASHBOARD_TIMEZONE = process.env.PORTAL_TIMEZONE || 'Asia/Amman';
 const SUMMER_CAMP_PACKAGE_NAMES = new Set([
@@ -35,17 +38,31 @@ function toDayKey(value: unknown): string | null {
 
 async function getDashboardData() {
   try {
-    const company = await getFirstCompany();
-    const companyId = company?.id;
+    const session = (await cookies()).get(PORTAL_SESSION_COOKIE)?.value;
+    if (!session) throw new Error('Portal session is missing');
+    const base = `http://127.0.0.1:${process.env.PORT || '3002'}`;
+    const load = async (path: string) => {
+      const response = await fetch(`${base}/api/portal/${path}`, {
+        headers: { cookie: `${PORTAL_SESSION_COOKIE}=${session}` },
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`${path}: ${response.status}`);
+      return response.json();
+    };
+    const companies = await load('companies');
+    const companyId = Array.isArray(companies) ? companies[0]?.id : undefined;
+    const query = companyId ? `?companyId=${encodeURIComponent(companyId)}` : '';
 
     const [bookingsResult, classesResult, inventoryResult, tasksResult, invoicesResult, registrationsResult] = await Promise.allSettled([
-      bookingsApi.list(companyId),
-      classesApi.list(companyId),
-      inventoryApi.list(companyId),
-      tasksApi.list(companyId),
-      financeApi.invoices.list(companyId),
-      packageRegistrationsApi.list(),
+      load(`bookings${query}`),
+      load(`classes${query}`),
+      load(`inventory${query}`),
+      load(`staff-tasks${query}`),
+      load(`invoices${query}`),
+      load('package-registrations'),
     ]);
+
+    const unavailable = [bookingsResult, classesResult, inventoryResult, tasksResult, invoicesResult, registrationsResult].some(result => result.status === 'rejected');
 
     const bookings = bookingsResult.status === 'fulfilled' && Array.isArray(bookingsResult.value) ? bookingsResult.value : [];
     const classes = classesResult.status === 'fulfilled' && Array.isArray(classesResult.value) ? classesResult.value : [];
@@ -54,18 +71,19 @@ async function getDashboardData() {
     const invoices = invoicesResult.status === 'fulfilled' && Array.isArray(invoicesResult.value) ? invoicesResult.value : [];
     const registrations =
       registrationsResult.status === 'fulfilled' && Array.isArray(registrationsResult.value) ? registrationsResult.value : [];
-    const summerCampRegistrations = registrations.filter((registration: any) => isSummerCampRegistration(registration));
-    const regularRegistrations = registrations.filter((registration: any) => !isSummerCampRegistration(registration));
+    const activeRegistrations = registrations.filter((registration: any) => String(registration.status || 'ACTIVE').toUpperCase() === 'ACTIVE' && !registration.isFrozen);
+    const summerCampRegistrations = activeRegistrations.filter((registration: any) => isSummerCampRegistration(registration));
+    const regularRegistrations = activeRegistrations.filter((registration: any) => !isSummerCampRegistration(registration));
 
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const nextWeek = new Date(today);
-    nextWeek.setDate(nextWeek.getDate() + 7);
+    const todayKey = toDayKey(today);
+    const nextWeekKey = todayKey ? addDaysToDateKey(todayKey, 7) : null;
     const upcomingBookings = bookings
       .filter((b: any) => {
-        const bookingDate = new Date(b.startTime);
-        return bookingDate >= today && bookingDate <= nextWeek;
+        const bookingDate = toDayKey(b.startTime);
+        return !!bookingDate && !!todayKey && !!nextWeekKey && bookingDate >= todayKey && bookingDate <= nextWeekKey && b.status !== 'CANCELLED';
       })
+      .sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
       .slice(0, 5);
 
     const upcomingClasses = classes
@@ -80,19 +98,19 @@ async function getDashboardData() {
       item.status === 'LOW' || item.status === 'OUT_OF_STOCK'
     ).slice(0, 5);
 
-    const openTasks = tasks.filter((t: any) =>
+    const allOpenTasks = tasks.filter((t: any) =>
       t.status === 'OPEN' || t.status === 'IN_PROGRESS'
-    ).slice(0, 5);
+    );
+    const openTasks = allOpenTasks.slice(0, 5);
 
     const outstandingInvoices = Array.isArray(invoices) ? invoices.filter((i: any) =>
       i.status === 'DRAFT' || i.status === 'SENT' || i.status === 'OVERDUE'
     ) : [];
-    const outstandingAmount = outstandingInvoices.reduce((sum: number, i: any) => sum + (i.amount ?? 0), 0);
+    const outstandingAmount = outstandingInvoices.reduce((sum: number, i: any) => sum + Math.max(0, Number(i.amount ?? 0) - Number(i.amountPaid ?? 0)), 0);
 
-    const todayKey = toDayKey(new Date());
     const bookingsTodayList = Array.isArray(bookings) ? bookings.filter((b: any) => {
       if (!todayKey) return false;
-      return toDayKey(b.startTime) === todayKey;
+      return toDayKey(b.startTime) === todayKey && b.status !== 'CANCELLED';
     }) : [];
     const bookingsToday = bookingsTodayList.length;
     const bookingsTodayPending = bookingsTodayList.filter((b: any) => b.status === 'PENDING').length;
@@ -103,12 +121,21 @@ async function getDashboardData() {
       upcomingClasses,
       lowInventory,
       openTasks,
+      openTasksCount: allOpenTasks.length,
       outstandingAmount,
       outstandingInvoicesCount: outstandingInvoices.length,
       activeMembersCount: regularRegistrations.length,
       summerCampMembersCount: summerCampRegistrations.length,
       bookingsToday,
       bookingsTodayPending,
+      loadError: false,
+      unavailable,
+      registrationsAvailable: registrationsResult.status === 'fulfilled',
+      bookingsAvailable: bookingsResult.status === 'fulfilled',
+      invoicesAvailable: invoicesResult.status === 'fulfilled',
+      tasksAvailable: tasksResult.status === 'fulfilled',
+      classesAvailable: classesResult.status === 'fulfilled',
+      inventoryAvailable: inventoryResult.status === 'fulfilled',
     };
   } catch (error) {
     console.error('Failed to load dashboard data:', error);
@@ -118,22 +145,35 @@ async function getDashboardData() {
       upcomingClasses: [],
       lowInventory: [],
       openTasks: [],
+      openTasksCount: 0,
       outstandingAmount: 0,
       outstandingInvoicesCount: 0,
       activeMembersCount: 0,
       summerCampMembersCount: 0,
       bookingsToday: 0,
       bookingsTodayPending: 0,
+      loadError: true,
+      unavailable: true,
+      registrationsAvailable: false,
+      bookingsAvailable: false,
+      invoicesAvailable: false,
+      tasksAvailable: false,
+      classesAvailable: false,
+      inventoryAvailable: false,
     };
   }
 }
 
 export default async function DashboardPage() {
   const data = await getDashboardData();
+  if (data.loadError) {
+    return <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-900">Dashboard data could not be loaded. Please refresh or check the connection.</div>;
+  }
   const { companyId, upcomingBookings, upcomingClasses, lowInventory, openTasks, outstandingAmount, outstandingInvoicesCount, activeMembersCount, summerCampMembersCount, bookingsToday, bookingsTodayPending } = data;
 
   return (
     <div className="portal-dashboard space-y-8">
+      {data.unavailable && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">Some dashboard information is unavailable. Check the related page or try again later.</div>}
       <div className="space-y-2">
         <h1 className="text-3xl font-extrabold tracking-tight text-ui-textPrimary sm:text-4xl">Dashboard</h1>
         <p className="text-base text-ui-textMuted">Welcome back. Here&apos;s what&apos;s happening today.</p>
@@ -142,22 +182,22 @@ export default async function DashboardPage() {
       {/* KPI Cards */}
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
         <KPIStatCard
-          label="Active Members"
-          value={activeMembersCount.toLocaleString()}
-          caption="Registrations page"
+          label="Active Registrations"
+          value={data.registrationsAvailable ? activeMembersCount.toLocaleString() : '—'}
+          caption="Excluding summer camp"
           icon={<UserGroupIcon className="h-6 w-6" />}
           iconTone="blue"
         />
         <KPIStatCard
-          label="Summer Camp Members"
-          value={summerCampMembersCount.toLocaleString()}
-          caption="Summer camp page"
+          label="Active Summer Camp Registrations"
+          value={data.registrationsAvailable ? summerCampMembersCount.toLocaleString() : '—'}
+          caption="Excluding frozen registrations"
           icon={<SunIcon className="h-6 w-6" />}
           iconTone="amber"
         />
         <KPIStatCard
           label="Bookings Today"
-          value={bookingsToday.toString()}
+          value={data.bookingsAvailable ? bookingsToday.toString() : '—'}
           caption="From bookings"
           icon={<CalendarIcon className="h-6 w-6" />}
           iconTone="blue"
@@ -166,14 +206,14 @@ export default async function DashboardPage() {
         />
         <KPIStatCard
           label="Invoices"
-          value={`JD ${outstandingAmount.toLocaleString()}`}
-          caption={`${outstandingInvoicesCount} outstanding`}
+          value={data.invoicesAvailable ? `JD ${outstandingAmount.toLocaleString()}` : '—'}
+          caption={data.invoicesAvailable ? `${outstandingInvoicesCount} outstanding` : 'Unavailable'}
           icon={<CurrencyDollarIcon className="h-6 w-6" />}
           iconTone="amber"
         />
         <KPIStatCard
           label="Open Tasks"
-          value={openTasks.length.toString()}
+          value={data.tasksAvailable ? data.openTasksCount.toString() : '—'}
           caption="In progress"
           icon={<ClipboardDocumentCheckIcon className="h-6 w-6" />}
           iconTone="red"
@@ -219,7 +259,7 @@ export default async function DashboardPage() {
                             {classItem.coach ? `${classItem.coach.firstName} ${classItem.coach.lastName}` : '—'}
                           </td>
                           <td className="px-5 py-4 text-right text-base font-bold text-brand-primaryBlue">
-                            {startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {startTime.toLocaleTimeString('en-JO', { hour: '2-digit', minute: '2-digit', timeZone: DASHBOARD_TIMEZONE })}
                           </td>
                         </tr>
                       );
@@ -228,7 +268,7 @@ export default async function DashboardPage() {
                 </table>
               </div>
             ) : (
-              <p className="py-12 text-center text-base text-ui-textMuted">No upcoming classes</p>
+              <p className="py-12 text-center text-base text-ui-textMuted">{data.classesAvailable ? 'No upcoming classes' : 'Classes are unavailable'}</p>
             )}
           </CardBody>
         </Card>
@@ -274,7 +314,7 @@ export default async function DashboardPage() {
                       <div className="flex items-center gap-4">
                         <div className="text-right">
                           <p className="text-base font-bold text-ui-textPrimary">
-                            {startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {startTime.toLocaleTimeString('en-JO', { hour: '2-digit', minute: '2-digit', timeZone: DASHBOARD_TIMEZONE })}
                           </p>
                         </div>
                         <Badge variant={booking.status === 'CONFIRMED' ? 'success' : 'neutral'}>
@@ -286,7 +326,7 @@ export default async function DashboardPage() {
                 })}
               </div>
             ) : (
-              <p className="py-12 text-center text-base text-ui-textMuted">No upcoming bookings</p>
+              <p className="py-12 text-center text-base text-ui-textMuted">{data.bookingsAvailable ? 'No upcoming bookings' : 'Bookings are unavailable'}</p>
             )}
           </CardBody>
         </Card>
@@ -321,7 +361,7 @@ export default async function DashboardPage() {
                 ))}
               </div>
             ) : (
-              <p className="py-10 text-center text-base text-ui-textMuted">All inventory levels are good</p>
+              <p className="py-10 text-center text-base text-ui-textMuted">{data.inventoryAvailable ? 'All inventory levels are good' : 'Inventory is unavailable'}</p>
             )}
           </CardBody>
         </Card>
@@ -355,7 +395,7 @@ export default async function DashboardPage() {
                 ))}
               </div>
             ) : (
-              <p className="py-10 text-center text-base text-ui-textMuted">No open tasks</p>
+              <p className="py-10 text-center text-base text-ui-textMuted">{data.tasksAvailable ? 'No open tasks' : 'Tasks are unavailable'}</p>
             )}
           </CardBody>
         </Card>

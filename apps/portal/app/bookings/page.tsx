@@ -44,6 +44,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { CreateBookingModal } from './_components/CreateBookingModal';
+import { StandaloneInvoiceModal } from './_components/StandaloneInvoiceModal';
 import { EditBookingModal } from './_components/EditBookingModal';
 
 type ViewPreset = NonNullable<BookingOverviewFilters['view']>;
@@ -809,6 +810,18 @@ export default function BookingsPage() {
   const overviewRequestId = useRef(0);
 
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+  const [showStandaloneInvoice, setShowStandaloneInvoice] = useState(false);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const action = url.searchParams.get('new');
+    if (action === 'booking') setShowCreateModal(true);
+    if (action === 'invoice') setShowStandaloneInvoice(true);
+    if (action === 'booking' || action === 'invoice') {
+      url.searchParams.delete('new');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
   const [editingBooking, setEditingBooking] = useState<BookingOverviewRow | null>(null);
   const [calendarQuickFilter, setCalendarQuickFilter] = useState<CalendarEventQuickFilter>('ALL');
   const [calendarPanelOpen, setCalendarPanelOpen] = useState<boolean>(false);
@@ -1410,6 +1423,7 @@ export default function BookingsPage() {
             <p className="mt-1 text-sm text-ui-textMuted">Calendar, bookings, payments, and settlement in one page.</p>
           </div>
           <div className="flex items-center gap-2 lg:justify-end">
+            <Button variant="secondary" onClick={() => setShowStandaloneInvoice(true)}>Create invoice</Button>
             <Button variant="secondary" onClick={() => void loadOverview()} disabled={loading} leadingIcon={<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}>
               {loading ? 'Updating…' : 'Refresh'}
             </Button>
@@ -2200,6 +2214,8 @@ export default function BookingsPage() {
           }}
         />
       ) : null}
+
+      {showStandaloneInvoice && <StandaloneInvoiceModal open onClose={() => setShowStandaloneInvoice(false)} />}
 
       {editingBooking ? (
         <EditBookingModal

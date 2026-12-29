@@ -1,4 +1,8 @@
-import { type AssistantLang, normalizeArabic } from './assistantWorkflow';
+// Quick answers for when the AI cannot be reached.
+type AssistantLang = 'en' | 'ar';
+const digits = (value: string) => value.replace(/[٠-٩۰-۹]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit) >= 0 ? '٠١٢٣٤٥٦٧٨٩'.indexOf(digit) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+// Treat spelling variants of the same Arabic word as equal (أ/ا, ة/ه, ى/ي).
+export const normalizeArabic = (value: string) => digits(value).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و');
 
 export type AssistantFacts = {
   registrations: number; activeRegistrations: number; regularRegistrations: number; campRegistrations: number;
@@ -34,11 +38,6 @@ export function findPage(question: string): AssistantLink | null {
   const text = normalizeArabic(question);
   const page = pages.find(item => item.pattern.test(text));
   return page ? { href: page.href, label: page.label } : null;
-}
-
-export function wantsPage(question: string): boolean {
-  if (/how many|how much|number of|كم|عدد/i.test(normalizeArabic(question))) return false;
-  return /\b(open|show me|show|go to|take me|where|upload|send)\b|افتح|عرض|اعرض|وين|اين|روح|ارفع|رفع|ابعت|ارسل/i.test(normalizeArabic(question));
 }
 
 export function detectTopic(question: string): AssistantTopic | null {
@@ -80,14 +79,4 @@ export const topicPage: Record<AssistantTopic, string> = {
   registrations: 'registration', packages: 'registration', today: 'booking', tomorrow: 'booking', upcoming: 'booking', invoices: 'invoice', tasks: 'staff',
 };
 
-export function helpText(lang: AssistantLang, greeting: boolean): string {
-  if (lang === 'ar') return `${greeting ? 'أهلاً! ' : 'لم أفهم السؤال تماماً. '}أستطيع أن أعطيك أرقام التسجيلات والحجوزات والفواتير، وأن أبحث عن لاعب، وأن أجهّز حجزاً أو فاتورة. اختر من الأزرار أو اكتب «ابحث عن» ثم الاسم.`;
-  return `${greeting ? 'Hello! ' : "I didn't quite get that. "}I can give you registration, booking and invoice numbers, find a player, and prepare a booking or an invoice. Use a button below, or type "find" and a name.`;
-}
-
 export const isGreeting = (question: string) => /^(hi|hello|hey|help|good (morning|evening)|what can you do|مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|مساعده|ساعدني)/i.test(normalizeArabic(question).trim()) || /what can you|how can you help|شو بتقدر|ماذا تستطيع|كيف تساعد/i.test(normalizeArabic(question));
-
-export const suggestions: Record<AssistantLang, string[]> = {
-  en: ['Active registrations', 'Bookings today', 'Upcoming bookings', 'Outstanding invoices', 'Create booking', 'Create invoice'],
-  ar: ['التسجيلات النشطة', 'حجوزات اليوم', 'الحجوزات القادمة', 'الفواتير المستحقة', 'حجز جديد', 'إنشاء فاتورة'],
-};

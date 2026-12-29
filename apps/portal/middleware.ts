@@ -12,6 +12,9 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // The AI helper proves itself with its own key in the route handler.
+  if (pathname === "/api/ai-bridge") return NextResponse.next();
+
   const token = request.cookies.get(PORTAL_SESSION_COOKIE)?.value;
   if (await verifyPortalSession(token)) return NextResponse.next();
 

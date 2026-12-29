@@ -4,7 +4,7 @@ Reads one JSON job per line on stdin and writes one JSON answer per line on stdo
 Sound is handled in memory only: nothing is saved, logged or sent anywhere else.
 Setup: python -m venv ~/.infinity/voice/env, then pip install supertonic faster-whisper soundfile
 """
-import base64, io, json, os, queue, sys, threading
+import base64, io, json, math, os, queue, sys, threading
 
 # The graphics card libraries come with PyTorch when that is installed.
 _cuda = os.path.join(sys.base_prefix, "Lib", "site-packages", "torch", "lib")
@@ -63,13 +63,28 @@ def understand(ears, job):
         return {"text": "", "language": job.get("language") or "ar"}
     # Staff mix both languages; other languages are only ever a mistake here.
     chances = dict(ears.detect_language(sound, vad_filter=True)[2] or [])
-    language = "ar" if chances.get("ar", 0) >= chances.get("en", 0) else "en"
-    # A word or two, like "yes, save it", is too short to tell the languages apart: stay in the language of the conversation.
-    if not chances or (len(sound) < 16000 * 3 and chances.get(language, 0) < 0.9):
-        language = job.get("language") or "ar"
+    arabic, english = chances.get("ar", 0), chances.get("en", 0)
+    language = "ar" if arabic >= english else "en"
+    if max(arabic, english) >= 0.9:
+        return {"text": write_out(ears, sound, language)[0], "language": language}
+    # A word or two is too short to tell the languages apart by sound alone, so write it out in both and keep the one that fits better.
+    # The language of the conversation only decides when they fit equally well.
+    best = None
+    for option, chance in (("ar", arabic), ("en", english)):
+        text, fit = write_out(ears, sound, option)
+        score = fit + 0.15 * math.log(max(chance, 0.1)) + (0.05 if option == job.get("language") else 0)
+        if text and (best is None or score > best[0]):
+            best = (score, text, option)
+    return {"text": best[1], "language": best[2]} if best else {"text": "", "language": job.get("language") or "ar"}
+
+
+def write_out(ears, sound, language):
     parts, _ = ears.transcribe(sound, language=language, beam_size=3, initial_prompt=HINT[language], vad_filter=True, without_timestamps=True, condition_on_previous_text=False)
-    text = " ".join(part.text.strip() for part in parts if part.no_speech_prob < 0.7).strip()
-    return {"text": "" if text and text in HINT[language] and len(text) > 25 else text, "language": language}
+    parts = [part for part in parts if part.no_speech_prob < 0.7]
+    text = " ".join(part.text.strip() for part in parts).strip()
+    if not text or (text in HINT[language] and len(text) > 25):
+        return "", -9
+    return text, sum(part.avg_logprob for part in parts) / len(parts)
 
 
 def speak(voice, style, job):

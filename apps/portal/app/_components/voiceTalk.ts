@@ -1,3 +1,4 @@
+import type { Language } from '../../lib/language';
 import { sentences, spokenText } from '../../lib/spokenText';
 
 /** Microphone and loudspeaker of the assistant. Recordings are sent once to be written out, and kept nowhere. */
@@ -9,7 +10,6 @@ const END_SILENCE_MS = 800;
 const GIVE_UP_MS = 45_000;
 const LONGEST_MS = 60_000;
 const loudness = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-const languageOf = (text: string) => (/[\u0600-\u06FF]/.test(text) ? 'ar' as const : 'en' as const);
 
 export class VoiceTalk {
   private context: AudioContext | null = null;
@@ -98,7 +98,8 @@ export class VoiceTalk {
           const learning = this.playing && now - this.startedPlaying < 500;
           const bar = this.playing ? Math.max(0.03, echo * 3) : Math.max(0.015, floor * 4);
           if (learning) echo = Math.max(echo, level); else if (level < bar) echo = echo * 0.98 + level * 0.02;
-          loud = !learning && level > bar ? loud + passed : Math.max(0, loud - passed);
+          // The short pauses inside "no no, wait" must not start the count again.
+          loud = !learning && level > bar ? loud + passed : Math.max(0, loud - passed * 0.35);
           if (loud >= 280) { this.quiet(); this.interrupted = true; spoke = true; quiet = 0; }
           else if (!loud && now - current.since > 1200) again();
           return;
@@ -115,18 +116,23 @@ export class VoiceTalk {
     });
   }
 
-  async understand(recording: Blob, language: 'en' | 'ar'): Promise<string> {
-    const response = await fetch(`/api/portal/assistant/voice?language=${language}`, { method: 'POST', headers: { 'Content-Type': recording.type }, body: recording }).catch(() => null);
+  /** The words, and the language they were spoken in. `language` is only the one used so far. */
+  async understand(recording: Blob, language: Language): Promise<{ text: string; language: Language }> {
+    const send = () => fetch(`/api/portal/assistant/voice?language=${language}`, { method: 'POST', headers: { 'Content-Type': recording.type }, body: recording }).catch(() => null);
+    let response = await send();
+    // One hiccup must not end the conversation.
+    if (!response || response.status >= 500) { await new Promise((done) => setTimeout(done, 400)); response = await send(); }
     if (response?.status === 401) throw new VoiceProblem('signin');
     if (!response?.ok) throw new VoiceProblem('offline');
-    return String((await response.json()).text ?? '').trim();
+    const heard = await response.json();
+    return { text: String(heard.text ?? '').trim(), language: heard.language === 'ar' ? 'ar' : 'en' };
   }
 
   /** Makes a short phrase ahead of time, so it can be said without a wait. */
-  prepare(text: string) { if (!this.ready.has(text)) void this.fetchSound(text, languageOf(text)).then((sound) => this.ready.set(text, sound), () => undefined); }
-  sayReady(text: string) { if (this.ready.has(text)) void this.say(text); }
+  prepare(text: string, language: Language) { if (!this.ready.has(text)) void this.fetchSound(text, language).then((sound) => this.ready.set(text, sound), () => undefined); }
+  sayReady(text: string, language: Language) { if (this.ready.has(text)) void this.say(text, language); }
 
-  private async fetchSound(text: string, language: 'en' | 'ar') {
+  private async fetchSound(text: string, language: Language) {
     const known = this.ready.get(text);
     if (known) return known;
     const response = await fetch('/api/portal/assistant/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, language }) });
@@ -148,7 +154,7 @@ export class VoiceTalk {
   }
 
   /** The browser's own voice, only when the natural one cannot be reached. */
-  private playBasic(text: string, language: 'en' | 'ar') {
+  private playBasic(text: string, language: Language) {
     return new Promise<void>((resolve) => {
       const synthesis = window.speechSynthesis;
       // An English voice cannot read Arabic, so stay silent then.
@@ -162,10 +168,9 @@ export class VoiceTalk {
   }
 
   /** Reads an answer sentence by sentence; the next one is made while the last one plays. */
-  async say(answer: string, onStart?: () => void) {
+  async say(answer: string, language: Language, onStart?: () => void) {
     this.quiet();
     const turn = this.turn;
-    const language = languageOf(answer);
     const parts = sentences(spokenText(answer, language));
     if (!parts.length) return;
     this.saying = true;

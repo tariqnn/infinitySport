@@ -17,7 +17,8 @@ export function arabicNumber(value: number): string {
 }
 
 export function arabicTime(hour: number, minute: number): string {
-  const part = hour < 12 ? 'الصبح' : hour < 15 ? 'الظهر' : hour < 18 ? 'العصر' : hour < 20 ? 'المسا' : 'بالليل';
+  if (hour === 0 && minute === 0) return 'نص الليل';
+  const part = hour < 4 ? 'بالليل' : hour < 12 ? 'الصبح' : hour < 15 ? 'الظهر' : hour < 18 ? 'العصر' : hour < 20 ? 'المسا' : 'بالليل';
   const name = (value: number) => { const h = value % 12 || 12; return h === 1 ? 'وحدة' : h === 2 ? 'ثنتين' : ONES[h]; };
   const text = minute === 0 ? name(hour) : minute === 15 ? `${name(hour)} وربع` : minute === 30 ? `${name(hour)} ونص` : minute === 45 ? `${name(hour + 1)} إلا ربع` : `${name(hour)} و${arabicNumber(minute)} دقيقة`;
   return `${text} ${part}`;

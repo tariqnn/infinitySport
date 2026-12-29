@@ -5,22 +5,23 @@ import Link from 'next/link';
 import { ChatBubbleLeftRightIcon, MicrophoneIcon, PaperAirplaneIcon, PlusIcon, SparklesIcon, SpeakerWaveIcon, SpeakerXMarkIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { parseAmmanDateTime } from '../../../../lib/ammanTime';
 import type { AssistantDraft, AssistantReply } from '../../lib/assistant';
+import { languageIn, type Language as Lang } from '../../lib/language';
 import { draftSpeech, spokenChoice } from './spokenDraft';
 import { VoiceProblem, VoiceTalk } from './voiceTalk';
 import { answerTopic, detectTopic, findPage, isGreeting, topicPage, type AssistantFacts, type AssistantLink } from './assistantAnswers';
 
-type Lang = 'en' | 'ar';
 type Message = { role: 'user' | 'assistant'; content: string; links?: AssistantLink[]; facts?: string; draft?: AssistantDraft; draftState?: 'open' | 'done' | 'cancelled' | 'replaced' };
 type Phase = 'off' | 'starting' | 'listening' | 'thinking' | 'speaking';
 
 const STORE = 'infinity-assistant';
+const LAST_LANGUAGE = 'infinity-assistant-language';
 const words = {
   en: {
     hello: 'Hi! Ask me anything about the academy.', about: 'I look up players, payments, bookings and free courts, and prepare bookings, invoices, tasks and app messages for you to confirm.',
     note: 'AI can make mistakes. Check important figures on the page.', ask: 'Ask or tell me what to do', send: 'Send', confirm: 'Confirm', sendIt: 'Send now', cancel: 'Cancel', thinking: 'Thinking', fresh: 'New chat',
     cancelled: 'Cancelled. Nothing was saved or sent.', done: 'Done', off: 'Cancelled', replaced: 'Replaced by a newer draft', offline: 'The AI is offline right now, so this is a quick answer.', offlineHelp: 'The AI is offline right now. I can still give the basic numbers, for example “bookings today” or “active registrations”. Please try again in a few minutes.', lost: 'The connection was interrupted. Please try again.',
     talk: 'Talk to the assistant', endTalk: 'End conversation', interrupt: 'Speak or tap the circle to interrupt', goOn: 'Just speak. I answer when you stop.', talkNow: 'Start talking', hi: 'Hi, how can I help?', mute: 'Mute microphone', unmute: 'Turn microphone on', muted: 'Microphone is off', showChat: 'Back to chat', sure: 'Just to be sure, shall I save it?', pressSend: 'This goes out to families, so please press Send now on the screen.', starting: 'Starting', listening: 'Listening', speaking: 'Speaking', aloud: 'Read answers aloud', moment: 'One moment, let me check.',
-    noMicrophone: 'I cannot use the microphone. Allow it for this site in the browser, then try again.', voiceOffline: 'The voice is offline right now. You can still type.', signIn: 'Your sign-in has expired. Please sign in again.',
+    notSaved: 'That did not work. The reason is on the screen.', noMicrophone: 'I cannot use the microphone. Allow it for this site in the browser, then try again.', voiceOffline: 'The voice is offline right now. You can still type.', signIn: 'Your sign-in has expired. Please sign in again.',
     ideas: ['How are we doing today?', 'Who still has to pay?', 'Is padel free tomorrow evening?', 'Whose subscription ends this week?', 'Write a message to all families'],
   },
   ar: {
@@ -28,7 +29,7 @@ const words = {
     note: 'الذكاء الاصطناعي ممكن يغلط. راجع الأرقام المهمة من الصفحة.', ask: 'اسأل أو احكيلي شو بدك', send: 'إرسال', confirm: 'تأكيد', sendIt: 'ابعت هسا', cancel: 'إلغاء', thinking: 'بفكر', fresh: 'محادثة جديدة',
     cancelled: 'خلص، لغيتها. ما انحفظ ولا انبعت إشي.', done: 'تم', off: 'ملغي', replaced: 'في مسودة أحدث منها', offline: 'الذكاء الاصطناعي مش متصل هسا، وهاد جواب سريع.', offlineHelp: 'الذكاء الاصطناعي مش متصل هسا. بقدر أعطيك الأرقام الأساسية، مثل «حجوزات اليوم» أو «التسجيلات الفعّالة». جرّب كمان كم دقيقة.', lost: 'انقطع الاتصال. جرّب مرة ثانية.',
     talk: 'احكي مع المساعد', endTalk: 'إنهاء المحادثة', interrupt: 'احكي أو اضغط الدائرة لتقاطعني', goOn: 'احكي عادي، وبس توقف بجاوبك.', talkNow: 'ابدأ الحكي', hi: 'أهلين، كيف بقدر أساعدك؟', mute: 'إيقاف المايك', unmute: 'تشغيل المايك', muted: 'المايك مطفي', showChat: 'رجوع للمحادثة', sure: 'بس لأتأكد، أحفظه؟', pressSend: 'هاي رايحة للأهالي، فاضغط ابعت هسا على الشاشة.', starting: 'لحظة', listening: 'سامعك', speaking: 'بحكي', aloud: 'قراءة الأجوبة بصوت', moment: 'ثواني، خليني أشوف.',
-    noMicrophone: 'مش قادر أستخدم المايك. اسمحله من إعدادات المتصفح لهاد الموقع وجرّب مرة ثانية.', voiceOffline: 'الصوت مش متصل هسا. بتقدر تكتب عادي.', signIn: 'خلصت مدة تسجيل الدخول. سجّل دخولك مرة ثانية.',
+    notSaved: 'ما زبطت العملية. السبب مكتوب على الشاشة.', noMicrophone: 'مش قادر أستخدم المايك. اسمحله من إعدادات المتصفح لهاد الموقع وجرّب مرة ثانية.', voiceOffline: 'الصوت مش متصل هسا. بتقدر تكتب عادي.', signIn: 'خلصت مدة تسجيل الدخول. سجّل دخولك مرة ثانية.',
     ideas: ['كيف وضعنا اليوم؟', 'مين لسا ما دفع؟', 'البادل فاضي بكرا المسا؟', 'مين بخلص اشتراكه هالأسبوع؟', 'اكتب رسالة لكل الأهالي'],
   },
 };
@@ -63,7 +64,7 @@ function forModel(message: Message, recent: boolean) {
   return `${message.content}${draft}${facts}`.slice(0, 4000);
 }
 
-async function saveDraft(draft: AssistantDraft, lang: Lang): Promise<{ answer: string; link: AssistantLink }> {
+async function saveDraft(draft: AssistantDraft, lang: Lang): Promise<{ answer: string; more?: string; link: AssistantLink }> {
   const post = async (path: string, body: unknown) => {
     const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const result = await response.json().catch(() => ({}));
@@ -83,7 +84,7 @@ async function saveDraft(draft: AssistantDraft, lang: Lang): Promise<{ answer: s
     if (!start || !end) throw new Error('The booking date or time is invalid.');
     const result = await post('/api/portal/bookings', { companyId, facilityArea: draft.court, startTime: start.toISOString(), endTime: end.toISOString(), customerName: draft.customer, customerPhone: draft.phone || null, status: 'PENDING', source: 'ADMIN' });
     if (!result.id) throw new Error('The server did not confirm the booking. Check the Bookings page before you try again.');
-    return { answer: [t('The booking is saved as pending.', 'انحفظ الحجز وبستنى التأكيد.'), ...(Array.isArray(result.warnings) ? result.warnings : [])].join(' '), link: { href: '/bookings', label: 'Bookings / الحجوزات' } };
+    return { answer: t('The booking is saved as pending.', 'انحفظ الحجز وبستنى التأكيد.'), more: Array.isArray(result.warnings) ? result.warnings.join(' ') : '', link: { href: '/bookings', label: 'Bookings / الحجوزات' } };
   }
   if (draft.kind === 'invoice') {
     const result = await post('/api/portal/invoices', { companyId, clientName: draft.customer, description: draft.description, amount: draft.amount, subtotal: draft.amount, currency: 'JOD', status: 'DRAFT', lineItems: [{ description: draft.description, quantity: 1, unitPrice: draft.amount, lineTotal: draft.amount }] });
@@ -111,7 +112,7 @@ export function PortalAssistant() {
   const circle = useRef<HTMLSpanElement>(null);
   const endButton = useRef<HTMLButtonElement>(null);
   const [micOff, setMicOff] = useState(false);
-  const live = useRef<{ messages: Message[]; language: Lang; send: (value: string, spoken?: boolean) => Promise<Message | null>; confirm: (index: number, spoken?: boolean) => Promise<string>; cancel: (index: number) => void } | null>(null);
+  const live = useRef<{ messages: Message[]; language: Lang; send: (value: string, spoken?: Lang) => Promise<Message | null>; confirm: (index: number, spoken?: Lang) => Promise<string>; cancel: (index: number, spoken?: Lang) => void } | null>(null);
   const working = useRef(false);
   const ready = useRef(false);
   const t = words[language];
@@ -120,7 +121,7 @@ export function PortalAssistant() {
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(STORE) || 'null');
-      if (saved?.language === 'ar') setLanguage('ar');
+      if ((saved?.language ?? localStorage.getItem(LAST_LANGUAGE)) === 'ar') setLanguage('ar');
       if (Array.isArray(saved?.messages)) setMessages(saved.messages);
     } catch { /* start fresh */ }
     ready.current = true;
@@ -128,7 +129,7 @@ export function PortalAssistant() {
   }, []);
   useEffect(() => {
     if (!ready.current) return;
-    try { sessionStorage.setItem(STORE, JSON.stringify({ language, messages: messages.slice(-30) })); } catch { /* storage is full or off */ }
+    try { sessionStorage.setItem(STORE, JSON.stringify({ language, messages: messages.slice(-30) })); localStorage.setItem(LAST_LANGUAGE, language); } catch { /* storage is full or off */ }
   }, [language, messages]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages, doing, busy, status, open]);
   useEffect(() => {
@@ -156,7 +157,7 @@ export function PortalAssistant() {
   }, [inTalk]);
 
   const speaker = () => (talk.current ??= new VoiceTalk());
-  function speak(value: string) { if (voice || talking.current) void speaker().say(value); }
+  function speak(value: string, lang: Lang) { if (voice || talking.current) void speaker().say(value, lang); }
 
   function endTalk() { talking.current = false; talk.current?.end(); setPhase('off'); setMicOff(false); }
   function close() { endTalk(); setOpen(false); }
@@ -167,28 +168,30 @@ export function PortalAssistant() {
     const machine = speaker();
     talking.current = true; machine.quiet(); setStatus(''); setPhase('starting');
     // Already listening while it talks, so it can be interrupted.
-    const answerAndListen = async (text: string) => {
+    const answerAndListen = async (text: string, lang: Lang) => {
       const next = machine.listen();
-      await machine.say(text, () => { if (talking.current) setPhase('speaking'); });
+      await machine.say(text, lang, () => { if (talking.current) setPhase('speaking'); });
       if (talking.current) setPhase('listening');
       return next;
     };
     try {
       await machine.openMicrophone();
-      machine.prepare(words.ar.moment); machine.prepare(words.en.moment);
+      machine.prepare(words.ar.moment, 'ar'); machine.prepare(words.en.moment, 'en');
+      // Whatever language the person speaks is the language of the answer and of the screen, from one sentence to the next.
       let speaks: Lang = live.current!.language;
-      let next = answerAndListen(words[live.current!.language].hi);
+      let next = answerAndListen(words[speaks].hi, speaks);
       while (talking.current) {
         const recording = await next;
         if (!talking.current || !recording) break;
         const interrupted = machine.interrupted;
         setPhase('thinking');
-        const heard = await machine.understand(recording, speaks);
+        const { text: heard, language: heardIn } = await machine.understand(recording, speaks);
         if (!talking.current) break;
         if (!heard) { setPhase('listening'); next = machine.listen(); continue; }
         while (working.current && talking.current) await new Promise((done) => setTimeout(done, 100));
         if (!talking.current) break;
-        const spokenIn: Lang = /[\u0600-\u06FF]/.test(heard) ? 'ar' : 'en'; speaks = spokenIn;
+        // "OK", a name or a number says nothing about the language, so the conversation stays as it was.
+        const spokenIn: Lang = languageIn(heard) ? heardIn : speaks; speaks = spokenIn; setLanguage(spokenIn);
         const now = live.current!;
         const waiting = now.messages.length - 1;
         const draft = now.messages[waiting]?.draftState === 'open' ? now.messages[waiting].draft : undefined;
@@ -196,15 +199,15 @@ export function PortalAssistant() {
         let text: string;
         if (draft && choice === 'yes') {
           // Families get a message at once, and a half-heard yes may be an echo: neither is enough to act on.
-          text = draft.kind === 'notification' ? words[spokenIn].pressSend : interrupted ? words[spokenIn].sure : await now.confirm(waiting, true);
-        } else if (draft && choice === 'no') { now.cancel(waiting); text = words[spokenIn].cancelled; }
+          text = draft.kind === 'notification' ? words[spokenIn].pressSend : interrupted ? words[spokenIn].sure : await now.confirm(waiting, spokenIn);
+        } else if (draft && choice === 'no') { now.cancel(waiting, spokenIn); text = words[spokenIn].cancelled; }
         else {
-          const answer = await now.send(heard, true);
+          const answer = await now.send(heard, spokenIn);
           if (!answer) break;
           text = answer.draft ? draftSpeech(answer.draft, spokenIn) : answer.content;
         }
         if (!talking.current) break;
-        next = answerAndListen(text);
+        next = answerAndListen(text, spokenIn);
       }
     } catch (error) {
       const now = words[live.current!.language]; const kind = error instanceof VoiceProblem ? error.kind : 'offline';
@@ -213,7 +216,7 @@ export function PortalAssistant() {
   }
 
   /** The basic numbers still work when the AI cannot be reached. */
-  async function quickAnswer(question: string): Promise<Message> {
+  async function quickAnswer(question: string, lang: Lang): Promise<Message> {
     const topic = isGreeting(question) ? null : detectTopic(question);
     const page = findPage(question);
     if (topic) {
@@ -221,32 +224,33 @@ export function PortalAssistant() {
         const response = await fetch('/api/portal/assistant-context', { cache: 'no-store' });
         if (response.ok) {
           const link = findPage(topicPage[topic]);
-          return { role: 'assistant', content: `${answerTopic(topic, await response.json() as AssistantFacts, language)}\n${t.offline}`, links: link ? [link] : [] };
+          return { role: 'assistant', content: `${answerTopic(topic, await response.json() as AssistantFacts, lang)}\n${words[lang].offline}`, links: link ? [link] : [] };
         }
       } catch { /* fall through to the plain message */ }
     }
-    return { role: 'assistant', content: t.offlineHelp, links: page ? [page] : [] };
+    return { role: 'assistant', content: words[lang].offlineHelp, links: page ? [page] : [] };
   }
 
-  async function send(value: string, spoken = false): Promise<Message | null> {
+  async function send(value: string, spoken?: Lang): Promise<Message | null> {
     const question = value.trim().slice(0, 1500);
     if (!question || working.current) return null;
     working.current = true;
+    const lang = spoken ?? languageIn(question) ?? language; setLanguage(lang);
     const history: Message[] = [...(live.current?.messages ?? messages), { role: 'user', content: question }];
     setMessages(history); setInput(''); setBusy(true); setDoing(''); setStatus('');
     const add = (message: Message) => {
       // One open draft at a time, so there is never doubt about what Confirm does.
       setMessages([...history.map((old) => (message.draft && old.draftState === 'open' ? { ...old, draftState: 'replaced' as const } : old)), message]);
-      if (!spoken) speak(message.content);
+      if (!spoken) speak(message.content, lang);
     };
     try {
       const response = await fetch('/api/portal/assistant', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language, spoken, messages: history.slice(-10).map((message, i, all) => ({ role: message.role, content: forModel(message, i >= all.length - 4) })) }),
+        body: JSON.stringify({ language: lang, spoken: Boolean(spoken), messages: history.slice(-10).map((message, i, all) => ({ role: message.role, content: forModel(message, i >= all.length - 4) })) }),
       });
       if (!response.ok || !response.body) {
         const result = await response.json().catch(() => ({}));
-        setStatus(result.error || t.lost); return null;
+        setStatus((lang === 'en' && result.error) || words[lang].lost); return null;
       }
       const reader = response.body.getReader(); const decoder = new TextDecoder();
       let rest = ''; let answer: Message | null = null; let offline = false; let told = false;
@@ -257,36 +261,38 @@ export function PortalAssistant() {
         for (const line of lines) {
           if (!line.trim()) continue;
           const event = JSON.parse(line) as { type: string; doing?: string } & Partial<AssistantReply>;
-          if (event.type === 'doing') { setDoing(event.doing ?? ''); if (spoken && !told) { told = true; talk.current?.sayReady(words[/[\u0600-\u06FF]/.test(question) ? 'ar' : 'en'].moment); } }
+          if (event.type === 'doing') { setDoing(event.doing ?? ''); if (spoken && !told) { told = true; talk.current?.sayReady(words[lang].moment, lang); } }
           if (event.type === 'answer') answer = { role: 'assistant', content: event.text ?? '', links: event.links, facts: event.facts, draft: event.draft, draftState: event.draft ? 'open' : undefined };
           if (event.type === 'offline') offline = true;
         }
         if (done) break;
       }
-      if (offline) answer = await quickAnswer(question);
-      if (answer) add(answer); else setStatus(t.lost);
+      if (offline) answer = await quickAnswer(question, lang);
+      if (answer) add(answer); else setStatus(words[lang].lost);
       return answer;
-    } catch { setStatus(t.lost); return null; } finally { working.current = false; setBusy(false); setDoing(''); }
+    } catch { setStatus(words[lang].lost); return null; } finally { working.current = false; setBusy(false); setDoing(''); }
   }
 
 
-  async function confirm(index: number, spoken = false): Promise<string> {
+  /** Returns what to say aloud. A reason from the server is only shown, because it is in English. */
+  async function confirm(index: number, spoken?: Lang): Promise<string> {
+    const lang = spoken ?? language;
     const draft = messages[index]?.draft;
     if (!draft || messages[index].draftState !== 'open' || working.current) return '';
     working.current = true; setBusy(true); setStatus('');
     const settle = (state: 'open' | 'done', message: Message) => setMessages((current) => [...current.map((old, i) => (i === index ? { ...old, draftState: state } : old)), message]);
     try {
-      const { answer, link } = await saveDraft(draft, language);
-      settle('done', { role: 'assistant', content: answer, links: [link] }); if (!spoken) speak(answer);
+      const { answer, more, link } = await saveDraft(draft, lang);
+      settle('done', { role: 'assistant', content: more ? `${answer} ${more}` : answer, links: [link] }); if (!spoken) speak(answer, lang);
       return answer;
     } catch (error) {
-      const problem = `${error instanceof Error ? error.message : 'It could not be completed.'} ${language === 'ar' ? 'إذا انقطع الاتصال، شوف الصفحة قبل ما تجرّب مرة ثانية.' : 'If the connection was interrupted, check the page before you try again.'}`;
+      const problem = `${error instanceof Error ? error.message : 'It could not be completed.'} ${lang === 'ar' ? 'إذا انقطع الاتصال، شوف الصفحة قبل ما تجرّب مرة ثانية.' : 'If the connection was interrupted, check the page before you try again.'}`;
       settle('open', { role: 'assistant', content: problem });
-      return problem;
+      return words[lang].notSaved;
     } finally { working.current = false; setBusy(false); }
   }
-  function cancel(index: number) {
-    setMessages((current) => [...current.map((old, i) => (i === index ? { ...old, draftState: 'cancelled' as const } : old)), { role: 'assistant', content: t.cancelled }]);
+  function cancel(index: number, spoken?: Lang) {
+    setMessages((current) => [...current.map((old, i) => (i === index ? { ...old, draftState: 'cancelled' as const } : old)), { role: 'assistant', content: words[spoken ?? language].cancelled }]);
   }
 
   live.current = { messages, language, send, confirm, cancel };

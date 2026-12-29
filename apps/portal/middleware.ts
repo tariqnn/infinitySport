@@ -34,9 +34,10 @@ export const config = {
   runtime: "nodejs",
   // Public files in /public (logos, fonts, and icons) must load before login.
   // API routes are always checked. File uploads check the sign-in themselves,
-  // because this check would cut large files short before they arrive.
+  // because this check would cut large files short before they arrive. The assistant
+  // does too: now and then this check breaks a request that carries a recording.
   matcher: [
     "/((?!api/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf|webmanifest)$).*)",
-    "/api/((?!portal/(?:player-videos|cash-book-upload|shop-upload)$).*)",
+    "/api/((?!portal/(?:player-videos|cash-book-upload|shop-upload|assistant|assistant/voice)$).*)",
   ],
 };

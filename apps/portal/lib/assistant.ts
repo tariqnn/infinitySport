@@ -4,6 +4,7 @@ import { addDaysToDateKey, ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeK
 import { GET as portalGet } from '../app/api/portal/[...slug]/route';
 import { GET as notificationsGet } from '../app/api/portal/notifications/route';
 import { askAi, type AiMessage } from './aiBridge';
+import { languageIn } from './language';
 import { prisma } from './db';
 
 /**
@@ -185,6 +186,9 @@ async function checkCourt(context: Context, args: Args) {
   const date = text(args.date);
   if (!DATE.test(date) || date < today()) throw new ToolProblem('Give a date from today on, as YYYY-MM-DD.');
   const court = COURTS.find((name) => plain(name) === plain(text(args.court)));
+  // A question about one court gets an answer about that court, also when the model leaves it out.
+  const line = context.asked.split('\n').at(-1) ?? ''; const named = COURT_WORDS.filter(([, pattern]) => pattern.test(plain(line)));
+  if (!court && named.length === 1) return checkCourt(context, { ...args, court: named[0][0] });
   if (args.court && !court) throw new ToolProblem(`Unknown court. Courts: ${COURTS.join(', ')}.`);
   const time = /^([01]?\d|2[0-3])(?::(\d{2}))?$/.exec(text(args.time));
   // The bookings page's own prices; the separate prices route also writes to the app, so it is not used here.
@@ -297,13 +301,22 @@ async function listRecords(context: Context, args: Args) {
 /* ---------------- drafts: prepared here, saved only by the person's own Confirm ---------------- */
 async function draftBooking(context: Context, args: Args) {
   const court = COURTS.find((name) => plain(name) === plain(text(args.court)));
-  const date = text(args.date); const start = text(args.start).padStart(5, '0'); const end = text(args.end).padStart(5, '0');
+  const date = text(args.date); const start = text(args.start).padStart(5, '0');
+  // No length given means one hour; the person hears and sees it before saying yes.
+  const end = text(args.end) ? text(args.end).padStart(5, '0') : /^([01]\d|2[0-2]):[0-5]\d$/.test(start) ? `${String(Number(start.slice(0, 2)) + 1).padStart(2, '0')}${start.slice(2)}` : '';
   const customer = text(args.customer).replace(/\+?\d[\d ()-]{6,}/g, '').trim().slice(0, 100); const phone = text(args.phone);
   if (!court) throw new ToolProblem(`Ask which court: ${COURTS.join(', ')}.`);
   if (!DATE.test(date) || !parseAmmanDateTime(date, '12:00') || date < today()) throw new ToolProblem('Ask for a date from today on.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) throw new ToolProblem('Ask for the start and end time on the same day.');
   if (!customer) throw new ToolProblem('Ask for the customer name.');
+  const letters = (value: string) => (/[\u0621-\u064A]/.test(value) ? 'ar' : 'en');
+  const first = plain(customer).split(/\s+/)[0];
+  if (letters(first) === letters(context.asked) && !plain(context.asked).includes(first)) throw new ToolProblem('The user never said that name. Ask for the customer name.');
   if (phone && !/^[+\d ()-]{7,25}$/.test(phone)) throw new ToolProblem('The phone number is not valid. Ask for it again.');
+  // The day and the hour are the person's own words, never the model's arithmetic.
+  const said = context.asked.split('\n').at(-1) ?? ''; const days = datesIn(said); const hours = hoursIn(said);
+  if (days.length && !days.some((key) => key === date || (daysIn(said).includes(ammanWeekdayKey(key)) && ammanWeekdayKey(key) === ammanWeekdayKey(date)))) throw new ToolProblem(`Wrong date. The user said ${days.map((key) => `${ammanWeekdayKey(key)}, which is ${key}`).join(' or ')}. Call again with that date.`);
+  if (hours.length && !hours.some((hour) => [start, end].some((time) => Number(time.slice(0, 2)) % 12 === hour % 12))) throw new ToolProblem(`Wrong time. The user just said ${hours.join(' and ')}. Call again with that time.`);
   const { closed, free } = await freeHours(court, date);
   const wanted: number[] = [];
   for (let hour = Math.floor(minutes(start) / 60); hour * 60 < minutes(end); hour += 1) wanted.push(hour);
@@ -332,6 +345,20 @@ const WEEKDAYS: Array<[string, RegExp]> = [
 /** "At 5 for an hour" may rightly come back as 17:00 to 18:00. */
 const otherHours = (asked: string) => numbers(asked).map(Number).filter((n) => n >= 1 && n <= 12).flatMap((n) => [0, n + 1, n + 12, n + 13]).join(' ');
 const daysIn = (value: string) => WEEKDAYS.filter(([, pattern]) => pattern.test(plain(value))).map(([name]) => name);
+/** The dates someone named in the coming week: "today", "بكرا", "Friday" or 2027-01-01. */
+export function datesIn(value: string): string[] {
+  const now = today(); const names = daysIn(value); const words = plain(value);
+  return Array.from({ length: 7 }, (_, i) => addDaysToDateKey(now, i)).filter((key, i) => names.includes(ammanWeekdayKey(key)) || value.includes(key)
+    || (i === 0 && /\btoday\b|\btonight\b|اليوم|الليله/.test(words)) || (i === 1 && /\btomorrow\b|بكرا|بكره|غدا/.test(words)));
+}
+/** The hours someone named, without lengths and dates: "at 7", "الساعة ستة". */
+const HOUR_WORDS: Array<[RegExp, number]> = [[/(?:^|\s)(?:وحده|one)(?=\s|$)/, 1], [/ثنتين|\btwo\b/, 2], [/ثلاثه|\bthree\b/, 3], [/اربعه|\bfour\b/, 4], [/خمسه|\bfive\b/, 5], [/(?:^|\s)سته|\bsix\b/, 6], [/سبعه|\bseven\b/, 7], [/ثمانيه|تمانيه|\beight\b/, 8], [/تسعه|\bnine\b/, 9], [/عشره|\bten\b/, 10], [/حداعش|\beleven\b/, 11], [/اطنعش|\btwelve\b/, 12]];
+export function hoursIn(value: string): number[] {
+  const words = plain(value).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).replace(/\d{4}-\d{2}-\d{2}|\+?\d{5,}|3\s*[x×]\s*3/g, ' ').replace(/(?:\d+|one|two|three|four)\s*(?:-\s*)?(?:hours?|hrs?|ساعات|ساعه|minutes?|دقيقه)/g, ' ');
+  const at = [...words.matchAll(/(?:\bat|\bto|\bmake it|\bfrom|الساعه|ساعه|من|ل)\s*(\d{1,2})(?!\d)|(?<![\d:])(\d{1,2})(?=:[0-5]\d|\s*(?:am|pm|الصبح|المسا|بالليل|العصر|الظهر)|\s*(?:to|ل|لل)\s*\d)/g)].map((match) => Number(match[1] ?? match[2]));
+  const spelled = /\bat\b|\bmake it\b|\bfrom\b|الساعه/.test(words) ? HOUR_WORDS.filter(([pattern]) => pattern.test(words)).map(([, hour]) => hour) : [];
+  return [...at, ...spelled].filter((hour) => hour <= 23);
+}
 /** Families act on these messages, so a day or number the person never mentioned must not slip in. */
 export function addedFacts(message: string, asked: string): string[] {
   const now = today();
@@ -385,7 +412,7 @@ const TOOLS: Record<string, { doing: string; description: string; parameters: un
   list_packages: { doing: 'Looking at the packages', description: 'Packages and programmes offered, with prices and sessions.', parameters: object({ search: string('Sport or name') }), run: listPackages },
   list_records: { doing: 'Looking it up', description: 'Open staff tasks, coaches, upcoming classes, inventory or competition entries.', parameters: object({ kind: choice(['tasks', 'coaches', 'classes', 'inventory', 'competitions']) }, ['kind']), run: listRecords },
   open_page: { doing: 'Finding the page', description: 'Show a button to a portal page. Use when the user asks to open, see or find a page, or for something only a page can do.', parameters: object({ page: choice(Object.keys(PAGES)) }, ['page']), run: async (context, args) => { const page = PAGES[text(args.page)]; if (!page) throw new ToolProblem('Unknown page.'); context.links.push(page); return 'A button to the page is shown under your answer.'; } },
-  draft_booking: { doing: 'Preparing the booking', description: 'Prepare a court booking for the user to confirm. Needs court, date, start, end and customer name; ask for what is missing, never invent it.', parameters: object({ court: choice(COURTS), date: string('YYYY-MM-DD'), start: string('24h HH:MM'), end: string('24h HH:MM'), customer: string(), phone: string('Only if the user gave it') }, ['court', 'date', 'start', 'end', 'customer']), run: draftBooking },
+  draft_booking: { doing: 'Preparing the booking', description: 'Prepare a court booking for the user to confirm. Needs court, date, start and customer name, also when they were said earlier in the conversation. Leave end out when no length was given: it becomes one hour. A first name is enough. Ask only for what is really missing, never invent it.', parameters: object({ court: choice(COURTS), date: string('YYYY-MM-DD'), start: string('24h HH:MM'), end: string('24h HH:MM, only if the user gave an end or a length'), customer: string(), phone: string('Only if the user gave it') }, ['court', 'date', 'start', 'customer']), run: draftBooking },
   draft_invoice: { doing: 'Preparing the invoice', description: 'Prepare a draft invoice for the user to confirm. Needs customer, what it is for, and the amount in whole dinars.', parameters: object({ customer: string(), description: string(), amount: { type: 'integer' } }, ['customer', 'description', 'amount']), run: draftInvoice },
   draft_task: { doing: 'Preparing the task', description: 'Prepare a staff task (reminder, to-do) for the user to confirm.', parameters: object({ title: string(), assigned_to: string(), due_date: string('YYYY-MM-DD'), details: string() }, ['title']), run: draftTask },
   draft_notification: { doing: 'Preparing the message', description: 'Prepare a phone notification from the academy to families in the mobile app: everyone, one group (a package, like Volleyball) or one player. The user confirms it. Write the full message with only the facts the user gave: add no dates, times, reasons or promises, such as when training continues. Call again with the new text to change it.', parameters: object({ audience: choice(['everyone', 'group', 'player']), to: string('Package or player name exactly as the user said it, or "all" for everyone'), title: string('Short title'), message: string('Full message, no placeholders'), type: choice(['event', 'change', 'praise']) }, ['audience', 'to', 'title', 'message']), run: draftNotification },
@@ -404,13 +431,13 @@ Facts: every number, name, price and date about the academy must come from a too
 Follow-up questions refer to what was said before ("and tomorrow?", "how much does he owe?"). Data you looked up earlier is shown as [Looked up]; use it or look again. Never write [Looked up] or [Draft] yourself.
 Advice: call academy_snapshot, then give 2 to 4 concrete steps based on those numbers.
 
-Changes: you can only prepare a booking, an invoice, a staff task or a notification, with the draft tools. The user presses Confirm. Never say something was created, booked or sent. If something needed is missing, ask one short question. Work out simple times yourself: "at 8 for an hour" and "الساعة 8 لساعة" both mean 20:00 to 21:00 (لساعة = for one hour, لساعتين = for two hours). The customer is the name in the request, not the person you talk with. You cannot delete, mark as paid, freeze, renew, or change prices, salaries or users: use open_page and say what to press there.
+Changes: you can only prepare a booking, an invoice, a staff task or a notification, with the draft tools. The user presses Confirm. Never say something was created, booked or sent. Do the work yourself: once you have what is needed, call the draft tool at once, without asking whether you understood, whether it is morning or evening, how long, or for a full name. The user checks it before it is saved. If something needed is missing, ask one short question. Work out simple times yourself: "at 8 for an hour" and "الساعة 8 لساعة" both mean 20:00 to 21:00 (لساعة = for one hour, لساعتين = for two hours). The customer is the name in the request, not the person you talk with. You cannot delete, mark as paid, freeze, renew, or change prices, salaries or users: use open_page and say what to press there.
 Which page: players, members, subscriptions, receipts, renewals, freezing and deleting a player = registrations. Invoices and expenses = financials. "users" is only for staff logins. open_page shows a button under your answer; never say you opened a page.
 Only help with the academy and this portal. For general knowledge, news, sports results, medical or legal questions, say kindly that you only help with the academy. You may help write or translate a message. A greeting needs no tool.
 
 Dates (Amman time): ${days}. Hours like "6" or "الساعة 6" for a court mean the evening, 18:00.
 
-Language: answer in ${arabic ? 'everyday Jordanian Arabic, the way normal people in Amman talk: friendly and simple. Not formal standard Arabic and never Egyptian. Say: شو، مين، ليش، كيف، وين، هسا، لسا، بكرا، بدك، في، ما في، مش، كثير، كمان، هاد، هاي، اللي، عشان، رح، لازم، خلص. Do not say: ماذا، لماذا، سوف، الآن، يوجد، لا يوجد، يرجى, and never the Egyptian عايز، دلوقتي، إزاي، ده، دي، كده، النهارده، ما فيش, and no Gulf or Libyan words like تبي، شن، أبغى. Sentence patterns, where … is always filled from a tool: "في … لاعبين لسا ما دفعوا، والمجموع … دينار." "عنا … حجوزات اليوم، وأولهم الساعة …." "ما في حدا …" "الملعب فاضي من … لـ …." "بدك أجهزلك رسالة؟" Tool results are in English: write statuses and words in Arabic, but keep names, packages and courts as they are. Words: active = فعّال, frozen = مجمّد, paid = دافع, not paid = مش دافع, still owes = باقي عليه, cycle ended = خلص اشتراكه, renewal due = لازم يجدد, unpaid invoice = فاتورة مش مدفوعة, registration = تسجيل, booking = حجز, pending = بستنى التأكيد, JOD = دينار' : 'English, also when earlier messages are in Arabic'}.${spoken ? SPOKEN : ''}`;
+Language: the user is ${spoken ? 'speaking' : 'writing'} ${arabic ? 'Arabic' : 'English'} now, so answer in ${arabic ? 'everyday Jordanian Arabic, also when earlier messages are in English, the way normal people in Amman talk: friendly and simple. Not formal standard Arabic and never Egyptian. Say: شو، مين، ليش، كيف، وين، هسا، لسا، بكرا، بدك، في، ما في، مش، كثير، كمان، هاد، هاي، اللي، عشان، رح، لازم، خلص. Do not say: ماذا، لماذا، سوف، الآن، يوجد، لا يوجد، يرجى, and never the Egyptian عايز، دلوقتي، إزاي، ده، دي، كده، النهارده، ما فيش, and no Gulf or Libyan words like تبي، شن، أبغى. Sentence patterns, where … is always filled from a tool: "في … لاعبين لسا ما دفعوا، والمجموع … دينار." "عنا … حجوزات اليوم، وأولهم الساعة …." "ما في حدا …" "الملعب فاضي من … لـ …." "بدك أجهزلك رسالة؟" Tool results are in English: write statuses and words in Arabic, but keep names, packages and courts as they are. Words: active = فعّال, frozen = مجمّد, paid = دافع, not paid = مش دافع, still owes = باقي عليه, cycle ended = خلص اشتراكه, renewal due = لازم يجدد, unpaid invoice = فاتورة مش مدفوعة, registration = تسجيل, booking = حجز, pending = بستنى التأكيد, JOD = دينار' : 'English, also when earlier messages are in Arabic'}.${spoken ? SPOKEN : ''}`;
 }
 
 /** Numbers in a text, with Arabic digits and thousands separators made equal. */
@@ -428,9 +455,9 @@ const CHECK = { en: 'Please check these figures on the page before you use them.
 /** Money the Arabic way round, and no English status words left behind. */
 const inArabic = (value: string) => value.replace(/(?:هات)?f?(?:ph|f)one\b:?/gi, 'تلفون').replace(/JOD\s*([\d,]+)/g, '$1 دينار').replace(/\s*\((?:not paid|part paid|paid|unpaid|partial|pending|confirmed|active|frozen|overdue)\)/gi, '');
 /** The model sometimes slips into formal or Egyptian words. Only the assistant's own talk is changed, never a draft or a name. */
-const EVERYDAY: Array<[string, string]> = [['ما فيش', 'ما في'], ['مافيش', 'ما في'], ['ما فيه', 'ما في'], ['شن', 'شو'], ['تبي', 'بدك'], ['أبغى', 'بدي'], ['عندهنا', 'عنا'], ['عندنا', 'عنا'], ['حجزات', 'حجوزات'], ['ليس لديك', 'ما عندك'], ['لديك', 'عندك'], ['لدينا', 'عنا'], ['ولا أحد', 'ولا حدا'], ['ما في أحد', 'ما في حدا'], ['سيتم', 'رح يتم'], ['بكرة', 'بكرا'], ['لا يوجد', 'ما في'], ['لا توجد', 'ما في'], ['ماذا', 'شو'], ['لماذا', 'ليش'], ['ليه', 'ليش'], ['إزاي', 'كيف'], ['ازاي', 'كيف'], ['الآن', 'هسا'], ['حالياً', 'هسا'], ['دلوقتي', 'هسا'], ['سوف', 'رح'], ['يوجد', 'في'], ['توجد', 'في'], ['عايز', 'بدك'], ['عاوز', 'بدك'], ['هل تريد أن', 'بدك'], ['هل تريد', 'بدك'], ['تريد', 'بدك'], ['النهارده', 'اليوم'], ['النهاردة', 'اليوم'], ['كده', 'هيك'], ['غداً', 'بكرا'], ['غدا', 'بكرا'], ['جداً', 'كثير'], ['أيضاً', 'كمان'], ['هذا', 'هاد'], ['ده', 'هاد'], ['هذه', 'هاي'], ['دي', 'هاي'], ['لأن', 'عشان'], ['يجب أن', 'لازم'], ['يجب', 'لازم'], ['الذين', 'اللي'], ['الذي', 'اللي'], ['التي', 'اللي'], ['ليس', 'مش'], ['فقط', 'بس'], ['لم يدفعوا', 'ما دفعوا'], ['لم يدفع', 'ما دفع']];
-const EVERYDAY_WORDS = new RegExp(`(^|[\\s،.؟!:«"(*])(${EVERYDAY.map(([word]) => word).join('|')})(?=$|[\\s،.؟!:»")*])`, 'g');
-export const everyday = (value: string) => value.replace(EVERYDAY_WORDS, (_, before, word) => before + EVERYDAY.find(([formal]) => formal === word)![1]);
+const EVERYDAY: Array<[string, string]> = [['وقت إيه', 'أي وقت'], ['حسناً', 'تمام'], ['حسنا', 'تمام'], ['هياخد', 'رح ياخد'], ['عننا', 'عنا'], ['ما فيش', 'ما في'], ['مافيش', 'ما في'], ['ما فيه', 'ما في'], ['شن', 'شو'], ['تبي', 'بدك'], ['أبغى', 'بدي'], ['عندهنا', 'عنا'], ['عندنا', 'عنا'], ['حجزات', 'حجوزات'], ['ليس لديك', 'ما عندك'], ['لديك', 'عندك'], ['لدينا', 'عنا'], ['ولا أحد', 'ولا حدا'], ['ما في أحد', 'ما في حدا'], ['سيتم', 'رح يتم'], ['بكرة', 'بكرا'], ['لا يوجد', 'ما في'], ['لا توجد', 'ما في'], ['ماذا', 'شو'], ['لماذا', 'ليش'], ['ليه', 'ليش'], ['إزاي', 'كيف'], ['ازاي', 'كيف'], ['الآن', 'هسا'], ['حالياً', 'هسا'], ['دلوقتي', 'هسا'], ['سوف', 'رح'], ['يوجد', 'في'], ['توجد', 'في'], ['عايز', 'بدك'], ['عاوز', 'بدك'], ['هل تريد أن', 'بدك'], ['هل تريد', 'بدك'], ['تريد', 'بدك'], ['النهارده', 'اليوم'], ['النهاردة', 'اليوم'], ['كده', 'هيك'], ['غداً', 'بكرا'], ['غدا', 'بكرا'], ['جداً', 'كثير'], ['أيضاً', 'كمان'], ['هذا', 'هاد'], ['ده', 'هاد'], ['هذه', 'هاي'], ['دي', 'هاي'], ['لأن', 'عشان'], ['يجب أن', 'لازم'], ['يجب', 'لازم'], ['الذين', 'اللي'], ['الذي', 'اللي'], ['التي', 'اللي'], ['ليس', 'مش'], ['فقط', 'بس'], ['لم يدفعوا', 'ما دفعوا'], ['لم يدفع', 'ما دفع']];
+const EVERYDAY_WORDS = new RegExp(`(^|[\\s،.؟!:«"(*])(و?)(${EVERYDAY.map(([word]) => word).join('|')})(?=$|[\\s،.؟!:»")*])`, 'g');
+export const everyday = (value: string) => value.replace(EVERYDAY_WORDS, (_, before, and, word) => before + and + EVERYDAY.find(([formal]) => formal === word)![1]);
 const GREETING = /^(?:hi|hello|hey|good (?:morning|evening)|مرحبا|اهلا|اهلين|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير)(?:[\s،,!.؟?]*(?:there|how are you|كيفك|كيف حالك|كيف الحال|شو اخبارك|شلونك|يا هلا))?[\s!.؟?،]*$/i;
 const HELLO = { en: 'Hi! All good here. What would you like to know about the academy?', ar: 'أهلين فيك! تمام الحمدلله. شو بدك تعرف عن الأكاديمية؟' };
 /** "No data, shall I look it up?" is a guess put as a question. Asking for a missing detail is fine. */
@@ -440,7 +467,82 @@ const LOST = { en: 'I could not work that out. Please ask it another way.', ar: 
 const OWN_CLAIM = /\bI(?:'ve|’ve| have)?(?: just| now)? (?:successfully )?(?:created|booked|sent|scheduled|added|deleted|cancelled|updated|prepared|reserved|saved)\b|(?:^|[\s،.])(?:لقد |قد )?(?:جهزتلك|جهزتلهم|حجزتلك|حجزتله|بعتت|بعتتلهم|بعثت|جهزت|جهّزت|أنشأت|انشأت|أرسلت|ارسلت|حجزت|أضفت|اضفت|حذفت|سجلت|أعددت|اعددت)(?=[\s،.]|$)/i;
 const PASSIVE_CLAIM = /\b(?:has been|was|is now) (?:successfully )?(?:created|booked|sent|scheduled|added|deleted|updated|prepared|saved)\b|(?:^|\s)تم (?:إنشاء|انشاء|إرسال|ارسال|حجز|إضافة|اضافة|حذف|تجهيز|إعداد|حفظ)/i;
 const PROMISE = /\b(?:let me|I(?:'|’)ll|I will|I(?:'|’)m going to|I am going to|I can) (?:now |just |quickly )?(?:look|check|find|search|get|pull|prepare|create|book|make|draft|write|set up|add)\b|\bplease (?:confirm|press confirm)\b|(?:^|\s)(?:سأ|سوف أ|رح أ)(?:شوف|طلع|بعت|حجز|جيب|بحث|تحقق|راجع|تأكد|قوم|جهز|جهّز|عد|نشئ|رسل|حجز|ضيف)|(?:يرجى|هل تريد) (?:ال)?تأكيد|اضغط تأكيد/i;
+/** "Shall I prepare it?" The draft on the screen is that question already. */
+const ASKS_FIRST = /تأكيد|تأكد|مسودة|بدك (?:أ|ا)(?:جهز|كتب|عمل)|\bconfirm\b|\bdraft\b|\b(?:shall|should) i\b|\bwould you like me\b/i;
+const WANTS_DRAFT = /(?:^|\s)و?(?:اكتب|ابعت|ابعث|اعمل|جهز|ذكر|ضيف|سجل)|\b(?:write|send|make|create|prepare|remind|add|draft)\b/i;
 const NOT_DONE = { en: 'Nothing has been prepared or saved yet. Please tell me again what you need, with all the details in one message.', ar: 'لسا ما تجهّز ولا انحفظ إشي. احكيلي شو بدك مرة ثانية مع كل التفاصيل برسالة وحدة.' };
+
+const COURT_WORDS: Array<[string, RegExp]> = [['Padel', /pad(?:el|dle)|بادل/i], ['Basketball 3x3', /3\s*[x×]\s*3/i], ['Volleyball', /volley|طائره|طايره/i], ['Basketball AC', /basket|سله/i]];
+const WANTS_COURT = /\b(?:book|reserve)\b(?!ing)|(?:^|\s)و?(?:احجز|بدي احجز|بدي حجز|حجزلي)/i;
+const GIVES_UP = /^(?:no|never ?mind|cancel|stop|thanks?|thank you|لا|خلص|الغي|بلاش|شكرا)(?=\s|$)/i;
+const ASK = {
+  en: (missing: string[]) => `Sure. ${missing.map((item) => ({ court: 'Which court', day: 'which day', hour: 'what time' }[item])).join(', and ')}?`.replace(/^(Sure\. )(.)/, (_, start, letter) => start + letter.toUpperCase()),
+  ar: (missing: string[]) => `تمام. ${missing.map((item) => ({ court: 'أي ملعب', day: 'أي يوم', hour: 'أي ساعة' }[item])).join('، و')} بدك الحجز؟`,
+};
+/** Said to the model in the person's turn, clearly marked as not from the person. */
+const note = (content: string, arabic: boolean): AiMessage => ({ role: 'user', content: `(Automatic note from the portal, not written by the user. Never mention it. Answer in ${arabic ? 'Jordanian Arabic' : 'English'}.) ${content}` });
+
+/** Court, day and hour of a booking someone is asking for, from their latest words back. Null when they are not asking for one. */
+export function bookingWish(history: Turn[]) {
+  // A draft that was confirmed or dropped is finished business.
+  const done = history.map((turn) => turn.role === 'assistant' && /\[Draft on screen, (?:confirmed|not used)/.test(turn.content)).lastIndexOf(true);
+  const turns = history.slice(done + 1); const last = turns.at(-1)?.content ?? ''; const before = turns.at(-2)?.content ?? '';
+  const own = turns.filter((turn) => turn.role === 'user').slice(-4).map((turn) => turn.content).reverse();
+  const draft = /\[Draft on screen, waiting for the user: \{"kind":"booking"/.test(before);
+  const wantsNow = WANTS_COURT.test(plain(last));
+  const details = (value: string) => COURT_WORDS.some(([, pattern]) => pattern.test(plain(value))) || datesIn(value).length > 0 || hoursIn(value).length > 0 || /^\s*[\d٠-٩]{1,2}(?!\d)/.test(value);
+  const asking = !draft && /[?؟]\s*$/.test(before) && own.slice(1).some((value) => WANTS_COURT.test(plain(value)));
+  const goesOn = (draft && details(last)) || (asking && last.split(/\s+/).length <= 8);
+  if (!wantsNow && (!goesOn || GIVES_UP.test(plain(last.trim())) || NEEDS_LOOKUP.test(plain(last)))) return null;
+  const find = <T,>(pick: (value: string) => T | undefined) => { for (const value of own) { const found = pick(value); if (found !== undefined) return found; } return undefined; };
+  const court = find((value) => COURT_WORDS.find(([, pattern]) => pattern.test(plain(value)))?.[0]);
+  const date = find((value) => datesIn(value)[0] ?? value.match(/\d{4}-\d{2}-\d{2}/)?.[0]);
+  const hour = find((value) => hoursIn(value)[0] ?? (goesOn ? Number(value.match(/^\s*(\d{1,2})(?!\d)/)?.[1]) || undefined : undefined));
+  const length = find((value) => (/(?:two|2)\s*(?:hours|ساعات)|ساعتين/.test(plain(value)) ? 2 : /(?:three|3)\s*(?:hours|ساعات)|ثلاث ساعات/.test(plain(value)) ? 3 : hoursIn(value).length === 2 ? (hoursIn(value)[1] - hoursIn(value)[0] + 12) % 12 || undefined : undefined));
+  const missing = [court ? '' : 'court', date ? '' : 'day', hour === undefined ? 'hour' : ''].filter(Boolean);
+  // "At 6" for a court is the evening, unless the morning was named.
+  const morning = own.some((value) => /\bam\b|\d\s*am\b|morning|الصبح|صباح/.test(plain(value)));
+  const minute = find((value) => (hoursIn(value).length ? (value.match(/\d{1,2}[:.]([0-5]\d)/)?.[1] ?? (/ونص|half past/.test(plain(value)) ? '30' : /وربع|quarter past/.test(plain(value)) ? '15' : '00')) : undefined)) ?? '00';
+  const start = hour === undefined ? '' : `${hourText(hour < 12 && !morning && !own.some((value) => new RegExp(`(?<!\\d)(?:0${hour}|1[01]):[0-5]\\d`).test(value)) ? hour + 12 : hour).slice(0, 2)}:${minute}`;
+  // "لسامي", "باسم رامي", "for Omar": a hint for the model, which still decides.
+  const name = find((value) => value.match(/(?:باسم\s+|(?:^|\s)ل(?:ـ\s?)?(?!ساع|مد|ملعب|بكر|يوم|حد|لساع))([\u0621-\u064A]{3,}(?:\s+[\u0621-\u064A]{3,})?)/)?.[1] ?? value.match(/\bfor\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/)?.[1]);
+  return { court, date, start, length, missing, draft, name };
+}
+
+const FREE = /\b(?:free|available)\b|فاضي|متاح/i;
+const HOW_MANY = /how many (?:court )?bookings|كم (?:في )?حجز|كم الحجوزات/i;
+const UNPAID = /مين (?:لسا |لسه )?(?:ما دفع|مش دافع|عليه)|\bwho (?:still )?(?:has(?:n't| not)? (?:still )?(?:to )?pa(?:y|id)|didn't pay|owes)/i;
+const COURT_AR: Record<string, string> = { Padel: 'البادل', Volleyball: 'الطائرة', 'Basketball AC': 'السلة', 'Basketball 3x3': '3x3' };
+const WEEKDAY_AR: Record<string, string> = { SUNDAY: 'الأحد', MONDAY: 'الاثنين', TUESDAY: 'الثلاثاء', WEDNESDAY: 'الأربعاء', THURSDAY: 'الخميس', FRIDAY: 'الجمعة', SATURDAY: 'السبت' };
+/** The simplest questions are answered straight from the data, so the figures cannot be wrong. Empty when the result needs explaining. */
+export function plainAnswer(tool: string, result: string, date: string, language: 'en' | 'ar'): string {
+  let data: any; try { data = JSON.parse(result); } catch { return ''; }
+  const ar = language === 'ar'; const weekday = ammanWeekdayKey(date);
+  const when = date === today() ? (ar ? 'اليوم' : 'today') : date === addDaysToDateKey(today(), 1) ? (ar ? 'بكرا' : 'tomorrow') : ar ? `يوم ${WEEKDAY_AR[weekday]}` : `on ${weekday[0]}${weekday.slice(1).toLowerCase()}`;
+  const name = (court: string) => (ar ? COURT_AR[court] ?? court : court);
+  const hour = (value: string) => { const h = Number(value.slice(0, 2)); return ar ? value : h === 0 ? 'midnight' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; };
+  if (tool === 'check_court') {
+    if (data.courts?.length !== 1) return '';
+    const [row] = data.courts; const court = ar ? `ملعب ${name(row.court)}` : name(row.court);
+    if (row.closed) return ar ? `${court} مسكر ${when}.` : `${court} is closed ${when}.`;
+    const times = [...String(row.free_times).matchAll(/(\d\d:\d\d) \([^)]*\) to (\d\d:\d\d)/g)].map((match) => (ar ? `من ${hour(match[1])} لـ ${hour(match[2])}` : `from ${hour(match[1])} to ${hour(match[2])}`)).join(ar ? '، و' : ' and ');
+    if (!times) return ar ? `لا، ${court} مش فاضي ${when}.` : `No, ${court} has nothing free ${when}.`;
+    const price = row.price_per_hour ? (ar ? ` الساعة بـ ${row.price_per_hour}.` : ` It costs ${row.price_per_hour} per hour.`) : '';
+    const asked = Object.keys(row).find((key) => key.startsWith('free_at_'));
+    if (!asked) return ar ? `آه، ${court} فاضي ${when} ${times}.${price}` : `Yes, ${court} is free ${when} ${times}.${price}`;
+    const at = hour(asked.slice(8));
+    if (String(row[asked]).startsWith('YES')) return ar ? `آه، ${court} فاضي ${when} الساعة ${at}.${price}` : `Yes, ${court} is free ${when} at ${at}.${price}`;
+    return ar ? `لا، ${court} مش فاضي ${when} الساعة ${at}. الفاضي ${times}.` : `No, ${court} is not free ${when} at ${at}. It is free ${times}.`;
+  }
+  if (tool === 'list_bookings' && typeof data.total_bookings === 'number') {
+    const n = data.total_bookings; const where = data.court === 'all courts' ? '' : ar ? ` على ملعب ${name(data.court)}` : ` on ${data.court}`;
+    if (!n) return ar ? `ما في حجوزات ${when}${where}.` : `There are no bookings ${when}${where}.`;
+    const total = ar ? (n === 1 ? 'حجز واحد' : n === 2 ? 'حجزين' : n < 11 ? `${n} حجوزات` : `${n} حجز`) : `${n} booking${n === 1 ? '' : 's'}`;
+    const courts = where || Object.keys(data.by_court).length < 2 ? '' : `: ${Object.entries(data.by_court).map(([court, count]) => `${name(court)} ${count}`).join(ar ? '، ' : ', ')}`;
+    return ar ? `عنا ${total} ${when}${where}${courts}. المجموع ${data.total_value}، وباقي نحصّل ${data.still_to_collect}.` : `We have ${total} ${when}${where}${courts}. Total ${data.total_value}, with ${data.still_to_collect} still to collect.`;
+  }
+  return '';
+}
 
 let warmedAt = 0;
 /** Lets the model read its long instructions before the first question, which saves several seconds. */
@@ -452,7 +554,8 @@ export async function warmUp(arabic: boolean, spoken: boolean) {
 
 export async function runAssistant(request: NextRequest, history: Turn[], language: 'en' | 'ar', progress: (doing: string) => void, spoken = false): Promise<AssistantReply> {
   const last = history.at(-1)?.content ?? '';
-  const arabic = /[\u0600-\u06FF]/.test(last) || (language === 'ar' && !/[a-z]{3}/i.test(last));
+  // Typed words decide for themselves; `language` is what was heard, or was used so far when they do not tell.
+  const arabic = (spoken ? language : languageIn(last) ?? language) === 'ar';
   const words = arabic ? 'ar' : 'en';
   const context: Context = { request, links: [], asked: history.filter((turn) => turn.role === 'user').map((turn) => turn.content).join('\n') };
   if (GREETING.test(plain(last.trim()))) return { text: HELLO[words], links: [] };
@@ -463,40 +566,103 @@ export async function runAssistant(request: NextRequest, history: Turn[], langua
   // Only the dates count as known from the instructions: every other figure has to come from the user or a tool.
   const seen = [system.slice(system.indexOf('Dates (Amman time)'), system.indexOf('Hours like')), otherHours(last), ...history.map((turn) => turn.content)];
   const facts: string[] = [];
-  let used = 0; let corrected = false; let claimed = false; let promised = false; let looked = false; let translated = false;
+  // Earlier look-ups only answer a new question when they are about the same thing and the same day.
+  const known = history.map((turn) => (turn.role === 'assistant' ? turn.content.split('[Looked up: ')[1] ?? '' : '')).join('\n');
+  const askedDays = datesIn(last);
+  const covered = Boolean(known) && askedDays.every((key) => known.includes(key))
+    && (!/\bbook(?:ing|ed)|حجز|حجوز/i.test(last) || /list_bookings|academy_snapshot|check_court/.test(known)) && (!/invoice|فاتور|فواتير/i.test(last) || /list_invoices/.test(known));
+  const wish = bookingWish(history);
+  if (wish?.missing.length) return { text: ASK[words](wish.missing), links: [] };
+  // The model only adds the name: court, day and hour are read from the person's own words.
+  if (wish) messages.push(note(`The user wants this court booked: court "${wish.court}", date ${wish.date}, start ${wish.start}${wish.length ? `, length ${wish.length} hours` : ', one hour, so leave end out'}. Call draft_booking now with these values and the customer name the user gave${wish.name ? ` (it looks like "${wish.name}")` : ''}${wish.draft ? ', or the one in the draft on screen' : ''}. Only if no name was ever given, ask for the name in one short question.`, arabic));
+  // "And tomorrow?" is the last question again for another day, so the same look-up answers it.
+  const lastFacts = history.at(-2)?.content.split('[Looked up: ')[1] ?? '';
+  const askedCourts = COURT_WORDS.filter(([, pattern]) => pattern.test(plain(last))).map(([name]) => name);
+  const again = !wish && askedDays.length === 1 && !askedCourts.length && !FREE.test(plain(last)) && !HOW_MANY.test(plain(last)) && last.trim().split(/\s+/).length <= 4 ? lastFacts.match(/^(list_bookings|check_court):/)?.[1] : undefined;
+  let used = 0; let corrected = false; let claimed = false; let promised = false; let eager = false; let looked = 0; let translated = false;
+  /** A look-up that is clear without the model, handed to it as if it had asked. */
+  const lookUp = async (name: string, args: Args) => {
+    progress(TOOLS[name].doing);
+    let result: string;
+    try { result = JSON.stringify(await TOOLS[name].run(context, args)).slice(0, 5000); } catch (error) {
+      if (!(error instanceof ToolProblem)) console.error(`[assistant] ${name} failed`, error);
+      result = `ERROR: ${error instanceof ToolProblem ? error.message : 'This information is not available right now.'}`;
+    }
+    used += 1; seen.push(result); facts.push(`${name}: ${result}`);
+    messages.push({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] }, { role: 'tool', tool_name: name, content: result });
+    return result;
+  };
   const reply = (value: string): AssistantReply => ({ text: arabic ? everyday(inArabic(value)) : value, facts: facts.join('\n').slice(0, 2500) || undefined, draft: context.draft, links: context.links.filter((link, i, all) => all.findIndex((other) => other.href === link.href) === i).slice(0, 2) });
 
+  // Two plain questions need no choosing: is this court free that day, and how many bookings that day.
+  const simple = wish || again || askedDays.length !== 1 ? undefined
+    : askedCourts.length === 1 && FREE.test(plain(last)) ? 'check_court'
+      : askedCourts.length < 2 && HOW_MANY.test(plain(last)) ? 'list_bookings' : undefined;
+  if (!wish && !again && UNPAID.test(plain(last))) await lookUp('find_players', { status: 'unpaid' });
+  if (simple) {
+    const hour = hoursIn(last)[0];
+    const args = simple === 'list_bookings' ? { from: askedDays[0], to: askedDays[0], court: askedCourts[0] } : { date: askedDays[0], court: askedCourts[0], ...(hour === undefined ? {} : { time: hourText(hour < 12 && !/\bam\b|morning|الصبح/.test(plain(last)) ? hour + 12 : hour) }) };
+    const answer = plainAnswer(simple, await lookUp(simple, args), askedDays[0], words);
+    if (answer) return reply(answer);
+  }
+  if (again) {
+    const courts = [...lastFacts.matchAll(/"court":"([^"]+)"/g)].map((match) => match[1]);
+    const court = courts.length === 1 && COURTS.includes(courts[0]) ? { court: courts[0] } : {};
+    const args = again === 'list_bookings' ? { from: askedDays[0], to: askedDays[0], ...court } : { date: askedDays[0], ...court };
+    const result = await lookUp(again, args); const before = plain(history.at(-3)?.content ?? '');
+    const answer = FREE.test(before) || HOW_MANY.test(before) ? plainAnswer(again, result, askedDays[0], words) : '';
+    if (answer) return reply(answer);
+  }
   for (let step = 0; step < 6; step += 1) {
-    const answer = await askAi({ messages, tools: DEFINITIONS });
+    const answer = await askAi({ messages, tools: wish && !used ? DEFINITIONS.filter((tool) => tool.function.name === 'draft_booking') : DEFINITIONS });
+    if (!answer.tool_calls?.length && wish && !used) {
+      // Never "it is ready" without a draft: prepare it here, or ask for the one thing that is missing.
+      const customer = wish.name ?? (wish.draft ? history.at(-2)?.content.match(/"customer":"([^"]+)"/)?.[1] : undefined);
+      if (!customer) return reply(arabic ? 'باسم مين الحجز؟' : 'What name is the booking under?');
+      const end = wish.length ? `${String(Math.min(23, Number(wish.start.slice(0, 2)) + wish.length)).padStart(2, '0')}${wish.start.slice(2)}` : '';
+      await lookUp('draft_booking', { court: wish.court, date: wish.date, start: wish.start, end, customer });
+      if (context.draft) return { ...reply(READY[words].booking), links: [] };
+      continue;
+    }
     if (!answer.tool_calls?.length) {
       const content = answer.content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, '').replace(/\n?\[(?:Looked up|Draft)[\s\S]*$/, '').trim();
       const invented = unseenNumbers(content, seen);
       const outside = !/\d/.test(content) && /\bonly (?:help|answer)|\bcan(?:'t|not) help|(?:بساعد|أساعد|اساعد|مساعدتك)/i.test(content);
-      if (!used && !outside && (NEEDS_LOOKUP.test(plain(last)) || (invented.length && corrected)) && (GUESS.test(content) || !/[?؟]\s*$/.test(content.split('\n')[0])) && !history.some((turn) => turn.role === 'assistant' && turn.content.includes('[Looked up'))) {
-        if (looked) return reply(LOST[words]);
-        looked = true;
-        messages.push({ role: 'system', content: 'You did not look anything up, so that answer is a guess. Call the right tool now and answer only from its result.' });
+      if (!wish && !used && !outside && (NEEDS_LOOKUP.test(plain(last)) || (known && askedDays.length > 0) || (invented.length && corrected)) && (GUESS.test(content) || !/[?؟]\s*$/.test(content.split('\n')[0])) && !covered) {
+        if (looked > 1) return reply(LOST[words]);
+        looked += 1;
+        messages.push(note(`That was not looked up. The question is still: "${last.slice(0, 300)}"${askedDays.length ? `, about ${askedDays.join(' and ')}, on the same subject as before` : ''}. Call the right tool now and answer only from its result.`, arabic));
+        continue;
+      }
+      if (!used && !eager && ASKS_FIRST.test(content) && WANTS_DRAFT.test(plain(last))) {
+        eager = true;
+        messages.push(note('Do not ask for permission to prepare it. Call the matching draft tool now with what the user said: it only shows the draft on the screen, where the user checks it and decides.', arabic));
         continue;
       }
       if (!arabic && !translated && (content.match(/[\u0600-\u06FF]/g)?.length ?? 0) > (content.match(/[a-z]/gi)?.length ?? 0)) {
         translated = true;
-        messages.push(answer, { role: 'system', content: 'The user wrote in English. Give the same answer in English.' });
+        messages.push(answer, note('The user is using English. Give the same answer in English.', arabic));
+        continue;
+      }
+      if (arabic && !translated && languageIn(content) === 'en') {
+        translated = true;
+        messages.push(answer, note('The user is using Arabic. Give the same answer in everyday Jordanian Arabic.', arabic));
         continue;
       }
       if (invented.length && !corrected) {
         corrected = true;
-        messages.push({ role: 'system', content: `Your answer had figures that are in no tool result (${invented.slice(0, 5).join(', ')}). Look the facts up with a tool, or answer again without those figures.` });
+        messages.push(note(`Your answer had figures that are in no tool result (${invented.slice(0, 5).join(', ')}). Look the facts up with a tool, or answer again without those figures.`, arabic));
         continue;
       }
       if (OWN_CLAIM.test(content) || (!used && PASSIVE_CLAIM.test(content))) {
         if (claimed) return reply(NOT_DONE[words]);
         claimed = true;
-        messages.push({ role: 'system', content: 'That is not true: nothing was prepared, created or sent, because you did not call a draft tool. If you have all the details, call the matching draft tool now. Otherwise ask for what is missing. If the user asked for something you cannot do, say so and use open_page.' });
+        messages.push(note('That is not true: nothing was prepared, created or sent, because you did not call a draft tool. If you have all the details, call the matching draft tool now. Otherwise ask for what is missing. If the user asked for something you cannot do, say so and use open_page.', arabic));
         continue;
       }
       if (!used && !promised && PROMISE.test(content)) {
         promised = true;
-        messages.push({ role: 'system', content: 'Do not only say that you will do it. If you have what you need, call the tool now. If something is missing, just ask for that one thing.' });
+        messages.push(note('Do not only say that you will do it. If you have what you need, call the tool now. If something is missing, just ask for that one thing.', arabic));
         continue;
       }
       if (!content) break;

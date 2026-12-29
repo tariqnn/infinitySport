@@ -1,11 +1,12 @@
 import { addDaysToDateKey, formatAmmanDateKey } from '../../../../lib/ammanTime';
 import type { AssistantDraft } from '../../lib/assistant';
+import type { Language } from '../../lib/language';
 
 const plain = (value: string) => value.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}\s']/gu, ' ').trim().split(/\s+/).filter(Boolean);
-const YES = new Set('yes yeah yep sure ok okay confirm save it please correct نعم ايوا ايوه اه اها اكد اكده اكدها اكيد تمام ماشي اوك اوكي احفظ احفظه احفظها احفظي صح مزبوط'.split(' '));
+const YES = new Set('yes aywa tamam yeah yep sure ok okay confirm save it please correct نعم ايوا ايوه اه اها اكد اكده اكدها اكيد تمام ماشي اوك اوكي احفظ احفظه احفظها احفظي صح مزبوط'.split(' '));
 /** Count only next to a real yes. "أكده" is often heard as "كده". */
 const YES_ALONE = new Set(['it', 'please', 'كده', 'اكدو']);
-const NO = new Set('no nope cancel it please لا الغي الغيه الغيها الغاء كنسل كنسله بلاش'.split(' '));
+const NO = new Set('no la laa nope cancel it please لا الغي الغيه الغيها الغاء كنسل كنسله بلاش'.split(' '));
 
 /** Only a short, clear yes or no counts. Anything longer is a new request for the assistant. */
 export function spokenChoice(heard: string): 'yes' | 'no' | null {
@@ -19,7 +20,7 @@ export function spokenChoice(heard: string): 'yes' | 'no' | null {
 const court = (name: string) => (/padel/i.test(name) ? 'ملعب البادل' : /3\s*[x×]\s*3/i.test(name) ? 'ملعب 3x3' : /volley/i.test(name) && !/basket/i.test(name) ? 'ملعب الطائرة' : /basket/i.test(name) ? 'ملعب السلة' : name);
 
 /** Reads back what was prepared, so someone who is not looking at the screen knows what they say yes to. */
-export function draftSpeech(draft: AssistantDraft, language: 'en' | 'ar'): string {
+export function draftSpeech(draft: AssistantDraft, language: Language): string {
   const ar = language === 'ar';
   const today = formatAmmanDateKey(new Date());
   const day = (date: string) => (date === today ? (ar ? 'اليوم' : 'today') : date === addDaysToDateKey(today, 1) ? (ar ? 'بكرا' : 'tomorrow') : ar ? `يوم ${date}` : `on ${date}`);

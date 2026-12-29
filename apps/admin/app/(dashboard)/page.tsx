@@ -22,10 +22,9 @@ export default async function HomePage() {
   const now = new Date();
   const dayStart = new Date(Math.floor((now.getTime() + AMMAN) / 86_400_000) * 86_400_000 - AMMAN);
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-  const [pending, today, entries, hero, programs, coaches, coachesLive, offers, news, facilities, events] = await Promise.all([
+  const [pending, today, hero, programs, coaches, coachesLive, offers, news, facilities, events] = await Promise.all([
     safe(() => prisma.booking.findMany({ where: { status: 'PENDING', endTime: { gte: now } }, orderBy: { startTime: 'asc' }, take: 6, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true } })),
     safe(() => prisma.booking.findMany({ where: { status: { not: 'CANCELLED' }, startTime: { gte: dayStart, lt: dayEnd } }, orderBy: { startTime: 'asc' }, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true, status: true } })),
-    safe(() => prisma.competitionRegistration.count({ where: { status: 'NEW' } })),
     safe(() => prisma.heroSection.findFirst({ select: { title: true } })),
     safe(() => prisma.package.count({ where: { isActive: true } })),
     safe(() => prisma.landingCoach.findMany({ where: { isActive: true }, orderBy: { order: 'asc' }, take: 5, select: { id: true, imageUrl: true } })),
@@ -37,6 +36,8 @@ export default async function HomePage() {
   ]);
   const pendingTotal = pending === null ? null : pending.length < 6 ? pending.length : await safe(() => prisma.booking.count({ where: { status: 'PENDING', endTime: { gte: now } } }));
   const coming = events?.filter((event) => event.published && event.startAt && (event.endAt ?? event.startAt) >= now).sort((a, b) => a.startAt!.getTime() - b.startAt!.getTime());
+  // Entries of finished events need no answer.
+  const entries = coming?.length ? await safe(() => prisma.competitionRegistration.count({ where: { status: 'NEW', eventId: { in: coming.map((event) => event.id) } } })) : 0;
   const drafts = events?.filter((event) => !event.published).length ?? 0;
   const hour = new Date(now.getTime() + AMMAN).getUTCHours();
   const show = (value: number | null | undefined, text: (n: number) => string) => value == null ? 'Could not load' : text(value);

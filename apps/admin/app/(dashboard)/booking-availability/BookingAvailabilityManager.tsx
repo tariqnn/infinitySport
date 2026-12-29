@@ -174,7 +174,7 @@ export function BookingAvailabilityManager() {
 
   return (
     <>
-      <Toolbar count={slots.length} noun="blocked hours" addLabel="Block a weekly time" onAdd={() => setShowAddClub(true)}>
+      <Toolbar count={slots.filter((slot) => slot.isBlocked).length} noun="blocked hours" addLabel="Block a weekly time" onAdd={() => setShowAddClub(true)}>
         <button type="button" onClick={() => setShowAddSlot(true)} className="btn-secondary max-sm:order-last max-sm:w-full">Block one date</button>
       </Toolbar>
       {!slots.length ? <Empty title="Nothing is blocked" text="Every hour is open for public booking. Block the times your clubs and teams use." action="Block a weekly time" onAction={() => setShowAddClub(true)} /> : (

@@ -30,5 +30,10 @@ export const config = {
   // Checking live access needs the Firebase server library.
   runtime: "nodejs",
   // Public files in /public (logos, fonts, and icons) must load before login.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf)$).*)"],
+  // API routes are always checked. File uploads check the sign-in themselves,
+  // because this check would cut large files short before they arrive.
+  matcher: [
+    "/((?!api/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf)$).*)",
+    "/api/((?!portal/(?:player-videos|cash-book-upload|shop-upload)$).*)",
+  ],
 };

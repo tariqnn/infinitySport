@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mkdir, writeFile } from 'fs/promises';
-import { existsSync } from 'fs';
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
+import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../../../../lib/authSession';
 
 export const runtime = 'nodejs';
 
@@ -14,23 +15,34 @@ const ALLOWED_TYPES = new Set([
   'application/pdf',
 ]);
 
-function extensionFor(fileName: string, mimeType: string): string {
-  const raw = path.extname(fileName || '').toLowerCase();
-  if (raw) return raw;
-  if (mimeType === 'image/png') return '.png';
-  if (mimeType === 'image/webp') return '.webp';
-  if (mimeType === 'image/gif') return '.gif';
-  if (mimeType === 'application/pdf') return '.pdf';
-  return '.jpg';
-}
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'application/pdf': '.pdf',
+};
 
-function resolvePublicDir(): string {
-  const direct = path.join(process.cwd(), 'public');
-  if (existsSync(direct)) return direct;
-  return path.join(process.cwd(), 'apps', 'portal', 'public');
+// Receipts are private, so they are kept outside the public folder and outside
+// the build, where a new deployment does not remove them.
+const uploadDir = () => process.env.PORTAL_PRIVATE_UPLOADS_DIR?.trim() || path.join(os.homedir(), '.infinity-portal', 'cash-book');
+
+export async function GET(request: NextRequest) {
+  if (!(await verifyPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return NextResponse.json({ message: 'Please sign in again.' }, { status: 401 });
+  const name = request.nextUrl.searchParams.get('file') || '';
+  const match = /^[0-9a-f-]{36}(\.[a-z]+)$/.exec(name);
+  const type = match && Object.keys(EXTENSIONS).find((key) => EXTENSIONS[key] === match[1]);
+  if (!type) return NextResponse.json({ message: 'Attachment not found.' }, { status: 404 });
+  try {
+    const bytes = new Uint8Array(await readFile(path.join(uploadDir(), name)));
+    return new NextResponse(bytes, { headers: { 'Content-Type': type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return NextResponse.json({ message: 'Attachment not found.' }, { status: 404 });
+  }
 }
 
 export async function POST(request: NextRequest) {
+  if (!(await verifyPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return NextResponse.json({ error: 'Authentication required', message: 'Please sign in again.' }, { status: 401 });
   try {
     const formData = await request.formData();
     const file = formData.get('file');
@@ -53,17 +65,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const uploadDir = path.join(resolvePublicDir(), 'uploads', 'cash-book');
-    await mkdir(uploadDir, { recursive: true });
+    const directory = uploadDir();
+    await mkdir(directory, { recursive: true, mode: 0o700 });
 
-    const ext = extensionFor(file.name, file.type);
-    const fileName = `${crypto.randomUUID()}${ext}`;
-    const filePath = path.join(uploadDir, fileName);
+    const fileName = `${crypto.randomUUID()}${EXTENSIONS[file.type]}`;
+    const filePath = path.join(directory, fileName);
     const arrayBuffer = await file.arrayBuffer();
     await writeFile(filePath, Buffer.from(arrayBuffer));
 
     return NextResponse.json({
-      url: `/uploads/cash-book/${fileName}`,
+      url: `/api/portal/cash-book-upload?file=${fileName}`,
       fileName: file.name || fileName,
       storedFileName: fileName,
       size: file.size,

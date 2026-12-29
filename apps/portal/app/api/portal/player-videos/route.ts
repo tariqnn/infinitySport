@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '../../../../lib/db';
 import { getFirestore } from '../../../../lib/firebase-admin';
+import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../../../../lib/authSession';
+import { playableVideoUrl } from '../../../../../../lib/mediaStorage';
 import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
 
 export const runtime = 'nodejs';
@@ -83,6 +85,7 @@ function revision(recipients: Recipient[], missing: Array<{ registrationId: stri
 }
 
 export async function GET(request: NextRequest) {
+  if (!(await verifyPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return NextResponse.json({ error: 'Authentication required', message: 'Please sign in again.' }, { status: 401 });
   try {
     if (request.nextUrl.searchParams.get('storageCheck') === '1') {
       return NextResponse.json({ configured: true, provider: 'cloudinary' });
@@ -103,6 +106,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!(await verifyPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return NextResponse.json({ error: 'Authentication required', message: 'Please sign in again.' }, { status: 401 });
   if (!hasSameRequestOrigin(request)) return NextResponse.json({ error: 'Request rejected.' }, { status: 403 });
   if ((request.headers.get('content-type') || '').startsWith('application/json')) {
     try {
@@ -153,13 +157,14 @@ export async function POST(request: NextRequest) {
       console.error('[player-videos] Cloudinary upload failed', response.status, result.error?.message);
       return NextResponse.json({ error: 'Video storage rejected the upload. Check the video and try again.' }, { status: 502 });
     }
+    const playable = await playableVideoUrl(url, String(result.video?.codec || ''));
     const batch = getFirestore().batch();
     const references: FirebaseFirestore.DocumentReference[] = [];
     const createdAt = new Date();
     for (const recipient of selected) {
       const ref = getFirestore().collection('videos').doc();
       references.push(ref);
-      batch.create(ref, { id: ref.id, playerId: recipient.playerId, videoUrl: url, description, uploadedAt: createdAt,
+      batch.create(ref, { id: ref.id, playerId: recipient.playerId, videoUrl: playable.url, description, uploadedAt: createdAt,
         section: 'uncategorized', skill: '', category: 'other', tags: ['portal-upload'], viewerIds: recipient.viewerIds,
         portalUploadId: id, portalRegistrationId: recipient.registrationId });
     }
@@ -180,7 +185,7 @@ export async function POST(request: NextRequest) {
         throw error;
       }
     }
-    return NextResponse.json({ ok: true, recipients: selected.length, withoutViewer: selected.filter(r => !r.viewerIds.length).length, unmatched: missing.length });
+    return NextResponse.json({ ok: true, recipients: selected.length, withoutViewer: selected.filter(r => !r.viewerIds.length).length, unmatched: missing.length, playsEverywhere: playable.playsEverywhere });
   } catch (error) {
     console.error('[player-videos] upload failed', error);
     return NextResponse.json({ error: 'Video upload could not be confirmed. Check the app before retrying.' }, { status: 500 });

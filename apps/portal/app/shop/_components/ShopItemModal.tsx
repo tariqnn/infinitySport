@@ -296,7 +296,7 @@ export function ShopItemModal({
               label="Image URL"
               value={form.imageUrl}
               onChange={(e) => update('imageUrl', e.target.value)}
-              placeholder="/uploads/shop/..."
+              placeholder="https://..."
             />
 
             <div className="mt-4 overflow-hidden rounded-2xl border border-ui-border bg-ui-surface">

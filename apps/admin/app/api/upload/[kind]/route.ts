@@ -1,8 +1,6 @@
-import { randomUUID } from 'crypto';
-import { existsSync } from 'fs';
-import { mkdir, writeFile } from 'fs/promises';
-import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
+import { storePublicMedia } from '../../../../../../lib/mediaStorage';
+import { ADMIN_SESSION_COOKIE, verifyAdminSession } from '../../../../lib/authSession';
 
 export const runtime = 'nodejs';
 
@@ -13,48 +11,13 @@ type RouteContext = {
 };
 
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
-const MAX_VIDEO_SIZE_BYTES = 150 * 1024 * 1024;
+const MAX_VIDEO_SIZE_BYTES = 80 * 1024 * 1024;
 
 const IMAGE_MIME_PREFIX = 'image/';
 const VIDEO_MIME_PREFIX = 'video/';
 
 function isUploadKind(value: string): value is UploadKind {
   return value === 'image' || value === 'video' || value === 'media';
-}
-
-function resolveRepoRoot(): string {
-  const candidates = [
-    process.cwd(),
-    path.resolve(process.cwd(), '..'),
-    path.resolve(process.cwd(), '../..'),
-  ];
-
-  for (const candidate of candidates) {
-    if (existsSync(path.join(candidate, 'prisma', 'schema.prisma'))) {
-      return candidate;
-    }
-  }
-
-  return process.cwd();
-}
-
-function getPublicUploadTargets(kind: UploadKind): string[] {
-  const repoRoot = resolveRepoRoot();
-  return [
-    path.join(repoRoot, 'apps', 'admin', 'public', 'uploads', kind),
-    path.join(repoRoot, 'apps', 'web', 'public', 'uploads', kind),
-  ];
-}
-
-function getFileExtension(fileName: string, mimeType: string): string {
-  const extension = path.extname(fileName || '').toLowerCase();
-  if (extension) return extension;
-  if (mimeType === 'image/jpeg') return '.jpg';
-  if (mimeType === 'image/png') return '.png';
-  if (mimeType === 'image/webp') return '.webp';
-  if (mimeType === 'video/mp4') return '.mp4';
-  if (mimeType === 'video/webm') return '.webm';
-  return '';
 }
 
 function validateMimeType(kind: UploadKind, mimeType: string): boolean {
@@ -70,6 +33,7 @@ function getMaxSize(kind: UploadKind, mimeType: string): number {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
+  if (!(await verifyAdminSession(request.cookies.get(ADMIN_SESSION_COOKIE)?.value))) return NextResponse.json({ error: 'Authentication required', message: 'Please sign in again.' }, { status: 401 });
   try {
     const { kind: rawKind } = await context.params;
     if (!isUploadKind(rawKind)) {
@@ -91,20 +55,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ message: `File is too large. Max size is ${Math.round(maxSize / (1024 * 1024))} MB.` }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const extension = getFileExtension(file.name, file.type || '');
-    const fileName = `${Date.now()}-${randomUUID()}${extension}`;
-    const uploadTargets = getPublicUploadTargets(rawKind);
-
-    await Promise.all(
-      uploadTargets.map(async (targetDirectory) => {
-        await mkdir(targetDirectory, { recursive: true });
-        await writeFile(path.join(targetDirectory, fileName), buffer);
-      })
-    );
+    const url = await storePublicMedia(new Uint8Array(await file.arrayBuffer()), file.type, file.name, 'website');
 
     return NextResponse.json({
-      url: `/uploads/${rawKind}/${fileName}`,
+      url,
       size: file.size,
       mimeType: file.type,
     });

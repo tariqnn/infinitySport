@@ -89,7 +89,7 @@ export function PlayerVideoUploadModal({ onClose }: { onClose: () => void }) {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(`${file.name}: ${data.error || 'Upload failed.'}`);
         completed++;
-        setResults(previous => [...previous, `${file.name}: sent to ${data.recipients} player(s)${data.withoutViewer ? `; ${data.withoutViewer} have no linked viewer` : ''}.`]);
+        setResults(previous => [...previous, `${file.name}: sent to ${data.recipients} player(s)${data.withoutViewer ? `; ${data.withoutViewer} have no linked viewer` : ''}.${data.playsEverywhere === false ? ' It may not play on some phones. MP4 is the safest format.' : ''}`]);
       }
       setFiles([]);
       setMessage('Videos uploaded.');

@@ -874,7 +874,7 @@ export function EventsManager() {
                     currentUrl={resolveMediaUrl(form.videoUrl)}
                     onUploadComplete={(url) => updateForm('videoUrl', url)}
                   />
-                  <p className="mt-2 text-xs text-slate-500">MP4 or WebM recommended. Maximum upload size: 150 MB.</p>
+                  <p className="mt-2 text-xs text-slate-500">MP4 or WebM recommended. Maximum upload size: 80 MB.</p>
                 </div>
               ) : (
                 <div className="mt-5 space-y-4">

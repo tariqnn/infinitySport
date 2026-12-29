@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'images.unsplash.com'
+      },
+      {
+        protocol: 'https',
+        hostname: 'res.cloudinary.com',
+        pathname: '/dklxgm9gl/**'
       }
     ],
     formats: ['image/avif', 'image/webp'],

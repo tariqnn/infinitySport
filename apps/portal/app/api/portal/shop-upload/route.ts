@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mkdir, writeFile } from 'fs/promises';
-import { existsSync } from 'fs';
-import path from 'path';
-import crypto from 'crypto';
+import { storePublicMedia } from '../../../../../../lib/mediaStorage';
+import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../../../../lib/authSession';
 
 export const runtime = 'nodejs';
 
@@ -13,22 +11,8 @@ const ALLOWED_TYPES = new Set([
   'image/gif',
 ]);
 
-function extensionFor(fileName: string, mimeType: string): string {
-  const raw = path.extname(fileName || '').toLowerCase();
-  if (raw) return raw;
-  if (mimeType === 'image/png') return '.png';
-  if (mimeType === 'image/webp') return '.webp';
-  if (mimeType === 'image/gif') return '.gif';
-  return '.jpg';
-}
-
-function resolvePublicDir(): string {
-  const direct = path.join(process.cwd(), 'public');
-  if (existsSync(direct)) return direct;
-  return path.join(process.cwd(), 'apps', 'portal', 'public');
-}
-
 export async function POST(request: NextRequest) {
+  if (!(await verifyPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return NextResponse.json({ error: 'Authentication required', message: 'Please sign in again.' }, { status: 401 });
   try {
     const formData = await request.formData();
     const file = formData.get('file');
@@ -44,28 +28,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (file.size > 4 * 1024 * 1024) {
+    if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json(
-        { message: 'Image must be 4MB or smaller.' },
+        { message: 'Image must be 10MB or smaller.' },
         { status: 400 },
       );
     }
 
-    const uploadDir = path.join(resolvePublicDir(), 'uploads', 'shop');
-    await mkdir(uploadDir, { recursive: true });
-
-    const ext = extensionFor(file.name, file.type);
-    const fileName = `${crypto.randomUUID()}${ext}`;
-    const filePath = path.join(uploadDir, fileName);
-    const arrayBuffer = await file.arrayBuffer();
-    await writeFile(filePath, Buffer.from(arrayBuffer));
-
-    return NextResponse.json({
-      url: `/uploads/shop/${fileName}`,
-      fileName,
-      size: file.size,
-      type: file.type,
-    });
+    const url = await storePublicMedia(new Uint8Array(await file.arrayBuffer()), file.type, file.name, 'shop-images');
+    return NextResponse.json({ url, fileName: file.name, size: file.size, type: file.type });
   } catch (error) {
     console.error('[portal-shop-upload] Failed:', error);
     return NextResponse.json(

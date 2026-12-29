@@ -23,6 +23,7 @@ export type PrintDocument = {
 export const DOCUMENT_COMPANY = {
   name: "Infinity Sports",
   address: "Shmeisani, Princess Alia College, Amman",
+  addressAr: "الشميساني، كلية الأميرة عالية، عمّان",
   email: "infinitysportsacademyjo@gmail.com",
   phone: "+962 7 9624 4059",
 };
@@ -82,6 +83,43 @@ export function formatDocumentLabel(value: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const ARABIC_WORDS: Record<string, string> = {
+  cash: "نقداً", card: "بطاقة", online: "دفع إلكتروني", transfer: "حوالة", "bank transfer": "حوالة بنكية", cheque: "شيك", check: "شيك", cliq: "كليك", other: "أخرى",
+  "not specified": "غير محدد", "not set": "غير محدد", "not selected": "غير محدد", customer: "عميل",
+  "court booking": "حجز ملعب", "court booking payment": "دفعة حجز ملعب", "court booking refund": "استرداد حجز ملعب", "registration payment": "دفعة اشتراك", discount: "خصم", "invoice item": "بند الفاتورة",
+  "basketball 5x5": "كرة سلة 5×5", "basketball ac": "كرة سلة (صالة مكيفة)", "basketball 3x3": "كرة سلة 3×3", basketball: "كرة سلة", volleyball: "كرة طائرة", "basketball/volleyball": "كرة سلة / طائرة", padel: "بادل", "padel court": "ملعب البادل", gymnastics: "جمباز", football: "كرة قدم",
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ARABIC_MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+const arabicMonth = (name: string) => ARABIC_MONTHS[MONTHS.indexOf(name.slice(0, 3))];
+const arabicHours = (count: string) => (count === "1" ? "ساعة واحدة" : count === "2" ? "ساعتان" : `${count} ${Number(count) >= 3 && Number(count) <= 10 && !count.includes(".") ? "ساعات" : "ساعة"}`);
+
+/** The Arabic for words, dates and times the portal writes itself. Empty for names and anything staff typed. */
+export function documentArabic(value: string | null | undefined): string {
+  const raw = (value ?? "").trim();
+  const word = ARABIC_WORDS[raw.toLowerCase().replace(/×/g, "x").replace(/\s*\/\s*/g, "/")];
+  if (word) return word;
+  const date = /^(\d{1,2}) ([A-Z][a-z]{2,3}) (\d{4})(?:, (\d{1,2}:\d{2}) ?([ap])m to (\d{1,2}:\d{2}) ?([ap])m)?$/i.exec(raw);
+  if (date && arabicMonth(date[2])) {
+    const half = (letter: string) => (letter.toLowerCase() === "a" ? "صباحاً" : "مساءً");
+    return `${date[1]} ${arabicMonth(date[2])} ${date[3]}${date[4] ? `، من ${date[4]} ${half(date[5])} إلى ${date[6]} ${half(date[7])}` : ""}`;
+  }
+  const month = /^([A-Z][a-z]+) (\d{4})$/.exec(raw);
+  if (month && arabicMonth(month[1])) return `${arabicMonth(month[1])} ${month[2]}`;
+  const hours = /^([\d.]+) hours?(?: at ([\d,.]+) JOD an hour)?$/.exec(raw);
+  if (hours) return `${arabicHours(hours[1])}${hours[2] ? ` بسعر ${hours[2]} دينار للساعة` : ""}`;
+  return "";
+}
+
+/** Staff can give a description in both languages; it is kept in one field as "English / Arabic". */
+export const joinDocumentText = (english: string, arabicText: string) => [english.trim(), arabicText.trim()].filter(Boolean).join(" / ");
+function inBoth(value: string | null | undefined): { main: string; ar: string } {
+  const raw = (value ?? "").trim();
+  const typed = /^([^\u0600-\u06ff]*[^\s\u0600-\u06ff]) \/ ([^/]*[\u0600-\u06ff].*)$/.exec(raw);
+  return typed ? { main: typed[1], ar: typed[2] } : { main: raw, ar: documentArabic(raw) };
+}
+const arabicSpan = (value: string) => (value ? `<span class="ar" lang="ar" dir="rtl">${escapeDocumentText(value)}</span>` : "");
+
 export const DOCUMENT_CSS = `
 .inf-doc,.inf-doc *{box-sizing:border-box}
 .inf-doc{--ink:#0b1730;--soft:#5a6880;--line:#e4eaf1;--tile:#f4f7fa;width:100%;max-width:210mm;margin:0 auto;padding:14mm;background:#fff;color:var(--ink);font-family:var(--doc-font,"Segoe UI",system-ui,Tahoma,Arial,sans-serif);font-size:14px;line-height:1.45;border-radius:28px;box-shadow:0 24px 70px rgba(11,23,48,.12);-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -115,6 +153,11 @@ export const DOCUMENT_CSS = `
 .inf-doc .d-grid dt{display:flex;justify-content:space-between;gap:10px;color:var(--soft);font-size:12px;font-weight:600}
 .inf-doc .d-grid dd{margin-top:6px;font-size:16.5px;font-weight:650;letter-spacing:-.01em;line-height:1.3;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:left}
 .inf-doc .d-grid dd[lang=ar],.inf-doc .d-row strong[lang=ar]{font-weight:650}
+.inf-doc .d-grid dd .pair{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 14px}
+.inf-doc .d-grid dd .ar{margin-left:auto;text-align:right;font-size:15.5px;font-weight:650}
+.inf-doc .d-row strong .ar{margin-left:9px;color:var(--soft);display:inline-block}.inf-doc .d-row small .ar{margin-left:7px}
+.inf-doc .d-progress .ar,.inf-doc .d-amount .ar{margin-left:9px}
+.inf-doc .d-foot p:last-child [lang=ar]{display:block}
 .inf-doc .d-grid dd small{display:block;margin-top:3px;color:var(--soft);font-size:12.5px;font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
 .inf-doc .d-lines{margin-top:24px}
 .inf-doc .d-row{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding:13px 4px;border-bottom:1px solid var(--line);break-inside:avoid}
@@ -169,19 +212,21 @@ export function renderDocument(doc: PrintDocument): string {
   return `<article class="inf-doc" data-tone="${doc.status.tone}">
 <header class="d-top"><img src="${LOGO_PATH}" alt="${text(DOCUMENT_COMPANY.name)}"><div class="d-id"><h1>${both(doc.title)}</h1><p>${text(doc.number)}</p><p>${text(formatDocumentDate(doc.issuedAt, true))}</p></div></header>
 <section class="d-hero"><svg class="court" viewBox="0 0 300 300" fill="none" stroke="#fff" stroke-width="3" aria-hidden="true"><circle cx="150" cy="150" r="46"/><circle cx="150" cy="150" r="140"/><path d="M150 0v300M0 150h104M196 150h104M38 66c62 40 62 128 0 168M262 66c-62 40-62 128 0 168"/></svg>
-<div><div><p class="d-label">${both(doc.headline)}</p><p class="d-amount"><b>${formatDocumentAmount(doc.headline.amount)}</b><small>${currency}</small></p></div><span class="d-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[doc.status.tone]}</svg><span>${both(doc.status)}</span></span></div>
-${progress ? `<p class="d-bar"><i style="width:${Math.max(0, Math.min(100, (progress.paid / progress.total) * 100)).toFixed(1)}%"></i></p><p class="d-progress">${money(progress.paid)} of ${money(progress.total)} paid</p>` : ""}</section>
+<div><div><p class="d-label">${both(doc.headline)}</p><p class="d-amount"><b>${formatDocumentAmount(doc.headline.amount)}</b><small>${currency}${currency === "JOD" ? arabicSpan("دينار") : ""}</small></p></div><span class="d-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[doc.status.tone]}</svg><span>${both(doc.status)}</span></span></div>
+${progress ? `<p class="d-bar"><i style="width:${Math.max(0, Math.min(100, (progress.paid / progress.total) * 100)).toFixed(1)}%"></i></p><p class="d-progress">${money(progress.paid)} of ${money(progress.total)} paid${arabicSpan(`دُفع ${formatDocumentAmount(progress.paid)} من ${formatDocumentAmount(progress.total)}${currency === "JOD" ? " دينار" : ""}`)}</p>` : ""}</section>
 <dl class="d-grid">${doc.fields
-    .map((field) => `<div><dt><span>${text(field.en)}</span><span lang="ar" dir="rtl">${text(field.ar)}</span></dt><dd${arabic(field.value)}>${text(field.value || "—")}${field.detail ? `<small>${text(field.detail)}</small>` : ""}</dd></div>`)
+    .map((field) => ({ ...field, shown: inBoth(field.value) }))
+    .map((field) => `<div><dt><span>${text(field.en)}</span><span lang="ar" dir="rtl">${text(field.ar)}</span></dt><dd${field.shown.ar ? "" : arabic(field.value)}>${field.shown.ar ? `<span class="pair"><span>${text(field.shown.main)}</span>${arabicSpan(field.shown.ar)}</span>` : text(field.value || "—")}${field.detail ? `<small>${text(field.detail)}</small>` : ""}</dd></div>`)
     .join("")}</dl>
 <section class="d-lines"><div class="d-row head"><span>Description <span lang="ar" dir="rtl">الوصف</span></span><span>Amount <span lang="ar" dir="rtl">المبلغ</span></span></div>${doc.lines
-    .map((line) => `<div class="d-row"><strong dir="auto"${arabic(line.title)}>${text(line.title)}${line.detail ? `<small>${text(line.detail)}</small>` : ""}</strong><span class="m">${money(line.amount)}</span></div>`)
+    .map((line) => ({ ...line, name: inBoth(line.title), more: inBoth(line.detail) }))
+    .map((line) => `<div class="d-row"><strong dir="auto"${line.name.ar ? "" : arabic(line.title)}>${text(line.name.main)}${arabicSpan(line.name.ar)}${line.detail ? `<small>${text(line.more.main)}${arabicSpan(line.more.ar)}</small>` : ""}</strong><span class="m">${money(line.amount)}</span></div>`)
     .join("")}</section>
 <section class="d-totals">${doc.totals
     .map((total) => `<div${total.strong ? ' class="strong"' : ""}><span>${both(total)}</span><b>${money(total.amount)}</b></div>`)
     .join("")}</section>
 ${doc.note ? `<p class="d-note"${arabic(doc.note)}>${text(doc.note)}</p>` : ""}
-<footer class="d-foot"><p><b>${text(thanks.en)}</b><span lang="ar" dir="rtl">${text(thanks.ar)}</span></p><p>${text(DOCUMENT_COMPANY.phone)}<br>${text(DOCUMENT_COMPANY.email)}<br>${text(DOCUMENT_COMPANY.address)}</p></footer>
+<footer class="d-foot"><p><b>${text(thanks.en)}</b><span lang="ar" dir="rtl">${text(thanks.ar)}</span></p><p>${text(DOCUMENT_COMPANY.phone)}<br>${text(DOCUMENT_COMPANY.email)}<br>${text(DOCUMENT_COMPANY.address)}<span lang="ar" dir="rtl">${text(DOCUMENT_COMPANY.addressAr)}</span></p></footer>
 </article>`;
 }
 

@@ -44,6 +44,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { CreateBookingModal } from './_components/CreateBookingModal';
+import { CreateReceiptModal } from './_components/CreateReceiptModal';
 import { StandaloneInvoiceModal } from './_components/StandaloneInvoiceModal';
 import { EditBookingModal } from './_components/EditBookingModal';
 
@@ -580,6 +581,7 @@ function EventDetailsDrawer(props: {
   onStatusChange: (bookingId: string, nextStatus: string) => void;
   onOpenPayments: (bookingId: string) => void;
   onPrintReceipt: (booking: BookingOverviewRow) => void;
+  onCreateReceipt: (bookingId: string) => void;
   onEditBooking: (booking: BookingOverviewRow) => void;
   onDeleteBooking: (bookingId: string) => void;
   onMarkPaid: () => void;
@@ -603,6 +605,7 @@ function EventDetailsDrawer(props: {
     onStatusChange,
     onOpenPayments,
     onPrintReceipt,
+    onCreateReceipt,
     onEditBooking,
     onDeleteBooking,
     onMarkPaid,
@@ -666,7 +669,8 @@ function EventDetailsDrawer(props: {
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => onOpenPayments(booking.id)}>View</Button>
             <Button variant="secondary" onClick={() => onEditBooking(booking)}>Edit</Button>
-            <Button variant="secondary" className="col-span-2" onClick={() => onPrintReceipt(booking)} leadingIcon={<PrinterIcon className="h-4 w-4" />}>Print Receipt</Button>
+            <Button variant="secondary" className="col-span-2" onClick={() => onPrintReceipt(booking)} leadingIcon={<PrinterIcon className="h-4 w-4" />}>Print booking</Button>
+            <Button className="col-span-2" onClick={() => onCreateReceipt(booking.id)} disabled={booking.financials.remainingAmount <= 0 || booking.status === 'CANCELLED'}>Create receipt</Button>
             <Button variant="secondary" onClick={() => onStatusChange(booking.id, 'CONFIRMED')}>Confirm</Button>
             <Button variant="secondary" onClick={() => onStatusChange(booking.id, 'CANCELLED')}>Cancel</Button>
             <Button variant="secondary" onClick={onMarkPaid} disabled={booking.financials.remainingAmount <= 0 || paymentsLoading}>Mark Paid</Button>
@@ -752,13 +756,16 @@ export default function BookingsPage() {
 
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [showStandaloneInvoice, setShowStandaloneInvoice] = useState(false);
+  // null: closed. Empty: no booking chosen yet.
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
     const action = url.searchParams.get('new');
     if (action === 'booking') setShowCreateModal(true);
     if (action === 'invoice') setShowStandaloneInvoice(true);
-    if (action === 'booking' || action === 'invoice') {
+    if (action === 'receipt') setReceiptFor('');
+    if (action === 'booking' || action === 'invoice' || action === 'receipt') {
       url.searchParams.delete('new');
       window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     }
@@ -1365,6 +1372,7 @@ export default function BookingsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             <Button variant="secondary" onClick={() => setShowStandaloneInvoice(true)}>Create invoice</Button>
+            <Button variant="secondary" onClick={() => setReceiptFor('')}>Create receipt</Button>
             <Button variant="secondary" onClick={() => void loadOverview()} disabled={loading} leadingIcon={<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}>
               {loading ? 'Updating…' : 'Refresh'}
             </Button>
@@ -1886,6 +1894,7 @@ export default function BookingsPage() {
           void loadBookingPayments(bookingId);
         }}
         onPrintReceipt={(booking) => openDocument(bookingSummaryDocument(booking), true)}
+        onCreateReceipt={setReceiptFor}
         onEditBooking={(booking) => setEditingBooking(booking)}
         onDeleteBooking={(bookingId) => {
           void deleteBookingFromPortal(bookingId);
@@ -2157,6 +2166,18 @@ export default function BookingsPage() {
       ) : null}
 
       {showStandaloneInvoice && <StandaloneInvoiceModal open onClose={() => setShowStandaloneInvoice(false)} />}
+
+      {receiptFor !== null && (receiptFor === '' || overview) && <CreateReceiptModal
+        bookings={overview?.bookings ?? []}
+        bookingId={receiptFor}
+        onClose={() => setReceiptFor(null)}
+        onSaved={() => { void refreshAll(); }}
+        bookingReceipt={(bookingId, saved) => {
+          const row = overview?.bookings.find((item) => item.id === bookingId);
+          const payment = pickLatestPayment(saved.payments);
+          return row && payment ? bookingPaymentDocument({ booking: toReceiptBookingSnapshot(row), payment, financials: saved.financials }) : null;
+        }}
+      />}
 
       {editingBooking ? (
         <EditBookingModal

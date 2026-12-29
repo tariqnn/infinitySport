@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input, Modal, Textarea } from '../../_components/ui';
+import { joinDocumentText } from '../../../../../lib/printDocument';
 import { financeApi, getFirstCompany } from '../../../lib/portalApi';
 
 export function StandaloneInvoiceModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -23,7 +24,7 @@ export function StandaloneInvoiceModal({ open, onClose }: { open: boolean; onClo
     try {
       const company = await getFirstCompany();
       if (!company) throw new Error('Company information is unavailable.');
-      const description = String(form.get('description') || '').trim();
+      const description = joinDocumentText(String(form.get('description') || ''), String(form.get('descriptionAr') || ''));
       const result = await financeApi.invoices.create({
         companyId: company.id,
         clientName: String(form.get('clientName') || '').trim(),
@@ -53,6 +54,7 @@ export function StandaloneInvoiceModal({ open, onClose }: { open: boolean; onClo
       <Input label="Customer name" name="clientName" required />
       <Input label="Customer email (optional)" name="clientEmail" type="email" />
       <Input label="Description" name="description" required />
+      <Input label="Description in Arabic (optional) / الوصف" name="descriptionAr" dir="rtl" lang="ar" />
       <Input label="Amount (whole JOD)" name="amount" type="number" min="1" step="1" required />
       <Input label="Due date (optional)" name="dueDate" type="date" />
       <Textarea label="Notes (optional)" name="notes" rows={3} />

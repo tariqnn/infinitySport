@@ -38,6 +38,7 @@ type InvoiceDetail = {
   notes?: string | null;
   meta?: {
     paymentMethod?: string | null;
+    invoiceSource?: string | null;
     descriptionText?: string | null;
   } | null;
   pdfPath?: string | null;
@@ -56,17 +57,19 @@ function invoiceDocument(invoice: InvoiceDetail): PrintDocument {
   const state = (invoice.status || "").toUpperCase();
   const cancelled = /CANCEL|VOID/.test(state);
   const settled = !cancelled && remaining <= 0;
+  // Money taken on the spot (Bookings, Create receipt) is saved as a paid invoice and printed as a receipt.
+  const receipt = invoice.meta?.invoiceSource === "RECEIPT" && (settled || cancelled);
   const itemName = invoice.meta?.descriptionText || "Invoice item";
 
   return {
-    title: { en: "Invoice", ar: "فاتورة" },
-    number: invoice.number || "Invoice",
+    title: receipt ? { en: "Payment receipt", ar: "إيصال دفع" } : { en: "Invoice", ar: "فاتورة" },
+    number: (receipt ? invoice.number?.replace(/^INV-/, "RCT-") : invoice.number) || (receipt ? "Receipt" : "Invoice"),
     issuedAt: invoice.issuedAt,
     currency,
     status: cancelled
       ? { en: "Cancelled", ar: "ملغاة", tone: "void" }
       : settled
-        ? { en: "Paid", ar: "مدفوعة", tone: "paid" }
+        ? receipt ? { en: "Payment received", ar: "تم الاستلام", tone: "paid" } : { en: "Paid", ar: "مدفوعة", tone: "paid" }
         : state === "DRAFT"
           ? { en: "Draft", ar: "مسودة", tone: "due" }
           : state === "OVERDUE"
@@ -74,12 +77,14 @@ function invoiceDocument(invoice: InvoiceDetail): PrintDocument {
             : paid > 0
               ? { en: "Part paid", ar: "مدفوعة جزئياً", tone: "due" }
               : { en: "Not paid", ar: "غير مدفوعة", tone: "due" },
-    headline: settled || cancelled
+    headline: receipt
+      ? { en: "Amount received", ar: "المبلغ المستلم", amount: total }
+      : settled || cancelled
       ? { en: "Invoice total", ar: "مجموع الفاتورة", amount: total }
       : { en: "Balance due", ar: "المبلغ المستحق", amount: remaining },
     fields: [
-      { en: "Billed to", ar: "إلى", value: invoice.clientName || "—", detail: [invoice.clientEmail, invoice.clientAddress].filter(Boolean).join(" · ") },
-      { en: "Due date", ar: "تاريخ الاستحقاق", value: invoice.dueDate ? formatDocumentDate(invoice.dueDate) : "Not set" },
+      { ...(receipt ? { en: "Received from", ar: "استلمنا من" } : { en: "Billed to", ar: "إلى" }), value: invoice.clientName || "—", detail: [invoice.clientEmail, invoice.clientAddress].filter(Boolean).join(" · ") },
+      ...(receipt ? [] : [{ en: "Due date", ar: "تاريخ الاستحقاق", value: invoice.dueDate ? formatDocumentDate(invoice.dueDate) : "Not set" }]),
       { en: "Issued", ar: "تاريخ الإصدار", value: formatDocumentDate(invoice.issuedAt) },
       { en: "Payment method", ar: "طريقة الدفع", value: invoice.meta?.paymentMethod ? formatDocumentLabel(invoice.meta.paymentMethod) : "Not specified" },
     ],
@@ -90,7 +95,7 @@ function invoiceDocument(invoice: InvoiceDetail): PrintDocument {
           amount: Number(item.lineTotal || 0),
         }))
       : [{ title: itemName, amount: total }],
-    totals: [
+    totals: receipt ? [{ en: cancelled ? "Cancelled amount" : "Total received", ar: cancelled ? "المبلغ الملغى" : "المجموع المستلم", amount: total, strong: true }] : [
       ...(tax > 0 || discount > 0 ? [{ en: "Subtotal", ar: "المجموع الفرعي", amount: subtotal }] : []),
       ...(tax > 0 ? [{ en: "Tax", ar: "الضريبة", amount: tax }] : []),
       ...(discount > 0 ? [{ en: "Discount", ar: "الخصم", amount: -discount }] : []),
@@ -98,7 +103,7 @@ function invoiceDocument(invoice: InvoiceDetail): PrintDocument {
       { en: "Paid", ar: "المدفوع", amount: paid },
       { en: "Balance due", ar: "المتبقي", amount: remaining, strong: true },
     ],
-    progress: paid > 0 && !cancelled ? { paid, total } : null,
+    progress: paid > 0 && !cancelled && !receipt ? { paid, total } : null,
     note: invoice.note || invoice.notes || null,
   };
 }

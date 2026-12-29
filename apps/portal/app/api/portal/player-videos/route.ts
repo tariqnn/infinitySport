@@ -1,13 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '../../../../lib/db';
-import { getFirebaseStorage, getFirestore } from '../../../../lib/firebase-admin';
+import { getFirestore } from '../../../../lib/firebase-admin';
 import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
 
 export const runtime = 'nodejs';
 const MAX_BYTES = 80 * 1024 * 1024;
 const VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
-const BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'infintysports-62c45.firebasestorage.app';
+// The existing Infinity Track mobile app uses this unsigned Cloudinary preset.
+const CLOUD_NAME = 'dklxgm9gl';
+const UPLOAD_URL = process.env.NODE_ENV !== 'production' && process.env.PORTAL_VIDEO_UPLOAD_URL
+  ? process.env.PORTAL_VIDEO_UPLOAD_URL
+  : `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`;
 
 type Recipient = { playerId: string; registrationId: string; name: string; packageName: string; viewerIds: string[] };
 const unique = (values: unknown[]) => Array.from(new Set(values.filter((v): v is string => typeof v === 'string' && !!v.trim()).map(v => v.trim()))).sort();
@@ -81,9 +85,7 @@ function revision(recipients: Recipient[], missing: Array<{ registrationId: stri
 export async function GET(request: NextRequest) {
   try {
     if (request.nextUrl.searchParams.get('storageCheck') === '1') {
-      const [permissions] = await getFirebaseStorage().bucket(BUCKET).iam.testPermissions(['storage.objects.create', 'storage.objects.get', 'storage.objects.delete']);
-      const ready = Boolean(permissions['storage.objects.create'] && permissions['storage.objects.get'] && permissions['storage.objects.delete']);
-      return NextResponse.json({ ready }, { status: ready ? 200 : 503 });
+      return NextResponse.json({ configured: true, provider: 'cloudinary' });
     }
     const { recipients, unmatched, mobilePlayers } = await listTargets();
     const scope = request.nextUrl.searchParams.get('scope');
@@ -118,8 +120,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Could not link the mobile player.' }, { status: 500 });
     }
   }
-  let uploaded: { delete: (options?: { ignoreNotFound?: boolean }) => Promise<unknown> } | null = null;
-  let safeToDelete = true;
   try {
     const length = Number(request.headers.get('content-length') || 0);
     if (length > MAX_BYTES + 1024 * 1024) return NextResponse.json({ error: 'Video exceeds the 80 MB limit.' }, { status: 413 });
@@ -141,12 +141,18 @@ export async function POST(request: NextRequest) {
     const bytes = Buffer.from(await file.arrayBuffer());
     if (!matchesVideoContainer(bytes, file.type)) return NextResponse.json({ error: 'The selected file is not a valid video container.' }, { status: 400 });
     const id = randomUUID();
-    const token = randomUUID();
-    const objectName = `videos/portal/${id}`;
-    const storageFile = getFirebaseStorage().bucket(BUCKET).file(objectName);
-    await storageFile.save(bytes, { resumable: false, contentType: file.type, metadata: { metadata: { firebaseStorageDownloadTokens: token } } });
-    uploaded = storageFile;
-    const url = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(BUCKET)}/o/${encodeURIComponent(objectName)}?alt=media&token=${token}`;
+    const upload = new FormData();
+    upload.set('upload_preset', 'INFINITY');
+    upload.set('folder', 'infinity-track/videos/portal');
+    upload.set('public_id', id);
+    upload.set('file', new Blob([bytes], { type: file.type }), file.name);
+    const response = await fetch(UPLOAD_URL, { method: 'POST', body: upload, signal: AbortSignal.timeout(10 * 60_000) });
+    const result = await response.json();
+    const url = String(result.secure_url || '');
+    if (!response.ok || !url.startsWith(`https://res.cloudinary.com/${CLOUD_NAME}/video/upload/`)) {
+      console.error('[player-videos] Cloudinary upload failed', response.status, result.error?.message);
+      return NextResponse.json({ error: 'Video storage rejected the upload. Check the video and try again.' }, { status: 502 });
+    }
     const batch = getFirestore().batch();
     const references: FirebaseFirestore.DocumentReference[] = [];
     const createdAt = new Date();
@@ -157,9 +163,8 @@ export async function POST(request: NextRequest) {
         section: 'uncategorized', skill: '', category: 'other', tags: ['portal-upload'], viewerIds: recipient.viewerIds,
         portalUploadId: id, portalRegistrationId: recipient.registrationId });
     }
-    // A timeout can occur after Firestore has committed. Never delete the
-    // backing video unless we have verified that no video records exist.
-    safeToDelete = false;
+    // A timeout can occur after Firestore has committed. Verify the result to
+    // avoid reporting a failure when the mobile records already exist.
     try {
       await batch.commit();
     } catch (error) {
@@ -167,7 +172,6 @@ export async function POST(request: NextRequest) {
         const snapshots = await getFirestore().getAll(...references);
         const written = snapshots.filter(snapshot => snapshot.exists && snapshot.get('portalUploadId') === id).length;
         if (written !== references.length) {
-          safeToDelete = written === 0 && snapshots.every(snapshot => !snapshot.exists);
           throw error;
         }
       } catch (verificationError) {
@@ -176,11 +180,9 @@ export async function POST(request: NextRequest) {
         throw error;
       }
     }
-    uploaded = null;
     return NextResponse.json({ ok: true, recipients: selected.length, withoutViewer: selected.filter(r => !r.viewerIds.length).length, unmatched: missing.length });
   } catch (error) {
-    if (uploaded && safeToDelete) await uploaded.delete({ ignoreNotFound: true }).catch(() => {});
     console.error('[player-videos] upload failed', error);
-    return NextResponse.json({ error: 'Video upload failed. Check the connection and try again.' }, { status: 500 });
+    return NextResponse.json({ error: 'Video upload could not be confirmed. Check the app before retrying.' }, { status: 500 });
   }
 }

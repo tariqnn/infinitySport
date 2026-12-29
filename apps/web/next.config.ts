@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
+import fs from "fs";
 import path from "path";
 
 interface WebpackConfigWithResolve {
   resolve: { alias?: Record<string, string> };
 }
+
+// Used only when a file is not found in `public`. See copy-public.js.
+const publicDir = path.join(__dirname, "public");
+const publicFiles = fs.existsSync(publicDir)
+  ? fs.readdirSync(publicDir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)
+  : [];
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -50,6 +57,11 @@ const nextConfig: NextConfig = {
       exclude: ['error', 'warn'],
     } : false,
   },
+  rewrites: async () => ({
+    beforeFiles: [],
+    afterFiles: [],
+    fallback: publicFiles.map((name) => ({ source: `/${name}`, destination: `/_next/static/public-files/${name}` })),
+  }),
   headers: async () => {
     return [
       {

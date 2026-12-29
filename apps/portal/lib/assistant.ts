@@ -9,7 +9,7 @@ import { prisma } from './db';
 /**
  * The portal assistant. The model decides what to look up; the numbers always come from the
  * same code the pages use, already added up. It can prepare a booking, invoice, task or
- * notification, but nothing is saved or sent until the person presses Confirm.
+ * notification, but nothing is saved until the person presses Confirm or, when talking, says yes. Messages to families always need the press.
  */
 export type AssistantLink = { href: string; label: string };
 export type AssistantDraft =
@@ -392,7 +392,7 @@ const TOOLS: Record<string, { doing: string; description: string; parameters: un
 };
 const DEFINITIONS = Object.entries(TOOLS).map(([name, tool]) => ({ type: 'function', function: { name, description: tool.description, parameters: tool.parameters } }));
 
-const SPOKEN = '\nThe user is talking with you by voice and hears your answer. Answer in one or two short spoken sentences, at most 25 words, without lists, bold, brackets or phone numbers. For a list say only the total and up to three names, then offer the details. Their words come from speech recognition, so read small mistakes sensibly.';
+const SPOKEN = '\nThe user is talking with you by voice and hears your answer. Sound like a friendly colleague on the phone: natural, warm, straight to the point, and do not start every answer the same way. Answer in one or two short spoken sentences, at most 25 words, without lists, bold, brackets or phone numbers. For a list say only the total and up to three names, then offer the details. Their words come from speech recognition, so read small mistakes sensibly.';
 function instructions(arabic: boolean, spoken: boolean) {
   const now = today();
   const days = Array.from({ length: 8 }, (_, i) => { const key = addDaysToDateKey(now, i); return `${ammanWeekdayKey(key)} ${key}${i === 0 ? ' (today)' : i === 1 ? ' (tomorrow, بكرا)' : ''}`; }).join(', ');
@@ -433,6 +433,8 @@ const EVERYDAY_WORDS = new RegExp(`(^|[\\s،.؟!:«"(*])(${EVERYDAY.map(([word])
 export const everyday = (value: string) => value.replace(EVERYDAY_WORDS, (_, before, word) => before + EVERYDAY.find(([formal]) => formal === word)![1]);
 const GREETING = /^(?:hi|hello|hey|good (?:morning|evening)|مرحبا|اهلا|اهلين|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير)(?:[\s،,!.؟?]*(?:there|how are you|كيفك|كيف حالك|كيف الحال|شو اخبارك|شلونك|يا هلا))?[\s!.؟?،]*$/i;
 const HELLO = { en: 'Hi! All good here. What would you like to know about the academy?', ar: 'أهلين فيك! تمام الحمدلله. شو بدك تعرف عن الأكاديمية؟' };
+/** "No data, shall I look it up?" is a guess put as a question. Asking for a missing detail is fine. */
+const GUESS = /ما في|ما عنا|ولا حدا|\b(?:no|none|nobody|not available)\b|\bshall i\b|\bwould you like me\b|بدك (?:أ|ا)/i;
 const LOST = { en: 'I could not work that out. Please ask it another way.', ar: 'ما قدرت أطلع جواب. جرّب اسألني بطريقة ثانية.' };
 /** Saying "created", "prepared" or "sent" without a draft on screen would be untrue: only the person's Confirm does that. */
 const OWN_CLAIM = /\bI(?:'ve|’ve| have)?(?: just| now)? (?:successfully )?(?:created|booked|sent|scheduled|added|deleted|cancelled|updated|prepared|reserved|saved)\b|(?:^|[\s،.])(?:لقد |قد )?(?:جهزتلك|جهزتلهم|حجزتلك|حجزتله|بعتت|بعتتلهم|بعثت|جهزت|جهّزت|أنشأت|انشأت|أرسلت|ارسلت|حجزت|أضفت|اضفت|حذفت|سجلت|أعددت|اعددت)(?=[\s،.]|$)/i;
@@ -470,7 +472,7 @@ export async function runAssistant(request: NextRequest, history: Turn[], langua
       const content = answer.content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, '').replace(/\n?\[(?:Looked up|Draft)[\s\S]*$/, '').trim();
       const invented = unseenNumbers(content, seen);
       const outside = !/\d/.test(content) && /\bonly (?:help|answer)|\bcan(?:'t|not) help|(?:بساعد|أساعد|اساعد|مساعدتك)/i.test(content);
-      if (!used && !outside && (NEEDS_LOOKUP.test(plain(last)) || (invented.length && corrected)) && !/[?؟]\s*$/.test(content.split('\n')[0]) && !history.some((turn) => turn.role === 'assistant' && turn.content.includes('[Looked up'))) {
+      if (!used && !outside && (NEEDS_LOOKUP.test(plain(last)) || (invented.length && corrected)) && (GUESS.test(content) || !/[?؟]\s*$/.test(content.split('\n')[0])) && !history.some((turn) => turn.role === 'assistant' && turn.content.includes('[Looked up'))) {
         if (looked) return reply(LOST[words]);
         looked = true;
         messages.push({ role: 'system', content: 'You did not look anything up, so that answer is a guess. Call the right tool now and answer only from its result.' });

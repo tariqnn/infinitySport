@@ -17,7 +17,7 @@ from supertonic import TTS
 
 VOICE = os.environ.get("INFINITY_VOICE", "F1")
 HINT = {
-    "ar": "حكي أردني عادي في أكاديمية رياضية: شو، مين، لسا، هسا، بدك، بكرا، حجز، ملعب البادل، كرة سلة، اشتراك، فاتورة، دينار.",
+    "ar": "حكي أردني عادي في أكاديمية رياضية: شو، مين، لسا، هسا، بدك، بكرا، حجز، ملعب البادل، كرة سلة، اشتراك، فاتورة، دينار، آه، أكّده، لا، الغيه.",
     "en": "Infinity Sports academy in Amman: booking, padel court, basketball, volleyball, registration, invoice, dinars.",
 }
 lock = threading.Lock()
@@ -64,7 +64,8 @@ def understand(ears, job):
     # Staff mix both languages; other languages are only ever a mistake here.
     chances = dict(ears.detect_language(sound, vad_filter=True)[2] or [])
     language = "ar" if chances.get("ar", 0) >= chances.get("en", 0) else "en"
-    if not chances:
+    # A word or two, like "yes, save it", is too short to tell the languages apart: stay in the language of the conversation.
+    if not chances or (len(sound) < 16000 * 3 and chances.get(language, 0) < 0.9):
         language = job.get("language") or "ar"
     parts, _ = ears.transcribe(sound, language=language, beam_size=3, initial_prompt=HINT[language], vad_filter=True, without_timestamps=True, condition_on_previous_text=False)
     text = " ".join(part.text.strip() for part in parts if part.no_speech_prob < 0.7).strip()

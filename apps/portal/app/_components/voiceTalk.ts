@@ -5,9 +5,10 @@ export class VoiceProblem extends Error {
   constructor(readonly kind: 'microphone' | 'offline' | 'signin') { super(kind); }
 }
 
-const END_SILENCE_MS = 1000;
+const END_SILENCE_MS = 800;
 const GIVE_UP_MS = 45_000;
 const LONGEST_MS = 60_000;
+const loudness = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
 const languageOf = (text: string) => (/[\u0600-\u06FF]/.test(text) ? 'ar' as const : 'en' as const);
 
 export class VoiceTalk {
@@ -19,6 +20,14 @@ export class VoiceTalk {
   private finishSound: (() => void) | null = null;
   private ready = new Map<string, AudioBuffer>();
   playing = false;
+  /** True from the moment an answer is being made until its last word. */
+  private saying = false;
+  private startedPlaying = 0;
+  private heardLevel = 0;
+  private speaker: AnalyserNode | null = null;
+  private micOff = false;
+  /** The last recording began by speaking over the assistant. */
+  interrupted = false;
 
   /** Must be called from a click, or the browser keeps the sound off. */
   private sound() {
@@ -34,8 +43,21 @@ export class VoiceTalk {
     try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { throw new VoiceProblem('microphone'); }
   }
 
-  /** Waits for someone to speak and stop. Null when nobody speaks for a while, or when it was stopped. */
-  listen(onLevel: (level: number) => void): Promise<Blob | null> {
+  /** How loud the person or the assistant is right now, 0 to 1, for the moving circle. */
+  level() {
+    if (!this.playing || !this.speaker) return this.heardLevel;
+    const samples = new Float32Array(this.speaker.fftSize);
+    this.speaker.getFloatTimeDomainData(samples);
+    return Math.min(1, loudness(samples) * 5);
+  }
+
+  mute(off: boolean) { this.micOff = off; this.heardLevel = 0; this.stream?.getAudioTracks().forEach((track) => { track.enabled = !off; }); }
+
+  /**
+   * Waits for someone to speak and stop. Null when nobody speaks for a while, or when it was stopped.
+   * It may start while the assistant is talking: speaking over the assistant silences it, like in a normal conversation.
+   */
+  listen(): Promise<Blob | null> {
     const stream = this.stream;
     if (!stream) return Promise.resolve(null);
     const context = this.sound();
@@ -50,32 +72,44 @@ export class VoiceTalk {
       const parts: Blob[] = [];
       recorder.ondataavailable = (event) => { if (event.data.size) parts.push(event.data); };
       recorder.start();
-      return { recorder, parts };
+      return { recorder, parts, since: Date.now() };
     };
+    this.interrupted = false;
     return new Promise((resolve) => {
       let current = record();
-      let floor = 0.004; let loud = 0; let spoke = false; let quiet = 0; let muted = false;
+      let floor = 0.004; let echo = 0.01; let loud = 0; let spoke = false; let quiet = 0; let answering = false;
       let started = Date.now(); let last = started;
+      const again = () => { current.recorder.stop(); current = record(); };
       const finish = (keep: boolean) => {
-        clearInterval(timer); input.disconnect(); this.stopListening = null; onLevel(0);
+        clearInterval(timer); input.disconnect(); this.stopListening = null; this.heardLevel = 0;
         const { recorder, parts } = current;
         recorder.onstop = () => resolve(keep && parts.length ? new Blob(parts, { type: (recorder.mimeType || 'audio/webm').split(';')[0] }) : null);
         if (recorder.state === 'inactive') resolve(null); else recorder.stop();
       };
       const timer = setInterval(() => {
         const now = Date.now(); const passed = Math.min(now - last, 200); last = now;
-        // Never listen to the assistant's own voice.
-        if (this.playing) { muted = true; return; }
-        if (muted) { muted = false; current.recorder.stop(); current = record(); started = now; loud = 0; quiet = 0; spoke = false; return; }
+        if (!stream.active) { finish(false); return; }
+        if (this.micOff) { started = now; loud = 0; spoke = false; return; }
         analyser.getFloatTimeDomainData(samples);
-        const level = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-        onLevel(Math.min(1, level * 9));
+        const level = loudness(samples);
+        if (this.saying) {
+          answering = true; started = now;
+          // The loudspeaker leaks a little into the microphone, so interrupting takes a clearly louder voice for a moment.
+          const learning = this.playing && now - this.startedPlaying < 500;
+          const bar = this.playing ? Math.max(0.03, echo * 3) : Math.max(0.015, floor * 4);
+          if (learning) echo = Math.max(echo, level); else if (level < bar) echo = echo * 0.98 + level * 0.02;
+          loud = !learning && level > bar ? loud + passed : Math.max(0, loud - passed);
+          if (loud >= 280) { this.quiet(); this.interrupted = true; spoke = true; quiet = 0; }
+          else if (!loud && now - current.since > 1200) again();
+          return;
+        }
+        if (answering) { answering = false; if (!spoke) { again(); started = now; loud = 0; quiet = 0; return; } }
+        this.heardLevel = Math.min(1, level * 9);
         const voice = level > Math.max(0.01, floor * (spoke ? 2.2 : 3));
         if (voice) { loud += passed; quiet = 0; if (loud > 160) spoke = true; }
         else { quiet += passed; if (!spoke) loud = Math.max(0, loud - passed); floor = floor * 0.95 + Math.min(level, 0.03) * 0.05; }
         if (spoke && quiet >= END_SILENCE_MS) finish(true);
         else if (now - started > (spoke ? LONGEST_MS : GIVE_UP_MS)) finish(spoke);
-        else if (!stream.active) finish(false);
       }, 40);
       this.stopListening = () => finish(false);
     });
@@ -104,7 +138,9 @@ export class VoiceTalk {
     return new Promise<void>((resolve) => {
       const context = this.sound();
       const source = context.createBufferSource();
-      source.buffer = buffer; source.connect(context.destination);
+      source.buffer = buffer; 
+      if (!this.speaker) { this.speaker = context.createAnalyser(); this.speaker.fftSize = 512; this.speaker.connect(context.destination); }
+      source.connect(this.speaker);
       this.source = source; this.finishSound = resolve;
       source.onended = () => resolve();
       source.start();
@@ -132,6 +168,7 @@ export class VoiceTalk {
     const language = languageOf(answer);
     const parts = sentences(spokenText(answer, language));
     if (!parts.length) return;
+    this.saying = true;
     try {
       const make = (index: number) => { const sound = this.fetchSound(parts[index], language); sound.catch(() => undefined); return sound; };
       let next: Promise<AudioBuffer> | null = make(0);
@@ -139,18 +176,19 @@ export class VoiceTalk {
         let buffer: AudioBuffer | null = null;
         try { buffer = await next; } catch { /* the browser's voice reads the rest */ }
         if (turn !== this.turn) return;
+        if (!this.playing) this.startedPlaying = Date.now();
         this.playing = true; if (i === 0) onStart?.();
         if (!buffer) { await this.playBasic(parts.slice(i).join(' '), language); return; }
         next = i + 1 < parts.length ? make(i + 1) : null;
         await this.play(buffer);
         if (turn !== this.turn) return;
       }
-    } finally { if (turn === this.turn) this.playing = false; }
+    } finally { if (turn === this.turn) { this.playing = false; this.saying = false; } }
   }
 
   /** Stops talking at once. */
   quiet() {
-    this.turn += 1; this.playing = false;
+    this.turn += 1; this.playing = false; this.saying = false;
     try { this.source?.stop(); } catch { /* it had already ended */ }
     this.source = null;
     if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
@@ -161,6 +199,6 @@ export class VoiceTalk {
   end() {
     this.quiet(); this.stopListening?.();
     this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
+    this.stream = null; this.micOff = false;
   }
 }

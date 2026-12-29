@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { MicrophoneIcon, PaperAirplaneIcon, PlusIcon, SparklesIcon, SpeakerWaveIcon, SpeakerXMarkIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, MicrophoneIcon, PaperAirplaneIcon, PlusIcon, SparklesIcon, SpeakerWaveIcon, SpeakerXMarkIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { parseAmmanDateTime } from '../../../../lib/ammanTime';
 import type { AssistantDraft, AssistantReply } from '../../lib/assistant';
+import { draftSpeech, spokenChoice } from './spokenDraft';
 import { VoiceProblem, VoiceTalk } from './voiceTalk';
 import { answerTopic, detectTopic, findPage, isGreeting, topicPage, type AssistantFacts, type AssistantLink } from './assistantAnswers';
 
@@ -18,7 +19,7 @@ const words = {
     hello: 'Hi! Ask me anything about the academy.', about: 'I look up players, payments, bookings and free courts, and prepare bookings, invoices, tasks and app messages for you to confirm.',
     note: 'AI can make mistakes. Check important figures on the page.', ask: 'Ask or tell me what to do', send: 'Send', confirm: 'Confirm', sendIt: 'Send now', cancel: 'Cancel', thinking: 'Thinking', fresh: 'New chat',
     cancelled: 'Cancelled. Nothing was saved or sent.', done: 'Done', off: 'Cancelled', replaced: 'Replaced by a newer draft', offline: 'The AI is offline right now, so this is a quick answer.', offlineHelp: 'The AI is offline right now. I can still give the basic numbers, for example “bookings today” or “active registrations”. Please try again in a few minutes.', lost: 'The connection was interrupted. Please try again.',
-    talk: 'Talk to the assistant', endTalk: 'End conversation', interrupt: 'Tap the circle to interrupt', goOn: 'Just speak. I answer when you stop.', starting: 'Starting', listening: 'Listening', speaking: 'Speaking', aloud: 'Read answers aloud', moment: 'One moment, let me check.',
+    talk: 'Talk to the assistant', endTalk: 'End conversation', interrupt: 'Speak or tap the circle to interrupt', goOn: 'Just speak. I answer when you stop.', talkNow: 'Start talking', hi: 'Hi, how can I help?', mute: 'Mute microphone', unmute: 'Turn microphone on', muted: 'Microphone is off', showChat: 'Back to chat', sure: 'Just to be sure, shall I save it?', pressSend: 'This goes out to families, so please press Send now on the screen.', starting: 'Starting', listening: 'Listening', speaking: 'Speaking', aloud: 'Read answers aloud', moment: 'One moment, let me check.',
     noMicrophone: 'I cannot use the microphone. Allow it for this site in the browser, then try again.', voiceOffline: 'The voice is offline right now. You can still type.', signIn: 'Your sign-in has expired. Please sign in again.',
     ideas: ['How are we doing today?', 'Who still has to pay?', 'Is padel free tomorrow evening?', 'Whose subscription ends this week?', 'Write a message to all families'],
   },
@@ -26,7 +27,7 @@ const words = {
     hello: 'أهلين! اسألني أي إشي عن الأكاديمية.', about: 'بدوّرلك على اللاعبين والدفعات والحجوزات والملاعب الفاضية، وبجهزلك الحجوزات والفواتير والمهام ورسايل التطبيق وإنت بتأكدها.',
     note: 'الذكاء الاصطناعي ممكن يغلط. راجع الأرقام المهمة من الصفحة.', ask: 'اسأل أو احكيلي شو بدك', send: 'إرسال', confirm: 'تأكيد', sendIt: 'ابعت هسا', cancel: 'إلغاء', thinking: 'بفكر', fresh: 'محادثة جديدة',
     cancelled: 'خلص، لغيتها. ما انحفظ ولا انبعت إشي.', done: 'تم', off: 'ملغي', replaced: 'في مسودة أحدث منها', offline: 'الذكاء الاصطناعي مش متصل هسا، وهاد جواب سريع.', offlineHelp: 'الذكاء الاصطناعي مش متصل هسا. بقدر أعطيك الأرقام الأساسية، مثل «حجوزات اليوم» أو «التسجيلات الفعّالة». جرّب كمان كم دقيقة.', lost: 'انقطع الاتصال. جرّب مرة ثانية.',
-    talk: 'احكي مع المساعد', endTalk: 'إنهاء المحادثة', interrupt: 'اضغط الدائرة لتقاطعني', goOn: 'احكي عادي، وبس توقف بجاوبك.', starting: 'لحظة', listening: 'سامعك', speaking: 'بحكي', aloud: 'قراءة الأجوبة بصوت', moment: 'ثواني، خليني أشوف.',
+    talk: 'احكي مع المساعد', endTalk: 'إنهاء المحادثة', interrupt: 'احكي أو اضغط الدائرة لتقاطعني', goOn: 'احكي عادي، وبس توقف بجاوبك.', talkNow: 'ابدأ الحكي', hi: 'أهلين، كيف بقدر أساعدك؟', mute: 'إيقاف المايك', unmute: 'تشغيل المايك', muted: 'المايك مطفي', showChat: 'رجوع للمحادثة', sure: 'بس لأتأكد، أحفظه؟', pressSend: 'هاي رايحة للأهالي، فاضغط ابعت هسا على الشاشة.', starting: 'لحظة', listening: 'سامعك', speaking: 'بحكي', aloud: 'قراءة الأجوبة بصوت', moment: 'ثواني، خليني أشوف.',
     noMicrophone: 'مش قادر أستخدم المايك. اسمحله من إعدادات المتصفح لهاد الموقع وجرّب مرة ثانية.', voiceOffline: 'الصوت مش متصل هسا. بتقدر تكتب عادي.', signIn: 'خلصت مدة تسجيل الدخول. سجّل دخولك مرة ثانية.',
     ideas: ['كيف وضعنا اليوم؟', 'مين لسا ما دفع؟', 'البادل فاضي بكرا المسا؟', 'مين بخلص اشتراكه هالأسبوع؟', 'اكتب رسالة لكل الأهالي'],
   },
@@ -108,7 +109,9 @@ export function PortalAssistant() {
   const talk = useRef<VoiceTalk | null>(null);
   const talking = useRef(false);
   const circle = useRef<HTMLSpanElement>(null);
-  const live = useRef<{ messages: Message[]; language: Lang; send: (value: string, spoken?: boolean) => Promise<Message | null> } | null>(null);
+  const endButton = useRef<HTMLButtonElement>(null);
+  const [micOff, setMicOff] = useState(false);
+  const live = useRef<{ messages: Message[]; language: Lang; send: (value: string, spoken?: boolean) => Promise<Message | null>; confirm: (index: number, spoken?: boolean) => Promise<string>; cancel: (index: number) => void } | null>(null);
   const working = useRef(false);
   const ready = useRef(false);
   const t = words[language];
@@ -132,38 +135,76 @@ export function PortalAssistant() {
     if (!open) return;
     box.current?.focus();
     void fetch('/api/portal/assistant/voice', { cache: 'no-store' }).catch(() => undefined);
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { endTalk(); setOpen(false); } };
+    const close = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; if (talking.current) endTalk(); else setOpen(false); };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [open]);
 
+  const inTalk = phase !== 'off';
+  useEffect(() => {
+    if (!inTalk) { box.current?.focus(); return; }
+    endButton.current?.focus();
+    let frame = 0; let shown = 0;
+    const draw = () => {
+      const level = talk.current?.level() ?? 0;
+      shown += (level - shown) * (level > shown ? 0.45 : 0.12);
+      circle.current?.style.setProperty('--loud', shown.toFixed(3));
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [inTalk]);
+
   const speaker = () => (talk.current ??= new VoiceTalk());
   function speak(value: string) { if (voice || talking.current) void speaker().say(value); }
 
-  function endTalk() { talking.current = false; talk.current?.end(); setPhase('off'); }
+  function endTalk() { talking.current = false; talk.current?.end(); setPhase('off'); setMicOff(false); }
   function close() { endTalk(); setOpen(false); }
 
-  /** A spoken conversation: listen, answer aloud, listen again. Saving or sending still takes a press on Confirm. */
+  /** A spoken conversation: listen, answer aloud, listen again. The person can speak over an answer, and say yes to save what was prepared. */
   async function startTalk() {
     if (talking.current) return;
     const machine = speaker();
     talking.current = true; machine.quiet(); setStatus(''); setPhase('starting');
+    // Already listening while it talks, so it can be interrupted.
+    const answerAndListen = async (text: string) => {
+      const next = machine.listen();
+      await machine.say(text, () => { if (talking.current) setPhase('speaking'); });
+      if (talking.current) setPhase('listening');
+      return next;
+    };
     try {
       await machine.openMicrophone();
       machine.prepare(words.ar.moment); machine.prepare(words.en.moment);
+      let speaks: Lang = live.current!.language;
+      let next = answerAndListen(words[live.current!.language].hi);
       while (talking.current) {
-        setPhase('listening');
-        const recording = await machine.listen((level) => { if (circle.current) circle.current.style.transform = `scale(${1 + level * 0.45})`; });
+        const recording = await next;
         if (!talking.current || !recording) break;
+        const interrupted = machine.interrupted;
         setPhase('thinking');
-        const heard = await machine.understand(recording, live.current!.language);
+        const heard = await machine.understand(recording, speaks);
         if (!talking.current) break;
-        if (!heard) continue;
+        if (!heard) { setPhase('listening'); next = machine.listen(); continue; }
         while (working.current && talking.current) await new Promise((done) => setTimeout(done, 100));
         if (!talking.current) break;
-        const answer = await live.current!.send(heard, true);
-        if (!talking.current || !answer) break;
-        await machine.say(answer.content, () => setPhase('speaking'));
+        const spokenIn: Lang = /[\u0600-\u06FF]/.test(heard) ? 'ar' : 'en'; speaks = spokenIn;
+        const now = live.current!;
+        const waiting = now.messages.length - 1;
+        const draft = now.messages[waiting]?.draftState === 'open' ? now.messages[waiting].draft : undefined;
+        const choice = draft ? spokenChoice(heard) : null;
+        let text: string;
+        if (draft && choice === 'yes') {
+          // Families get a message at once, and a half-heard yes may be an echo: neither is enough to act on.
+          text = draft.kind === 'notification' ? words[spokenIn].pressSend : interrupted ? words[spokenIn].sure : await now.confirm(waiting, true);
+        } else if (draft && choice === 'no') { now.cancel(waiting); text = words[spokenIn].cancelled; }
+        else {
+          const answer = await now.send(heard, true);
+          if (!answer) break;
+          text = answer.draft ? draftSpeech(answer.draft, spokenIn) : answer.content;
+        }
+        if (!talking.current) break;
+        next = answerAndListen(text);
       }
     } catch (error) {
       const now = words[live.current!.language]; const kind = error instanceof VoiceProblem ? error.kind : 'offline';
@@ -228,26 +269,42 @@ export function PortalAssistant() {
     } catch { setStatus(t.lost); return null; } finally { working.current = false; setBusy(false); setDoing(''); }
   }
 
-  live.current = { messages, language, send };
 
-  async function confirm(index: number) {
+  async function confirm(index: number, spoken = false): Promise<string> {
     const draft = messages[index]?.draft;
-    if (!draft || messages[index].draftState !== 'open' || working.current) return;
+    if (!draft || messages[index].draftState !== 'open' || working.current) return '';
     working.current = true; setBusy(true); setStatus('');
     const settle = (state: 'open' | 'done', message: Message) => setMessages((current) => [...current.map((old, i) => (i === index ? { ...old, draftState: state } : old)), message]);
     try {
       const { answer, link } = await saveDraft(draft, language);
-      settle('done', { role: 'assistant', content: answer, links: [link] }); speak(answer);
+      settle('done', { role: 'assistant', content: answer, links: [link] }); if (!spoken) speak(answer);
+      return answer;
     } catch (error) {
-      settle('open', { role: 'assistant', content: `${error instanceof Error ? error.message : 'It could not be completed.'} ${language === 'ar' ? 'إذا انقطع الاتصال، شوف الصفحة قبل ما تجرّب مرة ثانية.' : 'If the connection was interrupted, check the page before you try again.'}` });
+      const problem = `${error instanceof Error ? error.message : 'It could not be completed.'} ${language === 'ar' ? 'إذا انقطع الاتصال، شوف الصفحة قبل ما تجرّب مرة ثانية.' : 'If the connection was interrupted, check the page before you try again.'}`;
+      settle('open', { role: 'assistant', content: problem });
+      return problem;
     } finally { working.current = false; setBusy(false); }
   }
   function cancel(index: number) {
     setMessages((current) => [...current.map((old, i) => (i === index ? { ...old, draftState: 'cancelled' as const } : old)), { role: 'assistant', content: t.cancelled }]);
   }
 
+  live.current = { messages, language, send, confirm, cancel };
+
   const rtl = language === 'ar' ? 'rtl' : 'ltr';
-  return <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end print:hidden">
+  const draftCard = (message: Message, draft: AssistantDraft, index: number) => <div dir={rtl} data-draft={draft.kind} className="mt-3 rounded-xl border border-ui-border bg-[#0f1826] p-3">
+    <p className="mb-2 font-semibold text-white">{draftTitle(draft, language)}</p>
+    <dl className="space-y-1.5">{draftRows(draft, language).map(([label, value]) => <div key={label}><dt className="text-xs text-ui-textMuted">{label}</dt><dd dir="auto" className="whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
+    {message.draftState === 'open' ? <div className="mt-3 flex gap-2">
+      <button type="button" disabled={busy} onClick={() => void confirm(index)} className="min-h-10 flex-1 rounded-lg bg-brand-primaryBlue px-3 text-sm font-semibold text-white disabled:opacity-50">{draft.kind === 'notification' ? t.sendIt : t.confirm}</button>
+      <button type="button" disabled={busy} onClick={() => cancel(index)} className="min-h-10 rounded-lg border border-ui-border px-3 text-sm disabled:opacity-50">{t.cancel}</button>
+    </div> : <p className="mt-2 text-xs text-ui-textMuted">{message.draftState === 'done' ? t.done : message.draftState === 'replaced' ? t.replaced : t.off}</p>}
+  </div>;
+  const last = messages.length - 1;
+  const answered = messages[last]?.role === 'assistant' ? messages[last] : null;
+  const asked = messages.filter((message) => message.role === 'user').at(-1)?.content;
+  const look = { off: '', starting: 'from-slate-500 to-slate-700', listening: 'from-sky-300 via-blue-500 to-indigo-700', thinking: 'from-indigo-300 via-violet-500 to-blue-700', speaking: 'from-emerald-200 via-teal-400 to-blue-600' }[phase];
+  return <><div className="fixed bottom-4 right-4 z-40 flex flex-col items-end print:hidden">
     {open && <section aria-label="Portal assistant" className="mb-3 flex h-[min(680px,calc(100dvh-7rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-ui-border bg-[#0f1826] shadow-2xl">
       <header className="flex items-center gap-3 border-b border-ui-border px-4 py-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-primaryBlue text-white"><SparklesIcon className="h-5 w-5" /></span>
@@ -264,35 +321,47 @@ export function PortalAssistant() {
         </div>}
         {messages.map((message, index) => <div key={index} dir="auto" className={`w-fit max-w-[88%] break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${message.role === 'user' ? 'ml-auto bg-brand-primaryBlue text-white' : 'mr-auto bg-ui-softBg text-ui-textPrimary'}`}>
           <Rich value={message.content} />
-          {message.draft && <div dir={rtl} data-draft={message.draft.kind} className="mt-3 rounded-xl border border-ui-border bg-[#0f1826] p-3">
-            <p className="mb-2 font-semibold text-white">{draftTitle(message.draft, language)}</p>
-            <dl className="space-y-1.5">{draftRows(message.draft, language).map(([label, value]) => <div key={label}><dt className="text-xs text-ui-textMuted">{label}</dt><dd dir="auto" className="whitespace-pre-wrap break-words">{value}</dd></div>)}</dl>
-            {message.draftState === 'open' ? <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy} onClick={() => void confirm(index)} className="min-h-10 flex-1 rounded-lg bg-brand-primaryBlue px-3 text-sm font-semibold text-white disabled:opacity-50">{message.draft.kind === 'notification' ? t.sendIt : t.confirm}</button>
-              <button type="button" disabled={busy} onClick={() => cancel(index)} className="min-h-10 rounded-lg border border-ui-border px-3 text-sm disabled:opacity-50">{t.cancel}</button>
-            </div> : <p className="mt-2 text-xs text-ui-textMuted">{message.draftState === 'done' ? t.done : message.draftState === 'replaced' ? t.replaced : t.off}</p>}
-          </div>}
+          {message.draft && draftCard(message, message.draft, index)}
           {!!message.links?.length && <div className="mt-2 flex flex-wrap gap-2">{message.links.map((link) => <Link key={link.href} href={link.href} onClick={() => { if (window.innerWidth < 640) close(); }} className="rounded-lg border border-ui-border px-2.5 py-1.5 text-xs hover:bg-[#0f1826]">{link.label}</Link>)}</div>}
         </div>)}
         {busy && <p role="status" dir={rtl} className="flex items-center gap-2 text-sm text-ui-textMuted"><SparklesIcon className="h-4 w-4 motion-safe:animate-pulse" />{doing ? (language === 'ar' ? doingAr[doing] ?? t.thinking : doing) : t.thinking}…</p>}
         {status && <p className="text-sm text-amber-300" role="alert" dir="auto">{status}</p>}
       </div>
-      {phase !== 'off' ? <div dir={rtl} data-phase={phase} className="flex items-center gap-4 border-t border-ui-border p-4">
-        <button type="button" onClick={() => { if (phase === 'speaking') talk.current?.quiet(); }} aria-label={phase === 'speaking' ? t.interrupt : t[phase]} className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full">
-          <span ref={circle} aria-hidden="true" className={`absolute inset-1 rounded-full transition-transform duration-100 ${phase === 'listening' ? 'bg-brand-primaryBlue/40' : phase === 'speaking' ? 'bg-teal-400/40 motion-safe:animate-pulse' : 'bg-white/10 motion-safe:animate-pulse'}`} />
-          <span className={`relative flex h-11 w-11 items-center justify-center rounded-full text-white ${phase === 'speaking' ? 'bg-teal-600' : 'bg-brand-primaryBlue'}`}>{phase === 'speaking' ? <SpeakerWaveIcon className="h-5 w-5" /> : phase === 'listening' ? <MicrophoneIcon className="h-5 w-5" /> : <SparklesIcon className="h-5 w-5" />}</span>
-        </button>
-        <div className="min-w-0 flex-1"><p role="status" className="font-semibold text-white">{t[phase]}</p><p className="text-xs text-ui-textMuted">{phase === 'speaking' ? t.interrupt : phase === 'listening' ? t.goOn : t.note}</p></div>
-        <button type="button" onClick={endTalk} aria-label={t.endTalk} title={t.endTalk} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><XMarkIcon className="h-6 w-6" /></button>
-      </div> : <form dir={rtl} onSubmit={(event) => { event.preventDefault(); void send(input); }} className="border-t border-ui-border p-3">
+      <form dir={rtl} onSubmit={(event) => { event.preventDefault(); void send(input); }} className="border-t border-ui-border p-3">
         <div className="flex items-end gap-2">
           <button type="button" aria-label={t.talk} title={t.talk} disabled={busy} onClick={() => void startTalk()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ui-border hover:bg-ui-softBg disabled:opacity-40"><MicrophoneIcon className="h-5 w-5" /></button>
           <textarea ref={box} rows={1} value={input} maxLength={1500} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(input); } }} aria-label="Message" dir="auto" placeholder={t.ask} className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-ui-border bg-ui-surface px-3 py-2.5 text-sm" />
           <button type="submit" aria-label={t.send} disabled={busy || !input.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primaryBlue text-white disabled:opacity-40"><PaperAirplaneIcon className="h-5 w-5 rtl:-scale-x-100" /></button>
         </div>
         <p className="mt-2 text-xs text-ui-textMuted">{t.note}</p>
-      </form>}
+      </form>
     </section>}
-    <button type="button" onClick={() => { if (open) close(); else setOpen(true); }} aria-label="Open portal assistant" aria-expanded={open} className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primaryBlue text-white shadow-xl">{open ? <XMarkIcon className="h-7 w-7" /> : <SparklesIcon className="h-7 w-7" />}</button>
-  </div>;
+    <div className="flex items-center gap-2">
+      {!open && <button type="button" onClick={() => { setOpen(true); void startTalk(); }} aria-label={t.talkNow} title={t.talkNow} className="flex h-12 w-12 items-center justify-center rounded-full border border-ui-border bg-[#0f1826] text-white shadow-xl hover:bg-ui-softBg"><MicrophoneIcon className="h-6 w-6" /></button>}
+      <button type="button" onClick={() => { if (open) close(); else setOpen(true); }} aria-label="Open portal assistant" aria-expanded={open} className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primaryBlue text-white shadow-xl">{open ? <XMarkIcon className="h-7 w-7" /> : <SparklesIcon className="h-7 w-7" />}</button>
+    </div>
+  </div>
+  {inTalk && <div role="dialog" aria-modal="true" aria-label={t.talk} data-phase={phase} dir={rtl} className="fixed inset-0 z-[70] flex flex-col items-center bg-[#070d18] px-5 pb-6 pt-5 text-center print:hidden">
+    <p className="text-sm font-semibold text-ui-textMuted">Infinity Assistant</p>
+    <div className="flex min-h-0 w-full max-w-xl flex-1 flex-col items-center justify-center gap-6">
+      <button type="button" onClick={() => { if (phase === 'speaking') talk.current?.quiet(); }} aria-label={phase === 'speaking' ? t.interrupt : t[phase]} className={`relative shrink-0 rounded-full transition-all duration-500 ${answered?.draft ? 'mt-8 h-24 w-24' : 'h-44 w-44 sm:h-56 sm:w-56'}`}>
+        <span ref={circle} aria-hidden="true" className="absolute inset-0" style={{ transform: 'scale(calc(1 + var(--loud, 0) * 0.28))' }}>
+          <span className={`absolute -inset-6 rounded-full bg-gradient-to-br opacity-40 blur-2xl transition-colors duration-700 ${look}`} />
+          <span className={`absolute inset-0 rounded-full bg-gradient-to-br shadow-2xl motion-safe:animate-spin ${phase === 'thinking' ? '[animation-duration:2.5s]' : '[animation-duration:12s]'} ${look}`} />
+          <span className="absolute inset-3 rounded-full bg-[radial-gradient(circle_at_32%_28%,rgba(255,255,255,0.65),transparent_55%)]" />
+        </span>
+      </button>
+      <div><p role="status" className="text-xl font-bold text-white">{micOff && phase === 'listening' ? t.muted : phase === 'thinking' && doing ? (language === 'ar' ? doingAr[doing] ?? t.thinking : doing) : t[phase]}</p><p className="mt-1 text-sm text-ui-textMuted">{phase === 'speaking' ? t.interrupt : phase === 'listening' ? t.goOn : ' '}</p></div>
+      <div className="min-h-0 w-full overflow-y-auto" aria-live="polite">
+        {asked && <p dir="auto" className="text-sm text-ui-textMuted">{asked}</p>}
+        {answered && <div dir="auto" className="mt-2 text-base leading-relaxed text-white">{answered.draft ? <div className="mx-auto max-w-sm text-start text-sm">{draftCard(answered, answered.draft, last)}</div> : <Rich value={answered.content} />}</div>}
+      </div>
+    </div>
+    <div className="mt-5 flex items-center gap-6">
+      <button type="button" onClick={endTalk} aria-label={t.showChat} title={t.showChat} className="flex h-14 w-14 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"><ChatBubbleLeftRightIcon className="h-6 w-6" /></button>
+      <button type="button" aria-pressed={micOff} onClick={() => { talk.current?.mute(!micOff); setMicOff(!micOff); }} aria-label={micOff ? t.unmute : t.mute} title={micOff ? t.unmute : t.mute} className={`relative flex h-14 w-14 items-center justify-center rounded-full ${micOff ? 'bg-white text-slate-900' : 'bg-white/10 text-white hover:bg-white/20'}`}><MicrophoneIcon className="h-6 w-6" />{micOff && <span aria-hidden="true" className="absolute h-8 w-0.5 rotate-45 bg-red-600" />}</button>
+      <button ref={endButton} type="button" onClick={endTalk} aria-label={t.endTalk} title={t.endTalk} className="flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white hover:bg-red-500"><XMarkIcon className="h-7 w-7" /></button>
+    </div>
+    <p className="mt-4 text-xs text-ui-textMuted">{t.note}</p>
+  </div>}</>;
 }

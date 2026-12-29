@@ -12,6 +12,7 @@ export type AssistantLink = { href: string; label: string };
 const pages: Array<{ pattern: RegExp; href: string; label: string }> = [
   { pattern: /summer|camp|مخيم|صيفي/i, href: '/summer-camp-registrations', label: 'Summer Camp / المخيم الصيفي' },
   { pattern: /video|فيديو/i, href: '/registrations', label: 'Registrations → Upload videos / التسجيلات ← رفع الفيديو' },
+  { pattern: /notif|announce|إشعار|اشعار|إعلان|اعلان/i, href: '/notifications', label: 'Notifications / الإشعارات' },
   { pattern: /salar|payroll|راتب|رواتب/i, href: '/salaries', label: 'Salaries / الرواتب' },
   { pattern: /coach|مدرب/i, href: '/coaches', label: 'Coaches / المدربون' },
   { pattern: /\busers?\b|password|مستخدم|صلاحيات/i, href: '/users', label: 'Users & Access / المستخدمون' },

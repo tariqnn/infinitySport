@@ -1,0 +1,139 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { PORTAL_SESSION_COOKIE, readPortalSession } from '../../../../lib/authSession';
+import { getFirestore } from '../../../../lib/firebase-admin';
+import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+// Creating an announcement is all it takes: the `onAnnouncementCreated` Cloud
+// Function sends the phone notification, and the app lists it under messages.
+const KINDS = ['event', 'change', 'praise'];
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const list = (value: unknown) => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+type Family = { players: Set<string>; phone: boolean };
+type Player = { id: string; name: string; group: string; viewers: string[] };
+
+async function loadAudience() {
+  const [players, users] = await Promise.all([
+    getFirestore().collection('players').get(),
+    getFirestore().collection('users').select('role', 'playerId', 'playerIds', 'fcmToken').get(),
+  ]);
+  const accounts = new Map(users.docs.map((doc) => [doc.id, doc.data()]));
+  const linked = new Map<string, string[]>();
+  for (const [uid, data] of accounts) {
+    for (const playerId of [text(data.playerId), ...list(data.playerIds)]) {
+      if (playerId) linked.set(playerId, [...(linked.get(playerId) ?? []), uid]);
+    }
+  }
+  const families = new Map<string, Family>();
+  const roster: Player[] = players.docs.map((doc) => {
+    const data = doc.data();
+    // The guest account is shared by many people, so it never gets a family's messages.
+    const viewers = Array.from(new Set([text(data.parentId), ...list(data.guardianIds), ...(linked.get(doc.id) ?? [])]))
+      .filter((uid) => accounts.has(uid) && ['parent', 'player'].includes(text(accounts.get(uid)?.role).toLowerCase()));
+    const name = text(data.name) || 'Unnamed player';
+    for (const uid of viewers) {
+      const family = families.get(uid) ?? { players: new Set<string>(), phone: Boolean(text(accounts.get(uid)?.fcmToken)) };
+      family.players.add(name);
+      families.set(uid, family);
+    }
+    return { id: doc.id, name, group: text(data.groupName ?? data.group ?? data.teamName ?? data.team), viewers };
+  });
+  return { roster, families };
+}
+
+function reach(roster: Player[], families: Map<string, Family>) {
+  const viewerIds = Array.from(new Set(roster.flatMap((player) => player.viewers))).sort();
+  return { viewerIds, families: viewerIds.length, phones: viewerIds.filter((uid) => families.get(uid)?.phone).length };
+}
+
+export async function GET(request: NextRequest) {
+  if (!(await readPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return fail('Please sign in again.', 401);
+  try {
+    const [{ roster, families }, recent] = await Promise.all([
+      loadAudience(),
+      getFirestore().collection('announcements').orderBy('createdAt', 'desc').limit(15).get(),
+    ]);
+    const count = (players: Player[]) => {
+      const { families: total, phones } = reach(players, families);
+      return { families: total, phones };
+    };
+    const groups = Array.from(new Set(roster.map((player) => player.group).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    const history = await Promise.all(recent.docs.map(async (doc) => {
+      const data = doc.data();
+      const receipts = await doc.ref.collection('receipts').select('reply').get();
+      return {
+        id: doc.id,
+        title: text(data.title),
+        body: text(data.body),
+        audience: text(data.audience) || 'all',
+        sender: text(data.coachName),
+        askReply: data.askReply === true,
+        sentAt: data.createdAt?.toDate?.().toISOString() ?? null,
+        families: list(data.viewerIds).length,
+        seen: receipts.size,
+        coming: receipts.docs.filter((receipt) => receipt.get('reply') === 'coming').length,
+      };
+    }));
+    return NextResponse.json({
+      everyone: count(roster),
+      groups: groups.map((name) => ({ name, ...count(roster.filter((player) => player.group === name)) })),
+      players: roster.map((player) => ({ id: player.id, name: player.name, group: player.group, ...count([player]) })).sort((a, b) => a.name.localeCompare(b.name)),
+      history,
+    });
+  } catch (error) {
+    console.error('[notifications] load failed', error);
+    return fail('Could not load the families. Refresh and try again.', 503);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const session = await readPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value);
+  if (!session) return fail('Please sign in again.', 401);
+  if (!hasSameRequestOrigin(request)) return fail('Request rejected.', 403);
+  const input = await request.json().catch(() => null);
+  const id = text(input?.id);
+  const title = text(input?.title);
+  const body = text(input?.body);
+  const titleAr = text(input?.titleAr);
+  const bodyAr = text(input?.bodyAr);
+  const kind = text(input?.kind);
+  const scope = text(input?.scope);
+  const target = text(input?.target);
+  if (!/^[0-9a-f-]{36}$/.test(id) || !KINDS.includes(kind) || !['all', 'group', 'player'].includes(scope)) return fail('Refresh the page and try again.', 400);
+  if (!title || !body) return fail('Write a title and a message.', 400);
+  if (title.length > 80 || titleAr.length > 80 || body.length > 1000 || bodyAr.length > 1000) return fail('The title or message is too long.', 400);
+  try {
+    const { roster, families } = await loadAudience();
+    const chosen = roster.filter((player) => scope === 'all' || (scope === 'group' ? player.group === target : player.id === target));
+    const result = reach(target || scope === 'all' ? chosen : [], families);
+    if (!result.families) return fail('Nobody in this choice has an app account yet.', 409);
+    // The person confirmed a number of families. Never send to a different one.
+    if (result.families !== input?.expectedFamilies) return fail('The list of families just changed. Check the number and send again.', 409);
+    const ref = getFirestore().collection('announcements').doc(id);
+    const sentAt = new Date();
+    const batch = getFirestore().batch();
+    batch.create(ref, {
+      title, body, titleAr, bodyAr, kind,
+      audience: scope === 'all' ? 'all' : scope === 'group' ? target : chosen[0].name,
+      coachId: '', coachName: 'Infinity Sports',
+      askReply: kind === 'event' && input?.askReply === true,
+      viewerIds: result.viewerIds, createdAt: sentAt, source: 'portal',
+    });
+    // Kept apart because families can read the announcement itself.
+    batch.create(ref.collection('audit').doc('sent'), { by: session.email, at: sentAt });
+    try {
+      await batch.commit();
+    } catch (error: any) {
+      // Pressing Send twice, or a retry after a lost answer, never sends twice.
+      if (error?.code !== 6) throw error;
+    }
+    return NextResponse.json({ ok: true, families: result.families, phones: result.phones });
+  } catch (error) {
+    console.error('[notifications] send failed', error);
+    return fail('It could not be sent. Try again.', 500);
+  }
+}

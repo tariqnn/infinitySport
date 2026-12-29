@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useEffect, useActionState, useCallback } from 'react';
+import { startTransition, useState, useEffect, useActionState, useCallback, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { ChevronLeft, ChevronRight, MoreHorizontal, Phone, RefreshCw } from 'lucide-react';
 import { bookingDocument, formatDocumentWhen, openDocument } from '../../../../../lib/printDocument';
 import { createPortal } from 'react-dom';
 import { useActionToast } from '../../_components/useActionToast';
+import { Chip, EditorPanel, Empty, Field, LoadFailed, PanelForm, Switch, useConfirm } from '../../_components/ui';
 import {
   deleteBookingAction,
   listBookingsAction,
@@ -75,16 +78,16 @@ function getRangeBounds(
     const end = customEnd || todayISO();
     const [s, e] = start <= end ? [start, end] : [end, start];
     return {
-      start: `${s}T00:00:00.000Z`,
-      end: `${e}T23:59:59.999Z`,
+      start: `${s}T00:00:00.000+03:00`,
+      end: `${e}T23:59:59.999+03:00`,
     };
   }
   const [y, m, d] = selectedDate.split('-').map(Number);
   const month0 = (m ?? 1) - 1;
   if (preset === 'day') {
     return {
-      start: `${selectedDate}T00:00:00.000Z`,
-      end: `${selectedDate}T23:59:59.999Z`,
+      start: `${selectedDate}T00:00:00.000+03:00`,
+      end: `${selectedDate}T23:59:59.999+03:00`,
     };
   }
   // Last N days ending on selected date
@@ -95,8 +98,8 @@ function getRangeBounds(
     start.setUTCDate(start.getUTCDate() - (n - 1));
     const startStr = `${start.getUTCFullYear()}-${pad(start.getUTCMonth() + 1)}-${pad(start.getUTCDate())}`;
     return {
-      start: `${startStr}T00:00:00.000Z`,
-      end: `${selectedDate}T23:59:59.999Z`,
+      start: `${startStr}T00:00:00.000+03:00`,
+      end: `${selectedDate}T23:59:59.999+03:00`,
     };
   }
   if (preset === 'week') {
@@ -105,24 +108,24 @@ function getRangeBounds(
     end.setUTCDate(end.getUTCDate() + 6);
     const endStr = `${end.getUTCFullYear()}-${pad(end.getUTCMonth() + 1)}-${pad(end.getUTCDate())}`;
     return {
-      start: `${selectedDate}T00:00:00.000Z`,
-      end: `${endStr}T23:59:59.999Z`,
+      start: `${selectedDate}T00:00:00.000+03:00`,
+      end: `${endStr}T23:59:59.999+03:00`,
     };
   }
   if (preset === 'month') {
     const lastDay = new Date(Date.UTC(y, month0 + 1, 0)).getUTCDate();
     return {
-      start: `${y}-${pad(m)}-01T00:00:00.000Z`,
-      end: `${y}-${pad(m)}-${pad(lastDay)}T23:59:59.999Z`,
+      start: `${y}-${pad(m)}-01T00:00:00.000+03:00`,
+      end: `${y}-${pad(m)}-${pad(lastDay)}T23:59:59.999+03:00`,
     };
   }
   if (preset === 'year') {
     return {
-      start: `${y}-01-01T00:00:00.000Z`,
-      end: `${y}-12-31T23:59:59.999Z`,
+      start: `${y}-01-01T00:00:00.000+03:00`,
+      end: `${y}-12-31T23:59:59.999+03:00`,
     };
   }
-  return { start: `${selectedDate}T00:00:00.000Z`, end: `${selectedDate}T23:59:59.999Z` };
+  return { start: `${selectedDate}T00:00:00.000+03:00`, end: `${selectedDate}T23:59:59.999+03:00` };
 }
 
 function bookingHours(booking: Booking): number {
@@ -143,14 +146,10 @@ function toDateTimeInputValue(iso: string): string {
   return `${y}-${m}-${day}T${h}:${min}`;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+const nameOf = (booking: Booking) => booking.customerName || (booking.member ? `${booking.member.firstName} ${booking.member.lastName}` : 'No name');
+const STATUS = {
+  PENDING: { label: 'Pending', tone: 'amber' }, CONFIRMED: { label: 'Confirmed', tone: 'green' }, COMPLETED: { label: 'Completed', tone: 'blue' }, CANCELLED: { label: 'Cancelled', tone: 'gray' },
+} as const;
 
 function bookingDisplayName(booking: Booking): string {
   return (
@@ -160,12 +159,19 @@ function bookingDisplayName(booking: Booking): string {
 }
 
 export function BookingsManager() {
-  const [rangePreset, setRangePreset] = useState<RangePreset>('day');
-  const [selectedDate, setSelectedDate] = useState(todayISO);
+  const params = useSearchParams();
+  // From the home page: everything still waiting, up to a year ahead.
+  const waiting = params.get('waiting') === '1';
+  const [rangePreset, setRangePreset] = useState<RangePreset>(waiting ? 'custom' : 'day');
+  const [status, setStatus] = useState<'ALL' | Booking['status']>(waiting ? 'PENDING' : 'ALL');
+  const linkedDate = params.get('date');
+  const [selectedDate, setSelectedDate] = useState(() => linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) ? linkedDate : todayISO());
+  const confirm = useConfirm();
   const [customStartDate, setCustomStartDate] = useState(todayISO);
-  const [customEndDate, setCustomEndDate] = useState(todayISO);
+  const [customEndDate, setCustomEndDate] = useState(() => waiting ? `${Number(todayISO().slice(0, 4)) + 1}${todayISO().slice(4)}` : todayISO());
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditForm | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
@@ -173,7 +179,7 @@ export function BookingsManager() {
   const [menuPosition, setMenuPosition] = useState<ActionMenuPosition | null>(null);
   const [statusState, statusAction] = useActionState(updateBookingStatusAction, initialState);
   const [paymentState, paymentAction] = useActionState(updateBookingPaymentAction, initialState);
-  const [editState, editAction] = useActionState(updateBookingAction, initialState);
+  const [editState, editAction, editPending] = useActionState(updateBookingAction, initialState);
   const [deleteState, deleteAction] = useActionState(deleteBookingAction, initialState);
 
   useActionToast(statusState);
@@ -193,6 +199,7 @@ export function BookingsManager() {
       setLoadError('Could not load bookings from the database.');
     } finally {
       setLoading(false);
+      setReady(true);
     }
   }, [rangePreset, selectedDate, customStartDate, customEndDate]);
 
@@ -237,26 +244,26 @@ export function BookingsManager() {
     if (statusState.status === 'success') {
       loadBookings();
     }
-  }, [statusState.status, loadBookings]);
+  }, [statusState, loadBookings]);
 
   useEffect(() => {
     if (paymentState.status === 'success') {
       loadBookings();
     }
-  }, [paymentState.status, loadBookings]);
+  }, [paymentState, loadBookings]);
 
   useEffect(() => {
     if (editState.status === 'success') {
       loadBookings();
       setEditing(null);
     }
-  }, [editState.status, loadBookings]);
+  }, [editState, loadBookings]);
 
   useEffect(() => {
     if (deleteState.status === 'success') {
       loadBookings();
     }
-  }, [deleteState.status, loadBookings]);
+  }, [deleteState, loadBookings]);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -286,44 +293,21 @@ export function BookingsManager() {
     });
   };
 
-  const formatDuration = (startTime: string, endTime: string) => {
-    const start = new Date(startTime).getTime();
-    const end = new Date(endTime).getTime();
-    const mins = Math.round((end - start) / (60 * 1000));
-    if (mins < 60) return `${mins}m`;
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m ? `${h}h ${m}m` : `${h}h`;
-  };
-
   const formatCurrency = (amount: number) => {
-    return `${amount.toFixed(2)} JOD`;
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'CONFIRMED':
-        return 'bg-green-100 text-green-800';
-      case 'CANCELLED':
-        return 'bg-red-100 text-red-800';
-      case 'COMPLETED':
-        return 'bg-blue-100 text-blue-800';
-      default:
-        return 'bg-yellow-100 text-yellow-800';
-    }
+    return `${Math.round(amount)} JOD`;
   };
 
   const presetButtons: { value: RangePreset; label: string }[] = [
     { value: 'day', label: 'Day' },
-    { value: '3d', label: '3 days' },
-    { value: '4d', label: '4 days' },
-    { value: '5d', label: '5 days' },
-    { value: '6d', label: '6 days' },
-    { value: '7d', label: '7 days' },
-    { value: 'week', label: 'Week' },
+    { value: '3d', label: 'Last 3 days' },
+    { value: '4d', label: 'Last 4 days' },
+    { value: '5d', label: 'Last 5 days' },
+    { value: '6d', label: 'Last 6 days' },
+    { value: '7d', label: 'Last 7 days' },
+    { value: 'week', label: '7 days from date' },
     { value: 'month', label: 'Month' },
     { value: 'year', label: 'Year' },
-    { value: 'custom', label: 'Custom' },
+    { value: 'custom', label: 'Choose dates' },
   ];
 
   const bookingsForSummary = bookings.filter((b) => b.status !== 'CANCELLED');
@@ -380,13 +364,6 @@ export function BookingsManager() {
       : editAvailability?.tone === 'success'
         ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
         : 'border-amber-300 bg-amber-50 text-amber-700';
-
-  const availabilityInputToneClass =
-    editAvailability?.tone === 'danger'
-      ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/20'
-      : editAvailability?.tone === 'success'
-        ? 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500/20'
-        : 'border-[var(--border-input)] focus:border-[var(--primary)] focus:ring-[var(--primary)]/20';
 
   function printBookingReceipt(booking: Booking) {
     setPrintingId(booking.id);
@@ -448,7 +425,7 @@ export function BookingsManager() {
     const fd = new FormData();
     fd.set('bookingId', booking.id);
     fd.set('status', status);
-    statusAction(fd);
+    startTransition(() => statusAction(fd));
     closeActionMenu();
   }
 
@@ -458,454 +435,128 @@ export function BookingsManager() {
     fd.set('bookingId', booking.id);
     fd.set('status', booking.status);
     fd.set('isPaid', nextIsPaid ? 'true' : 'false');
-    paymentAction(fd);
+    startTransition(() => paymentAction(fd));
     closeActionMenu();
   }
 
-  function quickDeleteBooking(bookingId: string) {
-    const fd = new FormData();
-    fd.set('bookingId', bookingId);
-    deleteAction(fd);
+  async function quickDeleteBooking(booking: Booking) {
     closeActionMenu();
+    if (!await confirm({ title: `Delete the booking of ${nameOf(booking)}?`, text: 'This cannot be undone. To keep a record, change the status to Cancelled instead.' })) return;
+    const fd = new FormData();
+    fd.set('bookingId', booking.id);
+    startTransition(() => deleteAction(fd));
   }
+
+  function moveDay(step: -1 | 1) {
+    const next = new Date(`${selectedDate}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + step);
+    setSelectedDate(next.toISOString().slice(0, 10));
+  }
+
+  function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fd = new FormData(event.currentTarget);
+    startTransition(() => editAction(fd));
+  }
+
+  const shown = status === 'ALL' ? bookings : bookings.filter((booking) => booking.status === status);
+  const menuBooking = bookings.find((booking) => booking.id === openMenuId);
+  const menuItem = 'flex min-h-10 w-full items-center px-4 text-left text-sm hover:bg-slate-50 disabled:opacity-50';
 
   return (
-    <div className="space-y-6" onClick={closeActionMenu}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex max-w-full flex-wrap rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card-muted)] p-1">
-            {presetButtons.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setRangePreset(value)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  rangePreset === value
-                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <select aria-label="Period" value={rangePreset} onChange={(e) => setRangePreset(e.target.value as RangePreset)} className="surface-input !w-auto !pr-9">
+          {presetButtons.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        {rangePreset === 'custom' ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm">From<input type="date" value={customStartDate} onChange={(e) => setCustomStartDate(e.target.value || todayISO())} className="surface-input !w-auto" /></label>
+            <label className="flex items-center gap-2 text-sm">To<input type="date" value={customEndDate} onChange={(e) => setCustomEndDate(e.target.value || todayISO())} className="surface-input !w-auto" /></label>
           </div>
-          {rangePreset !== 'custom' && (
-            <>
-              <label htmlFor="booking-date" className="sr-only">
-                {rangePreset === 'day' ? 'Date' : rangePreset === 'week' ? 'Start date (week)' : rangePreset === 'month' ? 'Month' : rangePreset === 'year' ? 'Year' : 'End date'}
-              </label>
-              <input
-                id="booking-date"
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
-              />
-              <button
-                type="button"
-                onClick={() => { setSelectedDate(todayISO()); setCustomStartDate(todayISO()); setCustomEndDate(todayISO()); }}
-                className="rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card)] px-3 py-2 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--bg-card-muted)]"
-              >
-                Today
-              </button>
-            </>
-          )}
-          {rangePreset === 'custom' && (
-            <>
-              <label htmlFor="custom-start" className="text-sm font-medium text-[var(--text-muted)]">From</label>
-              <input
-                id="custom-start"
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
-              />
-              <label htmlFor="custom-end" className="text-sm font-medium text-[var(--text-muted)]">To</label>
-              <input
-                id="custom-end"
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
-              />
-            </>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={loadBookings}
-          disabled={loading}
-          className="btn-primary disabled:opacity-50"
-        >
-          Refresh
-        </button>
+        ) : (
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => moveDay(-1)} aria-label="Previous day" className="icon-btn"><ChevronLeft className="h-5 w-5" /></button>
+            <input aria-label="Date" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || todayISO())} className="surface-input !w-auto" />
+            <button type="button" onClick={() => moveDay(1)} aria-label="Next day" className="icon-btn"><ChevronRight className="h-5 w-5" /></button>
+            {selectedDate !== todayISO() && <button type="button" onClick={() => setSelectedDate(todayISO())} className="btn-quiet">Today</button>}
+          </div>
+        )}
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="surface-input !w-auto !pr-9"><option value="ALL">Every status</option>{(Object.keys(STATUS) as Booking['status'][]).map((value) => <option key={value} value={value}>{STATUS[value].label}</option>)}</select>
+        <button type="button" onClick={loadBookings} disabled={loading} aria-label="Refresh" title="Refresh" className="icon-btn sm:ml-auto"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
       </div>
 
-      {loading ? (
-        <div className="glass-card py-12 text-center text-[var(--text-muted)]">Loading...</div>
-      ) : loadError ? (
-        <div className="glass-card p-8 text-center">
-          <p className="text-[var(--text-muted)]">{loadError}</p>
-          <button type="button" onClick={loadBookings} className="btn-primary mt-4">
-            Retry
-          </button>
-        </div>
-      ) : (
+      <dl className="glass-card grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-[var(--border-muted)]">
+        {([['Bookings', bookingsForSummary.length], ['Hours booked', Number(totalHours.toFixed(1))], ['Paid', paidBookingsCount], ['Not paid', unpaidBookingsCount]] as const).map(([label, value]) => <div key={label} className="px-5 py-4"><dt className="text-sm text-[var(--text-muted)]">{label}</dt><dd className="font-display text-2xl font-bold tabular-nums">{ready && !loadError ? value : '–'}</dd></div>)}
+      </dl>
+
+      {!ready ? <div role="status" className="h-60 animate-pulse rounded-2xl bg-slate-200/60"><span className="sr-only">Loading bookings</span></div>
+        : loadError ? <LoadFailed onRetry={loadBookings} />
+        : !shown.length ? <Empty title={bookings.length ? 'No bookings with this status' : rangePreset === 'day' ? 'No bookings on this day' : 'No bookings in these dates'} text="Choose another date to see more." />
+        : (
+        <ul className="glass-card divide-y divide-[var(--border-muted)]">
+          {shown.map((booking) => {
+            const total = Number.isFinite(booking.totalAmount) ? Number(booking.totalAmount) : Math.max(0, Math.round((booking.totalHours || 0) * Number(booking.hourlyRate || 30)));
+            const saved = Number(booking.discountAmount || 0); const name = nameOf(booking);
+            return (
+              <li key={booking.id} className={`flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:px-5 ${booking.status === 'CANCELLED' ? 'bg-slate-50 text-slate-500' : ''}`}>
+                <div className="w-36 shrink-0 text-sm"><p className="font-semibold tabular-nums">{formatTime(booking.startTime)} – {formatTime(booking.endTime)}</p><p className="text-[var(--text-muted)]">{formatDate(booking.startTime)}</p></div>
+                <button type="button" onClick={() => openEditModal(booking)} className="min-w-0 flex-1 basis-40 rounded text-left"><span dir="auto" className="block truncate font-bold hover:text-[var(--primary)]">{name}</span><span className="block truncate text-sm text-[var(--text-muted)]">{booking.facilityArea || 'No court'}</span></button>
+                {booking.customerPhone && <a href={`tel:${booking.customerPhone.replace(/[^+\d]/g, '')}`} dir="ltr" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[var(--primary)] hover:underline lg:w-36"><Phone className="h-4 w-4 shrink-0" />{booking.customerPhone}</a>}
+                <div className="flex shrink-0 flex-wrap gap-2 lg:w-48"><Chip tone={STATUS[booking.status].tone}>{STATUS[booking.status].label}</Chip>{booking.status !== 'CANCELLED' && (booking.isPaid ? <Chip tone="green">Paid</Chip> : <Chip tone="amber">Not paid</Chip>)}</div>
+                <p className="shrink-0 text-right font-semibold tabular-nums lg:w-20">{formatCurrency(total)}{saved > 0 && <span className="block text-xs font-normal text-[var(--text-muted)]">{formatCurrency(saved)} off</span>}</p>
+                <div className="ml-auto flex shrink-0 items-center gap-1 lg:w-36 lg:justify-end">
+                  {booking.status === 'PENDING' && <button type="button" onClick={() => quickChangeStatus(booking, 'CONFIRMED')} className="btn-primary">Confirm</button>}
+                  <button type="button" onClick={(e) => openActionMenu(booking.id, e.currentTarget)} aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={openMenuId === booking.id} className="icon-btn"><MoreHorizontal className="h-5 w-5" /></button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {menuBooking && menuPosition && createPortal(
         <>
-      <div className="glass-card overflow-visible">
-        <div className="border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-6 py-4">
-          <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-[var(--text-muted)]">Booking summary</h3>
-          <p className="mb-4 text-sm text-[var(--text-muted)]">
-            Reception-safe view. Pricing and payment calculations are managed only from Portal.
-          </p>
-          <div className="flex flex-wrap gap-6">
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Bookings (excl. cancelled)</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{bookingsForSummary.length}</p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Total hours booked</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{totalHours.toFixed(2)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Paid bookings</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{paidBookingsCount}</p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Unpaid bookings</p>
-              <p className="text-xl font-bold text-[var(--text-primary)]">{unpaidBookingsCount}</p>
-            </div>
+          <button type="button" aria-label="Close menu" onClick={closeActionMenu} className="fixed inset-0 z-[90] cursor-default" />
+          <div role="menu" onKeyDown={(e) => { if (e.key === 'Escape') closeActionMenu(); }} className="fixed z-[100] w-56 overflow-y-auto rounded-xl border border-[var(--border-muted)] bg-white py-2 shadow-strong" style={{ top: menuPosition.top, left: menuPosition.left, transform: menuPosition.openUp ? 'translateY(-100%)' : undefined, maxHeight: menuPosition.maxHeight }}>
+            <button autoFocus role="menuitem" type="button" onClick={() => { openEditModal(menuBooking); closeActionMenu(); }} className={menuItem}>Edit details</button>
+            <button role="menuitem" type="button" onClick={() => quickTogglePaid(menuBooking, !menuBooking.isPaid)} className={menuItem}>{menuBooking.isPaid ? 'Mark as not paid' : 'Mark as paid'}</button>
+            <button role="menuitem" type="button" disabled={printingId === menuBooking.id} onClick={() => { printBookingReceipt(menuBooking); closeActionMenu(); }} className={menuItem}>Print receipt</button>
+            <div className="my-2 border-t border-[var(--border-muted)]" />
+            {(Object.keys(STATUS) as Booking['status'][]).filter((status) => status !== menuBooking.status).map((status) => <button key={status} role="menuitem" type="button" onClick={() => quickChangeStatus(menuBooking, status)} className={menuItem}>Set to {STATUS[status].label.toLowerCase()}</button>)}
+            <div className="my-2 border-t border-[var(--border-muted)]" />
+            <button role="menuitem" type="button" onClick={() => void quickDeleteBooking(menuBooking)} className={`${menuItem} !text-red-700 hover:!bg-red-50`}>Delete booking</button>
           </div>
-        </div>
-        <p className="border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-6 py-3 text-sm text-[var(--text-muted)]">
-          Use <strong>Edit</strong> to update time, court, paid flag, status, and notes. Use <strong>Print receipt</strong> for a customer copy.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] table-fixed">
-            <thead>
-              <tr className="sticky top-0 z-10 border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)]">
-                <th className="w-[220px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Customer</th>
-                <th className="w-[190px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Contact</th>
-                <th className="w-[120px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Status</th>
-                <th className="w-[100px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Paid</th>
-                <th className="w-[110px] px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Total</th>
-                <th className="w-[130px] px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bookings.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-[var(--text-muted)]">
-                    No bookings for this {rangePreset === 'day' ? 'day' : 'period'}. Change the range or refresh.
-                  </td>
-                </tr>
-              ) : (
-                bookings.map((booking) => {
-                  const customerName =
-                    booking.customerName ||
-                    (booking.member
-                      ? `${booking.member.firstName} ${booking.member.lastName}`
-                      : 'N/A');
-                  const customerPhone = booking.customerPhone || 'N/A';
-                  const source = booking.notes?.toLowerCase().includes('mobile app')
-                    ? 'Mobile app'
-                    : booking.notes
-                      ? booking.notes
-                      : 'N/A';
-                  const hourlyRate = Number(booking.hourlyRate || 30);
-                  const totalAmount = Number.isFinite(booking.totalAmount)
-                    ? Number(booking.totalAmount)
-                    : Math.max(0, Math.round((booking.totalHours || 0) * hourlyRate));
-
-                  return (
-                    <tr
-                      key={booking.id}
-                      className="cursor-pointer border-b border-[var(--border-muted)] even:bg-[var(--bg-card-muted)]/20 hover:bg-[var(--bg-card-muted)]/50"
-                      onClick={() => openEditModal(booking)}
-                    >
-                      <td className="px-4 py-3">
-                        <div className="min-w-0 truncate text-sm font-medium text-[var(--text-primary)]" title={customerName}>
-                          {customerName}
-                        </div>
-                        <div className="min-w-0 truncate text-xs text-[var(--text-muted)]" title={booking.facilityArea || '-'}>
-                          {booking.facilityArea || '-'}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="min-w-0 truncate text-sm text-[var(--text-primary)]" title={customerPhone}>
-                          {customerPhone}
-                        </div>
-                        <div
-                          className="min-w-0 truncate text-xs text-[var(--text-muted)]"
-                          title={`${formatDate(booking.startTime)} | ${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`}
-                        >
-                          {formatDate(booking.startTime)} | {formatTime(booking.startTime)} - {formatTime(booking.endTime)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(booking.status)}`}>
-                          {booking.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${booking.isPaid ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
-                          {booking.isPaid ? 'Paid' : 'Unpaid'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                          {formatCurrency(totalAmount)}
-                        </span>
-                        {Number(booking.discountAmount || 0) > 0 ? (
-                          <div className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">
-                            <span className="line-through">{formatCurrency(Number(booking.subtotalAmount || totalAmount))}</span> · save {formatCurrency(Number(booking.discountAmount))}
-                          </div>
-                        ) : (
-                          <div className="whitespace-nowrap text-[11px] text-[var(--text-muted)]">{hourlyRate.toFixed(0)} JOD/h</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={(e) => openActionMenu(booking.id, e.currentTarget)}
-                            className="rounded-lg border border-[var(--border-muted)] bg-[var(--bg-card)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                          >
-                            Actions
-                          </button>
-                          {openMenuId === booking.id && menuPosition && typeof document !== 'undefined' &&
-                            createPortal(
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label="Close menu"
-                                  onClick={closeActionMenu}
-                                  className="fixed inset-0 z-[90] cursor-default bg-transparent"
-                                />
-                                <div
-                                  className="fixed z-[100] w-56 overflow-y-auto rounded-lg border border-[var(--border-muted)] bg-white py-2 shadow-lg"
-                                  style={{
-                                    top: menuPosition.top,
-                                    left: menuPosition.left,
-                                    transform: menuPosition.openUp ? 'translateY(-100%)' : undefined,
-                                    maxHeight: menuPosition.maxHeight,
-                                  }}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      openEditModal(booking);
-                                      closeActionMenu();
-                                    }}
-                                    className="w-full px-3 py-2 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                                  >
-                                    View details
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      openEditModal(booking);
-                                      closeActionMenu();
-                                    }}
-                                    className="w-full px-3 py-2 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                                  >
-                                    Edit
-                                  </button>
-                                  <div className="my-1 border-t border-[var(--border-muted)]" />
-                                  <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Change status</p>
-                                  <div className="grid grid-cols-2 gap-1 px-2 pb-1">
-                                    {(['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] as Booking['status'][]).map((statusOption) => (
-                                      <button
-                                        key={statusOption}
-                                        type="button"
-                                        onClick={() => quickChangeStatus(booking, statusOption)}
-                                        className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                                      >
-                                        {statusOption}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  <div className="my-1 border-t border-[var(--border-muted)]" />
-                                  <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Payment</p>
-                                  <div className="grid grid-cols-2 gap-1 px-2 pb-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => quickTogglePaid(booking, true)}
-                                      className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                                    >
-                                      Mark Paid
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => quickTogglePaid(booking, false)}
-                                      className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)]"
-                                    >
-                                      Mark Unpaid
-                                    </button>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      printBookingReceipt(booking);
-                                      closeActionMenu();
-                                    }}
-                                    disabled={printingId === booking.id}
-                                    className="mt-1 w-full px-3 py-2 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-card-muted)] disabled:opacity-60"
-                                  >
-                                    {printingId === booking.id ? 'Printing...' : 'Print receipt'}
-                                  </button>
-                                  <div className="my-1 border-t border-[var(--border-muted)]" />
-                                  <button
-                                    type="button"
-                                    onClick={() => quickDeleteBooking(booking.id)}
-                                    className="w-full px-3 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50"
-                                  >
-                                    Delete
-                                  </button>
-                                  <p className="px-3 pt-2 text-[11px] text-[var(--text-muted)]">
-                                    Source: <span className="font-medium">{source}</span>
-                                  </p>
-                                </div>
-                              </>,
-                              document.body,
-                            )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        </>,
+        document.body,
+      )}
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setEditing(null)} role="presentation">
-          <div className="glass-card max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto p-6 shadow-lg" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="edit-booking-title">
-            <h3 id="edit-booking-title" className="text-lg font-bold text-[var(--text-primary)]">Edit booking</h3>
-            <form action={editAction} className="mt-4 space-y-4">
-              <input type="hidden" name="bookingId" value={editing.bookingId} />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Start time</label>
-                  <input
-                    type="datetime-local"
-                    name="startTime"
-                    value={editing.startTime}
-                    onChange={(e) => setEditing((f) => (f ? { ...f, startTime: e.target.value } : null))}
-                    className={`w-full rounded-xl border bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:outline-none focus:ring-2 ${availabilityInputToneClass}`}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">End time</label>
-                  <input
-                    type="datetime-local"
-                    name="endTime"
-                    value={editing.endTime}
-                    onChange={(e) => setEditing((f) => (f ? { ...f, endTime: e.target.value } : null))}
-                    className={`w-full rounded-xl border bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:outline-none focus:ring-2 ${availabilityInputToneClass}`}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Status</label>
-                <select
-                  name="status"
-                  value={editing.status}
-                  onChange={(e) => setEditing((f) => (f ? { ...f, status: e.target.value as Booking['status'] } : null))}
-                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
-                >
-                  <option value="PENDING">Pending</option>
-                  <option value="CONFIRMED">Confirmed</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
-                  <input
-                    type="checkbox"
-                    checked={editing.isPaid}
-                    onChange={() => setEditing((f) => (f ? { ...f, isPaid: !f.isPaid } : null))}
-                    className="h-4 w-4 rounded border-[var(--border-input)] text-[var(--primary)] focus:ring-[var(--primary)]"
-                  />
-                  Paid
-                </label>
-                <input type="hidden" name="isPaid" value={editing.isPaid ? 'true' : 'false'} />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Court / Facility</label>
-                <input
-                  type="text"
-                  name="facilityArea"
-                  value={editing.facilityArea}
-                  onChange={(e) => setEditing((f) => (f ? { ...f, facilityArea: e.target.value } : null))}
-                  className={`w-full rounded-xl border bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:outline-none focus:ring-2 ${availabilityInputToneClass}`}
-                  placeholder="e.g. Court 1"
-                />
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount type</label>
-                  <select name="discountType" value={editing.discountType} onChange={(e) => setEditing((f) => (f ? { ...f, discountType: e.target.value } : null))} className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)]">
-                    <option value="NONE">No discount</option><option value="PERCENT">Percentage</option><option value="AMOUNT">Fixed amount (JOD)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount value</label>
-                  <input type="number" min="0" max={editing.discountType === 'PERCENT' ? 100 : undefined} step="1" name="discountValue" value={editing.discountValue} onChange={(e) => setEditing((f) => (f ? { ...f, discountValue: e.target.value } : null))} disabled={editing.discountType === 'NONE'} placeholder={editing.discountType === 'PERCENT' ? 'e.g. 10%' : 'JOD'} className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] disabled:opacity-50" />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Discount note</label>
-                <input name="discountReason" value={editing.discountReason} onChange={(e) => setEditing((f) => (f ? { ...f, discountReason: e.target.value } : null))} disabled={editing.discountType === 'NONE'} placeholder="Optional reason" className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] disabled:opacity-50" />
-              </div>
-              <div className={`rounded-xl border px-3 py-2 text-sm ${availabilityToneClass}`}>
-                <p className="font-semibold">Live overlap check</p>
-                <p>{editAvailability?.message}</p>
-                {editAvailability?.conflicts?.length ? (
-                  <div className="mt-2 space-y-1.5">
-                    {editAvailability.conflicts.slice(0, 3).map((row) => (
-                      <div key={row.id} className="rounded-lg border border-current/20 bg-white/60 px-2.5 py-1.5 text-xs">
-                        <p className="font-semibold">{bookingDisplayName(row)}</p>
-                        <p>{formatDate(row.startTime)} | {formatTime(row.startTime)} - {formatTime(row.endTime)}</p>
-                      </div>
-                    ))}
-                    {editAvailability.conflicts.length > 3 ? (
-                      <p className="text-xs">+{editAvailability.conflicts.length - 3} more conflicts</p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-[var(--text-muted)]">Notes</label>
-                <textarea
-                  name="notes"
-                  value={editing.notes}
-                  onChange={(e) => setEditing((f) => (f ? { ...f, notes: e.target.value } : null))}
-                  rows={3}
-                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-[var(--text-primary)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
-                  placeholder="Optional notes"
-                />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="submit" className="btn-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={!editAvailability?.ok}>
-                  Save
-                </button>
-                <button type="button" onClick={() => setEditing(null)} className="rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card)] px-4 py-2.5 text-sm font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-card-muted)]">
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <EditorPanel title="Edit booking" hint={(() => { const booking = bookings.find((row) => row.id === editing.bookingId); return booking && nameOf(booking); })()} onClose={() => setEditing(null)}>
+          <PanelForm onSubmit={saveEdit} label="Save booking" pending={editPending} disabled={!editAvailability?.ok} error={editState.status === 'error' ? editState.message : undefined}>
+            <input type="hidden" name="bookingId" value={editing.bookingId} />
+            <Field label="Court"><input name="facilityArea" value={editing.facilityArea} onChange={(e) => setEditing((f) => (f ? { ...f, facilityArea: e.target.value } : null))} placeholder="Court 1" className="surface-input" /></Field>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Starts"><input type="datetime-local" name="startTime" value={editing.startTime} onChange={(e) => setEditing((f) => (f ? { ...f, startTime: e.target.value } : null))} className="surface-input" /></Field>
+              <Field label="Ends"><input type="datetime-local" name="endTime" value={editing.endTime} onChange={(e) => setEditing((f) => (f ? { ...f, endTime: e.target.value } : null))} className="surface-input" /></Field>
+            </div>
+            <div role="status" className={`rounded-xl border px-4 py-3 text-sm ${availabilityToneClass}`}>
+              <p className="font-semibold">{editAvailability?.message}</p>
+              {editAvailability?.conflicts?.slice(0, 3).map((row) => <p key={row.id} className="mt-1">{bookingDisplayName(row)}: {formatTime(row.startTime)} – {formatTime(row.endTime)}</p>)}
+              {(editAvailability?.conflicts?.length ?? 0) > 3 && <p className="mt-1">and {editAvailability!.conflicts.length - 3} more</p>}
+            </div>
+            <Field label="Status"><select name="status" value={editing.status} onChange={(e) => setEditing((f) => (f ? { ...f, status: e.target.value as Booking['status'] } : null))} className="surface-input">{(Object.keys(STATUS) as Booking['status'][]).map((status) => <option key={status} value={status}>{STATUS[status].label}</option>)}</select></Field>
+            <Switch label="Paid" checked={editing.isPaid} onChange={(isPaid) => setEditing((f) => (f ? { ...f, isPaid } : null))} />
+            <input type="hidden" name="isPaid" value={editing.isPaid ? 'true' : 'false'} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Discount"><select name="discountType" value={editing.discountType} onChange={(e) => setEditing((f) => (f ? { ...f, discountType: e.target.value } : null))} className="surface-input"><option value="NONE">No discount</option><option value="PERCENT">Percentage</option><option value="AMOUNT">Fixed amount (JOD)</option></select></Field>
+              {editing.discountType !== 'NONE' && <Field label={editing.discountType === 'PERCENT' ? 'Percent off' : 'JOD off'}><input type="number" min={0} max={editing.discountType === 'PERCENT' ? 100 : undefined} step={1} name="discountValue" value={editing.discountValue} onChange={(e) => setEditing((f) => (f ? { ...f, discountValue: e.target.value } : null))} className="surface-input" /></Field>}
+            </div>
+            {editing.discountType !== 'NONE' && <Field label="Reason for the discount"><input name="discountReason" dir="auto" value={editing.discountReason} onChange={(e) => setEditing((f) => (f ? { ...f, discountReason: e.target.value } : null))} className="surface-input" /></Field>}
+            <Field label="Notes"><textarea name="notes" dir="auto" rows={3} value={editing.notes} onChange={(e) => setEditing((f) => (f ? { ...f, notes: e.target.value } : null))} className="surface-input" /></Field>
+          </PanelForm>
+        </EditorPanel>
       )}
-        </>
-      )}
-    </div>
+    </>
   );
 }
-
-

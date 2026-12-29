@@ -1,19 +1,6 @@
-import { PageHero } from '../../_components/PageHero';
-import { ProgramsManager } from './ProgramsManager';
+import { redirect } from 'next/navigation';
 
-export const metadata = {
-  title: 'Programs'
-};
-
+// Programs are managed with their prices.
 export default function ProgramsPage() {
-  return (
-    <>
-      <PageHero
-        eyebrow="Programs"
-        title="Elite programs & labs"
-        description="Curate the cards that showcase Infinity Sport programs and experiences."
-      />
-      <ProgramsManager />
-    </>
-  );
+  redirect('/packages');
 }

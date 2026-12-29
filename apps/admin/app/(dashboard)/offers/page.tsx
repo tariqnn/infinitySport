@@ -1,20 +1,8 @@
 import { PageHero } from '../../_components/PageHero';
 import { OffersManager } from './OffersManager';
 
-export const metadata = {
-  title: 'Offers'
-};
+export const metadata = { title: 'Offers' };
 
-export default function OffersPage() {
-  return (
-    <>
-      <PageHero
-        eyebrow="Offers"
-        title="Membership plans & pricing"
-        description="Control the pricing cards and membership story presented on the landing page."
-      />
-      <OffersManager />
-    </>
-  );
+export default function Page() {
+  return <><PageHero title="Offers" description="Membership plans shown on the website." /><OffersManager /></>;
 }
-

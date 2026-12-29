@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { Loader2, Trash2, Upload } from 'lucide-react';
 
 interface FileUploadProps {
   onUploadComplete: (url: string) => void;
@@ -104,74 +105,29 @@ export function FileUpload({
     return 'image/*,video/*';
   };
 
+  // Links from the photo service can carry extra text after the file name.
+  const shown = !preview ? null : /\.(mp4|webm|ogg|mov)(?:[?#]|$)/i.test(preview) || type === 'video' ? 'video' : 'image';
+
   return (
-    <div className="space-y-2">
-      <label className="text-sm font-semibold text-slate-600">{label}</label>
-      
-      {mounted && preview && (
-        <div className="relative rounded-lg border border-slate-200 overflow-hidden">
-          {preview.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
-            <img 
-              src={preview} 
-              alt="Preview" 
-              className="w-full h-48 object-cover"
-            />
-          ) : preview.match(/\.(mp4|webm|ogg|mov)$/i) ? (
-            <video 
-              src={preview} 
-              controls 
-              className="w-full h-48 object-cover"
-            />
-          ) : (
-            <div className="w-full h-48 bg-slate-100 flex items-center justify-center">
-              <p className="text-sm text-slate-500">Preview not available</p>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleRemove}
-            className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1.5 hover:bg-red-600 transition"
-            title="Remove"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      )}
-
-      <div className="flex items-center gap-3">
-        <label className="cursor-pointer">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={getAcceptTypes()}
-            onChange={handleFileChange}
-            disabled={uploading}
-            className="hidden"
-          />
-          <span className="inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition">
-            {uploading ? 'Uploading...' : preview ? 'Change file' : 'Choose file'}
-          </span>
-        </label>
-        
+    <div>
+      <p className="text-sm font-semibold">{label}</p>
+      <div className="mt-1.5 overflow-hidden rounded-xl border border-[var(--border-input)]">
         {mounted && preview && (
-          <input
-            type="hidden"
-            name={label.toLowerCase().replace(/\s+/g, '')}
-            value={preview}
-          />
+          <div className="relative bg-slate-100">
+            {shown === 'video' ? <video src={preview} controls className="h-52 w-full bg-black object-contain" /> : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="Preview" className="h-52 w-full object-contain" />
+            )}
+            <button type="button" onClick={handleRemove} title="Remove" aria-label={`Remove ${label.toLowerCase()}`} className="absolute right-2 top-2 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/95 text-red-600 shadow-sm hover:bg-white"><Trash2 className="h-4 w-4" /></button>
+          </div>
         )}
+        <label className={`flex min-h-14 cursor-pointer items-center justify-center gap-2.5 px-4 text-sm font-semibold text-[var(--primary)] hover:bg-[var(--primary-light)] has-[:focus-visible]:bg-[var(--primary-light)] ${preview ? '' : 'min-h-28 flex-col bg-[var(--bg-card-muted)]'}`}>
+          <input ref={fileInputRef} type="file" accept={getAcceptTypes()} onChange={handleFileChange} disabled={uploading} aria-label={label} className="sr-only" />
+          {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+          {uploading ? 'Uploading…' : preview ? 'Change file' : type === 'video' ? 'Choose a video' : type === 'image' ? 'Choose a picture' : 'Choose a file'}
+        </label>
       </div>
-
-      {error && (
-        <p className="text-sm text-red-500">{error}</p>
-      )}
-
-      {mounted && preview && (
-        <p className="text-xs text-slate-500 break-all">{preview}</p>
-      )}
+      {error && <p role="alert" className="mt-1.5 text-sm font-medium text-red-600">{error}</p>}
     </div>
   );
 }
-

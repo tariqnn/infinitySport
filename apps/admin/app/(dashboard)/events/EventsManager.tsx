@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  CalendarDays,
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Clock3,
@@ -15,13 +15,14 @@ import {
   Plus,
   Radio,
   Save,
-  Search,
   Trash2,
   Trophy,
   X,
 } from 'lucide-react';
 import { FileUpload } from '../../_components/FileUpload';
 import { useActionToast } from '../../_components/useActionToast';
+import { PageHero } from '../../_components/PageHero';
+import { Chip, Empty, ItemCard, Loading, LoadFailed, Switch, Toolbar, useConfirm, useOpenNew } from '../../_components/ui';
 import { apiClient } from '../../../lib/apiClient';
 import { getYouTubeEmbedUrl } from '../../../lib/youtube';
 import { EventRegistrationsManager } from './EventRegistrationsManager';
@@ -145,8 +146,7 @@ function eventToForm(event: AdminApiEvent): EventForm {
   };
 }
 
-const inputClass =
-  'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#003DA5] focus:ring-2 focus:ring-[#003DA5]/15';
+const inputClass = 'surface-input mt-1.5';
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <span className="text-sm font-semibold text-slate-700">{children}</span>;
@@ -348,6 +348,11 @@ function ProductionPreview({ form }: { form: EventForm }) {
 export function EventsManager() {
   const [events, setEvents] = useState<AdminApiEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  /** The list, or one event open for editing. */
+  const [open, setOpen] = useState(false);
+  const savedForm = useRef('');
+  const confirm = useConfirm();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<EventForm>(emptyForm);
   const [search, setSearch] = useState('');
@@ -366,14 +371,16 @@ export function EventsManager() {
     return rows;
   }, []);
 
-  useEffect(() => {
+  const firstLoad = useCallback(() => {
+    setFailed(false);
     loadEvents()
       .catch((error) => {
         console.error('Failed to load events:', error);
-        setActionState({ status: 'error', message: 'Could not load events. Please try again.' });
+        setFailed(true);
       })
       .finally(() => setLoading(false));
   }, [loadEvents]);
+  useEffect(() => firstLoad(), [firstLoad]);
 
   const filteredEvents = useMemo(() => {
     const now = Date.now();
@@ -394,22 +401,24 @@ export function EventsManager() {
     });
   }, [events, filter, search]);
 
-  const stats = useMemo(() => {
-    const now = Date.now();
-    return {
-      total: events.length,
-      upcoming: events.filter(
-        (event) =>
-          event.highlight !== false &&
-          (event.contentType === 'LIVE' || new Date(event.endAt || event.date).getTime() >= now),
-      ).length,
-      drafts: events.filter((event) => event.highlight === false).length,
-    };
-  }, [events]);
+  function show(next: EventForm) {
+    setForm(next);
+    savedForm.current = JSON.stringify(next);
+    setOpen(true);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function backToList() {
+    if (JSON.stringify(form) !== savedForm.current && !await confirm({ title: 'Leave without saving?', text: 'Your changes to this event will be lost.', yes: 'Leave', no: 'Keep editing' })) return;
+    setOpen(false);
+    setEditingId(null);
+    window.scrollTo({ top: 0 });
+  }
+  useOpenNew(() => startNewEvent(), !loading);
 
   function startNewEvent() {
     setEditingId(null);
-    setForm(emptyForm());
+    show(emptyForm());
     setSlugTouched(false);
     setActionState(initialState);
     setGalleryUploadKey((value) => value + 1);
@@ -417,7 +426,7 @@ export function EventsManager() {
 
   function start3x3Event() {
     setEditingId(null);
-    setForm({
+    show({
       ...emptyForm(),
       title: 'Infinity 3x3 Championship',
       slug: 'infinity-3x3-championship',
@@ -434,16 +443,14 @@ export function EventsManager() {
     setSlugTouched(true);
     setActionState(initialState);
     setGalleryUploadKey((value) => value + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function selectEvent(event: AdminApiEvent) {
     setEditingId(event.id);
-    setForm(eventToForm(event));
+    show(eventToForm(event));
     setSlugTouched(true);
     setActionState(initialState);
     setGalleryUploadKey((value) => value + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function updateForm<K extends keyof EventForm>(key: K, value: EventForm[K]) {
@@ -471,7 +478,7 @@ export function EventsManager() {
     const tournamentOptions = form.tournamentOptions.map((value) => value.trim()).filter(Boolean);
     const jerseySizes = form.jerseySizes.map((value) => value.trim()).filter(Boolean);
     if (!form.title.trim() || !form.slug.trim() || !form.date || !form.imageUrl) {
-      setActionState({ status: 'error', message: 'Title, page URL, start date, and cover image are required.' });
+      setActionState({ status: 'error', message: 'Please add a title, a start time and a cover picture.' });
       return;
     }
     if (form.endAt && new Date(form.endAt) < new Date(form.date)) {
@@ -523,7 +530,9 @@ export function EventsManager() {
       const selected = rows.find((row) => row.id === saved.id);
       if (selected) {
         setEditingId(selected.id);
-        setForm(eventToForm(selected));
+        const next = eventToForm(selected);
+        setForm(next);
+        savedForm.current = JSON.stringify(next);
         setSlugTouched(true);
       }
       setActionState({
@@ -544,12 +553,12 @@ export function EventsManager() {
 
   async function handleDelete(id: string) {
     const event = events.find((row) => row.id === id);
-    if (!window.confirm(`Delete “${event?.title || 'this event'}”? This cannot be undone.`)) return;
+    if (!await confirm({ title: `Delete “${event?.title || 'this event'}”?`, text: 'It will be removed from the website and the app. This cannot be undone.' })) return;
     setPending(true);
     try {
       await apiClient.deleteEvent(id);
       await loadEvents();
-      if (editingId === id) startNewEvent();
+      if (editingId === id) { setOpen(false); setEditingId(null); }
       setActionState({ status: 'success', message: 'Event deleted.' });
       router.refresh();
     } catch (error) {
@@ -562,155 +571,50 @@ export function EventsManager() {
     }
   }
 
-  if (loading) {
+  if (!open) {
+    const labels = { ALL: 'All', UPCOMING: 'Upcoming', PAST: 'Past', DRAFT: 'Drafts' } as const;
     return (
-      <div className="grid min-h-[420px] place-items-center rounded-2xl border border-slate-200 bg-white">
-        <div className="text-center">
-          <CalendarDays className="mx-auto h-8 w-8 animate-pulse text-[#003DA5]" />
-          <p className="mt-3 text-sm font-semibold text-slate-600">Loading events…</p>
-        </div>
-      </div>
+      <>
+        <PageHero title="Events" description="Each event has its own page on the website and in the app." />
+        {loading ? <Loading /> : failed ? <LoadFailed onRetry={firstLoad} /> : (
+          <>
+            <Toolbar count={filteredEvents.length} noun="events" search={search} onSearch={setSearch} addLabel="Add an event" onAdd={startNewEvent}>
+              <button type="button" onClick={start3x3Event} className="btn-secondary max-sm:order-last max-sm:w-full"><Trophy className="h-4 w-4" />New 3x3 tournament</button>
+            </Toolbar>
+            <div role="group" aria-label="Filter" className="flex w-fit gap-1 rounded-xl bg-[var(--bg-card-strong)] p-1">
+              {(['ALL', 'UPCOMING', 'PAST', 'DRAFT'] as const).map((value) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`min-h-9 rounded-lg px-3.5 text-sm font-semibold ${filter === value ? 'bg-white shadow-sm' : 'text-[var(--text-muted)]'}`}>{labels[value]}</button>)}
+            </div>
+            {filteredEvents.length ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredEvents.map((event) => <ItemCard key={event.id} image={resolveMediaUrl(event.imageUrl)} title={event.title} meta={<>{new Date(event.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}<br />{event.location || 'Infinity Sports'}</>} chip={event.highlight === false ? <Chip tone="amber">Draft</Chip> : event.contentType === 'LIVE' ? <Chip tone="red">Live</Chip> : <Chip tone="green">Published</Chip>} onEdit={() => selectEvent(event)} onDelete={() => void handleDelete(event.id)} disabled={pending}>{event.registrationEnabled && <p className="mt-2 text-sm font-medium text-[var(--primary)]">Teams can register</p>}</ItemCard>)}
+              </div>
+            ) : events.length ? <Empty title="No event matches" text="Try another filter or search." /> : <Empty title="No events yet" text="Start with a draft. It stays private until you publish it." action="Add an event" onAction={startNewEvent} />}
+          </>
+        )}
+      </>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#003DA5]">Website content</p>
-          <h2 className="mt-1 font-display text-3xl font-bold text-slate-950">Events</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Create the public event page, choose its media, and check the production layout before publishing.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={start3x3Event}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#003DA5]/20 bg-blue-50 px-4 py-2.5 text-sm font-bold text-[#003DA5] transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-[#003DA5]/20"
-          >
-            <Trophy className="h-4 w-4" />
-            Use 3x3 template
-          </button>
-          <button
-            type="button"
-            onClick={startNewEvent}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#003DA5] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#002d7a] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/30"
-          >
-            <Plus className="h-4 w-4" />
-            New event
-          </button>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          ['All events', stats.total],
-          ['Upcoming & live', stats.upcoming],
-          ['Drafts', stats.drafts],
-        ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
-            <p className="mt-1 font-display text-2xl font-bold text-slate-950">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid items-start gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-white xl:sticky xl:top-6">
-          <div className="border-b border-slate-200 p-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search events"
-                aria-label="Search events"
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#003DA5] focus:ring-2 focus:ring-[#003DA5]/15"
-              />
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {(['ALL', 'UPCOMING', 'PAST', 'DRAFT'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setFilter(value)}
-                  className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold transition ${
-                    filter === value ? 'bg-[#003DA5] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {value.charAt(0) + value.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="max-h-[640px] divide-y divide-slate-100 overflow-y-auto">
-            {filteredEvents.map((event) => {
-              const active = editingId === event.id;
-              return (
-                <button
-                  key={event.id}
-                  type="button"
-                  onClick={() => selectEvent(event)}
-                  className={`flex w-full gap-3 p-4 text-left transition ${
-                    active ? 'bg-blue-50' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-                    {event.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={resolveMediaUrl(event.imageUrl)} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <ImageIcon className="m-4 h-6 w-6 text-slate-400" />
-                    )}
-                  </div>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate text-sm font-bold text-slate-900">{event.title}</span>
-                      {event.contentType === 'LIVE' ? (
-                        <Radio className="h-3.5 w-3.5 shrink-0 text-red-600" />
-                      ) : event.contentType === 'VIDEO' ? (
-                        <Film className="h-3.5 w-3.5 shrink-0 text-[#003DA5]" />
-                      ) : null}
-                    </span>
-                    <span className="mt-1 block text-xs text-slate-500">
-                      {new Date(event.date).toLocaleDateString()} · {event.location || 'Infinity Sports'}
-                    </span>
-                    <span
-                      className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        event.highlight === false
-                          ? 'bg-amber-100 text-amber-700'
-                          : 'bg-emerald-100 text-emerald-700'
-                      }`}
-                    >
-                      {event.highlight === false ? 'Draft' : 'Published'}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {filteredEvents.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">No events match this view.</div>
-            ) : null}
-          </div>
-        </aside>
-
-        <form onSubmit={handleSubmit} className="grid min-w-0 items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_400px]">
+      <button type="button" onClick={() => void backToList()} className="btn-quiet -ml-3"><ArrowLeft className="h-4 w-4" />All events</button>
+      <PageHero title={editingId ? form.title || 'Edit event' : 'New event'} description={form.published ? 'Visible on the website and in the app.' : 'A private draft. Only admins see it.'} />
+      <div>
+        <form onSubmit={handleSubmit} className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-5">
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#003DA5]">1 · Basics</p>
-                  <h3 className="mt-1 font-display text-xl font-bold text-slate-950">
-                    {editingId ? 'Edit event details' : 'Create an event'}
-                  </h3>
+                  <h2 className="text-lg font-bold">
+                    About the event
+                  </h2>
                 </div>
                 {editingId ? (
                   <button
                     type="button"
                     onClick={() => handleDelete(editingId)}
                     disabled={pending}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    className="btn-secondary !text-red-700"
                   >
                     <Trash2 className="h-4 w-4" />
                     Delete
@@ -729,7 +633,7 @@ export function EventsManager() {
                   />
                 </label>
                 <label className="sm:col-span-2">
-                  <FieldLabel>Public page URL *</FieldLabel>
+                  <FieldLabel>Web address *</FieldLabel>
                   <div className="mt-1.5 flex overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-[#003DA5] focus-within:ring-2 focus-within:ring-[#003DA5]/15">
                     <span className="hidden items-center border-r border-slate-200 bg-slate-50 px-3 text-xs text-slate-500 sm:flex">
                       /events/
@@ -740,7 +644,7 @@ export function EventsManager() {
                         setSlugTouched(true);
                         updateForm('slug', slugify(event.target.value));
                       }}
-                      className="min-w-0 flex-1 px-3.5 py-2.5 text-sm outline-none"
+                      className="min-w-0 flex-1 border-0 px-3.5 py-2.5 text-base outline-none focus:ring-0 sm:text-sm"
                       placeholder="event-page-url"
                       required
                     />
@@ -755,14 +659,12 @@ export function EventsManager() {
                     placeholder="Tell visitors what the event includes, who it is for, and what they should bring."
                     className={inputClass}
                   />
-                  <span className="mt-1 block text-xs text-slate-400">{form.description.length} characters</span>
                 </label>
               </div>
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#003DA5]">2 · Schedule</p>
-              <h3 className="mt-1 font-display text-xl font-bold text-slate-950">When and where</h3>
+              <h2 className="text-lg font-bold">When and where</h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <label>
                   <FieldLabel>Starts *</FieldLabel>
@@ -799,8 +701,7 @@ export function EventsManager() {
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#003DA5]">3 · Media</p>
-              <h3 className="mt-1 font-display text-xl font-bold text-slate-950">Choose the event experience</h3>
+              <h2 className="text-lg font-bold">Pictures and video</h2>
               <p className="mt-1 text-sm text-slate-500">The cover image is used on event cards and as the page poster.</p>
               <div className="mt-5">
                 <FileUpload
@@ -948,22 +849,8 @@ export function EventsManager() {
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#003DA5]">4 · Publishing</p>
-              <h3 className="mt-1 font-display text-xl font-bold text-slate-950">Registration and visibility</h3>
-              <label className="mt-5 flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
-                <span>
-                  <span className="block text-sm font-bold text-slate-900">Enable built-in 3x3 registration</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-600">
-                    Adds the 3–4 player team form to this event page and stores every submission for editing below.
-                  </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={form.registrationEnabled}
-                  onChange={(event) => updateForm('registrationEnabled', event.target.checked)}
-                  className="mt-1 h-5 w-5 rounded border-slate-300 text-[#003DA5] focus:ring-[#003DA5]"
-                />
-              </label>
+              <h2 className="text-lg font-bold">Sign-up and publishing</h2>
+              <div className="mt-5"><Switch label="Let teams register here" hint="Adds the 3x3 team form (3 or 4 players) to the event page." checked={form.registrationEnabled} onChange={(value) => updateForm('registrationEnabled', value)} /></div>
 
               {form.registrationEnabled ? (
                 <div className="mt-4 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
@@ -982,7 +869,7 @@ export function EventsManager() {
                 </div>
               ) : (
                 <label className="mt-5 block">
-                  <FieldLabel>External registration link</FieldLabel>
+                  <FieldLabel>Link to another sign-up page (optional)</FieldLabel>
                   <div className="relative">
                     <Link2 className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
@@ -995,28 +882,14 @@ export function EventsManager() {
                   </div>
                 </label>
               )}
-              <label className="mt-5 flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-200 p-4">
-                <span>
-                  <span className="block text-sm font-bold text-slate-900">Publish event</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                    Published events appear on the website and Infinity Track. Drafts stay in admin only.
-                  </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={form.published}
-                  onChange={(event) => updateForm('published', event.target.checked)}
-                  className="mt-1 h-5 w-5 rounded border-slate-300 text-[#003DA5] focus:ring-[#003DA5]"
-                />
-              </label>
+              <div className="mt-5"><Switch label="Publish" hint="Shows it on the website and in the app. Until then it stays a private draft." checked={form.published} onChange={(value) => updateForm('published', value)} /></div>
             </section>
           </div>
 
-          <aside className="space-y-4 2xl:sticky 2xl:top-6">
+          <aside className="space-y-4 xl:sticky xl:top-20">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#003DA5]">Live preview</p>
-                <p className="text-sm text-slate-500">Updates while you type</p>
+                <p className="text-sm font-semibold">Preview</p>
               </div>
               {editingId && form.slug && form.published ? (
                 <a
@@ -1046,14 +919,11 @@ export function EventsManager() {
             <button
               type="submit"
               disabled={pending}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#003DA5] px-4 text-sm font-bold text-white transition hover:bg-[#002d7a] focus:outline-none focus:ring-2 focus:ring-[#003DA5]/30 disabled:cursor-not-allowed disabled:opacity-60"
+              className="btn-primary w-full"
             >
               <Save className="h-4 w-4" />
               {pending ? 'Saving…' : editingId ? 'Save changes' : form.published ? 'Create and publish' : 'Save draft'}
             </button>
-            <p className="text-center text-xs text-slate-400">
-              {form.published ? 'This event will be public after saving.' : 'This event is currently a private draft.'}
-            </p>
           </aside>
         </form>
       </div>

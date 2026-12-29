@@ -2,22 +2,15 @@
 
 import { useState } from 'react';
 import type { LandingContent } from '@infinity/types';
-import { useActionToast } from '../../_components/useActionToast';
+import { useToast } from '../../_components/ToastProvider';
+import { WEBSITE } from '../../_components/nav';
+import { Field } from '../../_components/ui';
 import { apiClient } from '../../../lib/apiClient';
 import { useRouter } from 'next/navigation';
 import { FileUpload } from '../../_components/FileUpload';
 
-function SubmitButton({ pending }: { pending: boolean }) {
-  return (
-    <button
-      type="submit"
-      className="glow-button inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold disabled:opacity-70"
-      disabled={pending}
-    >
-      {pending ? 'Saving...' : 'Save hero content'}
-    </button>
-  );
-}
+// The website uses its own film until a picture or a video is saved.
+const STANDARD_VIDEO = `${WEBSITE}/hero-video.mp4`;
 
 export function HeroForm({
   content,
@@ -27,18 +20,15 @@ export function HeroForm({
   const router = useRouter();
   const hero = content.hero;
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const { push } = useToast();
+  const [title, setTitle] = useState(hero.title);
+  const [subtitle, setSubtitle] = useState(hero.subtitle);
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string>(hero.backgroundImageUrl || '');
   const [backgroundVideoUrl, setBackgroundVideoUrl] = useState<string>(hero.backgroundVideoUrl || '');
-
-  useActionToast({ status, message: message || undefined });
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
-    setMessage(null);
-    setStatus('idle');
 
     try {
       const formData = new FormData(e.currentTarget);
@@ -54,89 +44,48 @@ export function HeroForm({
         backgroundVideoUrl: backgroundVideoUrl || null,
       });
 
-      setStatus('success');
-      setMessage('Hero updated successfully');
+      push({ type: 'success', message: 'Main banner saved. The website shows it within two minutes.' });
       router.refresh();
     } catch (error) {
       console.error('Failed to update hero:', error);
-      setStatus('error');
-      setMessage('Failed to update hero');
+      push({ type: 'error', message: 'The banner was not saved. Please press Save again.' });
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="glass-card space-y-4 p-6">
-        <h3 className="font-display text-xl font-semibold text-slate-900">Hero content</h3>
-        <p className="text-sm text-slate-500">Add a picture or a video for the background, then press Save. Large videos are made smaller for visitors automatically. With neither, the website shows its standard video. A change appears on the website within two minutes.</p>
-        <div className="grid gap-4 md:grid-cols-2">
-          <label className="text-sm font-semibold text-slate-600">
-            Title
-            <input name="title" defaultValue={hero.title} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Subtitle
-            <input name="subtitle" defaultValue={hero.subtitle} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <div className="md:col-span-2">
-            <FileUpload
-              label="Background picture (shown instead of a video)"
-              type="image"
-              currentUrl={backgroundImageUrl}
-              onUploadComplete={(url) => {
-                setBackgroundImageUrl(url);
-                // Clear video if image is set
-                if (url) setBackgroundVideoUrl('');
-              }}
-            />
-            <input type="hidden" name="backgroundImageUrl" value={backgroundImageUrl} />
-          </div>
-          <div className="md:col-span-2">
-            <FileUpload
-              label="Background video"
-              type="video"
-              currentUrl={backgroundVideoUrl}
-              onUploadComplete={(url) => {
-                setBackgroundVideoUrl(url);
-                // Clear image if video is set
-                if (url) setBackgroundImageUrl('');
-              }}
-            />
-            <input type="hidden" name="backgroundVideoUrl" value={backgroundVideoUrl} />
-          </div>
+    <form onSubmit={handleSubmit} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="xl:sticky xl:top-20 xl:order-2">
+        <p className="mb-2 text-sm font-semibold">Preview</p>
+        <div className="relative isolate flex aspect-video flex-col justify-end overflow-hidden rounded-2xl bg-slate-900 p-5 text-white sm:p-7">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {backgroundImageUrl ? <img src={backgroundImageUrl} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" /> : <video key={backgroundVideoUrl || 'standard'} src={backgroundVideoUrl || STANDARD_VIDEO} autoPlay muted loop playsInline aria-hidden className="absolute inset-0 -z-10 h-full w-full object-cover" />}
+          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 to-black/20" />
+          <p dir="auto" className="font-display text-xl font-bold leading-tight sm:text-2xl">{title}</p><p dir="auto" className="mt-2 line-clamp-3 text-sm text-white/85">{subtitle}</p>
         </div>
       </div>
-
-      <div className="glass-card space-y-4 p-6">
-        <h3 className="font-display text-xl font-semibold text-slate-900">Call-to-actions</h3>
-        <div className="grid gap-4 md:grid-cols-2">
-          <label className="text-sm font-semibold text-slate-600">
-            Primary label
-            <input name="primaryCtaLabel" defaultValue={hero.primaryCtaLabel} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Primary link
-            <input name="primaryCtaLink" defaultValue={hero.primaryCtaLink} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Secondary label
-            <input name="secondaryCtaLabel" defaultValue={hero.secondaryCtaLabel ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Secondary link
-            <input name="secondaryCtaLink" defaultValue={hero.secondaryCtaLink ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-          </label>
-        </div>
-      </div>
-
-      {message ? (
-        <p className={`text-sm ${status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>{message}</p>
-      ) : null}
-
-      <div className="flex justify-end">
-        <SubmitButton pending={pending} />
+      <div className="space-y-6">
+        <section className="glass-card space-y-5 p-5 sm:p-6">
+          <h2 className="text-lg font-bold">Text</h2>
+          <Field label="Headline"><input name="title" dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} className="surface-input" required /></Field>
+          <Field label="Text under it"><textarea name="subtitle" dir="auto" rows={3} value={subtitle} onChange={(event) => setSubtitle(event.target.value)} className="surface-input" required /></Field>
+        </section>
+        <section className="glass-card space-y-5 p-5 sm:p-6">
+          <div><h2 className="text-lg font-bold">Background</h2><p className="text-sm text-[var(--text-muted)]">Use a picture or a video. With neither, the website shows its standard video.</p></div>
+          <FileUpload label="Picture" type="image" currentUrl={backgroundImageUrl} onUploadComplete={(url) => { setBackgroundImageUrl(url); if (url) setBackgroundVideoUrl(''); }} />
+          <FileUpload label="Video" type="video" currentUrl={backgroundVideoUrl} onUploadComplete={(url) => { setBackgroundVideoUrl(url); if (url) setBackgroundImageUrl(''); }} />
+        </section>
+        <section className="glass-card space-y-5 p-5 sm:p-6">
+          <h2 className="text-lg font-bold">Buttons</h2>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="First button"><input name="primaryCtaLabel" dir="auto" defaultValue={hero.primaryCtaLabel} className="surface-input" required /></Field>
+            <Field label="Opens"><input name="primaryCtaLink" defaultValue={hero.primaryCtaLink} className="surface-input" required /></Field>
+            <Field label="Second button (optional)"><input name="secondaryCtaLabel" dir="auto" defaultValue={hero.secondaryCtaLabel ?? ''} className="surface-input" /></Field>
+            <Field label="Opens"><input name="secondaryCtaLink" defaultValue={hero.secondaryCtaLink ?? ''} className="surface-input" /></Field>
+          </div>
+        </section>
+        <div className="flex justify-end"><button type="submit" disabled={pending} className="btn-primary max-sm:w-full">{pending ? 'Saving…' : 'Save banner'}</button></div>
       </div>
     </form>
   );

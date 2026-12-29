@@ -91,6 +91,8 @@ export async function createClubBookingAction(
 
     const daysOfWeek = daysRaw ? daysRaw.split(',').map((d) => d.trim()).filter(Boolean) : [];
     if (daysOfWeek.length === 0) return { status: 'error', message: 'Select at least one day.' };
+    const taken = await takenBy(daysOfWeek, courtType, time, label);
+    if (taken) return taken;
 
     for (const dayOfWeek of daysOfWeek) {
       await prisma.blockedSlot.upsert({
@@ -123,6 +125,12 @@ export async function createClubBookingAction(
   }
 }
 
+/** Who already uses one of these hours every week, if anyone. */
+async function takenBy(days: string[], courtType: string, time: string, except?: string): Promise<BookingAvailabilityState | null> {
+  const row = await prisma.blockedSlot.findFirst({ where: { dayOfWeek: { in: days }, courtType, time, isBlocked: true, label: { not: null }, ...(except ? { NOT: { label: except } } : {}) } });
+  return row ? { status: 'error', message: `${row.dayOfWeek.charAt(0)}${row.dayOfWeek.slice(1).toLowerCase()} at this hour already belongs to “${row.label}”. Choose another time, or change that one first.` } : null;
+}
+
 const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 export async function createSingleSlotAction(
@@ -140,6 +148,8 @@ export async function createSingleSlotAction(
 
     const d = new Date(`${slotDate}T12:00:00`);
     const dayOfWeek = DAY_NAMES[d.getDay()];
+    const taken = await takenBy([dayOfWeek], courtType, time);
+    if (taken) return taken;
 
     await prisma.blockedSlot.upsert({
       where: {
@@ -227,6 +237,8 @@ export async function updateClubBookingAction(
 
     const daysOfWeek = daysRaw ? daysRaw.split(',').map((d) => d.trim()).filter(Boolean) : [];
     if (daysOfWeek.length === 0) return { status: 'error', message: 'Select at least one day.' };
+    const taken = await takenBy(daysOfWeek, courtType, time, decodeURIComponent(previousLabel));
+    if (taken) return taken;
 
     await prisma.blockedSlot.deleteMany({ where: { label: decodeURIComponent(previousLabel) } });
     for (const dayOfWeek of daysOfWeek) {

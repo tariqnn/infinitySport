@@ -1,19 +1,8 @@
 import { PageHero } from '../../_components/PageHero';
 import { BookingsManager } from './BookingsManager';
 
-export const metadata = {
-  title: 'Bookings'
-};
+export const metadata = { title: 'Court bookings' };
 
-export default function BookingsPage() {
-  return (
-    <div className="space-y-8">
-      <PageHero
-        eyebrow="Bookings"
-        title="Court & Facility Bookings"
-        description="Manage all bookings from the landing page and track payment status."
-      />
-      <BookingsManager />
-    </div>
-  );
+export default function Page() {
+  return <><PageHero title="Court bookings" description="Confirm requests, move times and check who paid." /><BookingsManager /></>;
 }

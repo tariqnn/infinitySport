@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import type { LandingFooter } from '@infinity/types';
 import { useActionToast } from '../../_components/useActionToast';
+import { Field, LoadFailed, Loading } from '../../_components/ui';
 import { apiClient } from '../../../lib/apiClient';
 import { useRouter } from 'next/navigation';
 
@@ -13,18 +14,6 @@ interface FooterState {
 
 const initialState: FooterState = { status: 'idle' };
 
-function SubmitButton({ pending }: { pending: boolean }) {
-  return (
-    <button 
-      type="submit" 
-      className="glow-button inline-flex items-center rounded-2xl px-4 py-2 text-sm font-semibold disabled:opacity-70" 
-      disabled={pending}
-    >
-      {pending ? 'Saving…' : 'Save footer'}
-    </button>
-  );
-}
-
 export function FooterForm() {
   const [footer, setFooter] = useState<LandingFooter>({
     address: '',
@@ -33,6 +22,7 @@ export function FooterForm() {
     socialLinks: [],
   });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [state, setState] = useState<FooterState>(initialState);
   const [pending, setPending] = useState(false);
   const router = useRouter();
@@ -42,7 +32,7 @@ export function FooterForm() {
   useEffect(() => {
     async function loadFooter() {
       try {
-        const existing = await apiClient.getFooterSettings().catch(() => null);
+        const existing = await apiClient.getFooterSettings();
         const fallback: LandingFooter = {
           address: 'Shemisani, Princess Alia College',
           phone: '07 9624 4059',
@@ -66,10 +56,8 @@ export function FooterForm() {
         });
       } catch (error) {
         console.error('Failed to load footer:', error);
-        setState({ 
-          status: 'error', 
-          message: 'Failed to load footer data.' 
-        });
+        // Never show the standard details as if they were the saved ones: saving would replace them.
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -113,7 +101,7 @@ export function FooterForm() {
       });
 
       setFooter(updatedFooter);
-      setState({ status: 'success', message: 'Footer settings saved!' });
+      setState({ status: 'success', message: 'Contact details saved. The website shows them within two minutes.' });
       
       router.refresh();
     } catch (error) {
@@ -127,75 +115,28 @@ export function FooterForm() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="p-6">
-        <div className="text-center">
-          <p className="text-lg font-semibold">Loading footer settings...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <Loading />;
+  if (failed) return <LoadFailed onRetry={() => window.location.reload()} />;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="glass-card space-y-4 p-6">
-        <h3 className="font-display text-2xl font-semibold text-slate-900">Contact information</h3>
-        <label className="text-sm font-semibold text-slate-600">
-          Address
-          <textarea name="address" defaultValue={footer.address} rows={3} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-        </label>
-        <div className="grid gap-4 md:grid-cols-2">
-          <label className="text-sm font-semibold text-slate-600">
-            Phone
-            <input name="phone" defaultValue={footer.phone} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Email
-            <input name="email" type="email" defaultValue={footer.email} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600 md:col-span-2">
-            Form recipient email
-            <input
-              name="contactRecipientEmail"
-              type="email"
-              defaultValue={footer.contactRecipientEmail ?? footer.email}
-              className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-              required
-            />
-          </label>
+    <form onSubmit={handleSubmit} className="max-w-3xl space-y-6">
+      <section className="glass-card space-y-5 p-5 sm:p-6">
+        <h2 className="text-lg font-bold">How to reach you</h2>
+        <Field label="Address"><textarea name="address" dir="auto" defaultValue={footer.address} rows={2} className="surface-input" required /></Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Phone"><input name="phone" type="tel" defaultValue={footer.phone} className="surface-input" required /></Field>
+          <Field label="Email shown on the website"><input name="email" type="email" defaultValue={footer.email} className="surface-input" required /></Field>
         </div>
-      </div>
-
-      <div className="glass-card space-y-4 p-6">
-        <h3 className="font-display text-2xl font-semibold text-slate-900">Social links</h3>
-        <div className="grid gap-4 md:grid-cols-3">
-          {[0, 1, 2].map((index) => {
-            const social = footer.socialLinks[index];
-            return (
-              <div key={index} className="rounded-3xl border border-slate-200 bg-white/70 p-4">
-                <input type="hidden" name={`social-${index}-id`} value={social?.id ?? `social-${index}`} />
-                <label className="text-sm font-semibold text-slate-600">
-                  Label
-                  <input name={`social-${index}-label`} defaultValue={social?.label ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-                </label>
-                <label className="mt-3 block text-sm font-semibold text-slate-600">
-                  URL
-                  <input name={`social-${index}-url`} defaultValue={social?.href ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-                </label>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {state.message ? (
-        <p className={`text-sm ${state.status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>{state.message}</p>
-      ) : null}
-
-      <div className="flex justify-end">
-        <SubmitButton pending={pending} />
-      </div>
+        <Field label="Send contact form messages to" hint="Visitors do not see this email."><input name="contactRecipientEmail" type="email" defaultValue={footer.contactRecipientEmail ?? footer.email} className="surface-input" required /></Field>
+      </section>
+      <section className="glass-card space-y-4 p-5 sm:p-6">
+        <h2 className="text-lg font-bold">Social links</h2>
+        {[0, 1, 2].map((index) => {
+          const social = footer.socialLinks[index];
+          return <div key={index} className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]"><input type="hidden" name={`social-${index}-id`} value={social?.id ?? `social-${index}`} /><input aria-label={`Name of link ${index + 1}`} placeholder="Instagram" name={`social-${index}-label`} defaultValue={social?.label ?? ''} className="surface-input" /><input aria-label={`Address of link ${index + 1}`} placeholder="https://" name={`social-${index}-url`} defaultValue={social?.href ?? ''} className="surface-input" /></div>;
+        })}
+      </section>
+      <div className="flex justify-end"><button type="submit" disabled={pending} className="btn-primary max-sm:w-full">{pending ? 'Saving…' : 'Save contact details'}</button></div>
     </form>
   );
 }

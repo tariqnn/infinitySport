@@ -1,65 +1,41 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { usePathname } from 'next/navigation';
-import { AdminSidebar } from '../_components/AdminSidebar';
-import { AdminTopbar } from '../_components/AdminTopbar';
-import { PageTransition } from '../_components/PageTransition';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { AdminSidebar, Brand, NavLinks } from '../_components/AdminSidebar';
+import { AdminTopbar, PhoneTabs } from '../_components/AdminTopbar';
+import { CommandMenu } from '../_components/CommandMenu';
+import { ConfirmProvider, Loading } from '../_components/ui';
+
+function PhoneMenu({ onClose }: { onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return <dialog ref={box} aria-label="Menu" className="panel" onClose={onClose}><div className="flex h-full flex-col"><div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-muted)] px-4"><div onClick={onClose}><Brand /></div><button type="button" onClick={onClose} aria-label="Close menu" className="icon-btn"><X className="h-5 w-5" /></button></div><NavLinks onNavigate={onClose} /></div></dialog>;
+}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const pathname = usePathname();
-
-  // Close mobile sidebar on navigation
+  const [menu, setMenu] = useState(false); const [search, setSearch] = useState(false);
   useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+    const keys = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      // Not while an edit panel is open: leaving there must ask first.
+      if (!document.querySelector('dialog[open]')) setSearch(true);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mobileOpen]);
-
-  const mobileSidebar = useMemo(() => {
-    if (!mobileOpen) return null;
-    return (
-      <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-        <button
-          type="button"
-          className="absolute inset-0 bg-[#020617]/70"
-          aria-label="Close navigation"
-          onClick={() => setMobileOpen(false)}
-        />
-        <div className="relative h-full w-[280px] max-w-[88vw]">
-          <AdminSidebar variant="mobile" onNavigate={() => setMobileOpen(false)} />
-        </div>
-      </div>
-    );
-  }, [mobileOpen]);
-
+    window.addEventListener('keydown', keys); return () => window.removeEventListener('keydown', keys);
+  }, []);
   return (
-    <div className="flex min-h-screen w-full bg-[var(--bg-shell)]">
-      <AdminSidebar variant="desktop" />
-      {mobileSidebar}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AdminTopbar onOpenSidebar={() => setMobileOpen(true)} />
-        <main className="flex-1 px-5 py-7 sm:px-7">
-          <PageTransition>
-            <div className="mx-auto max-w-[1300px] space-y-6">{children}</div>
-          </PageTransition>
-        </main>
-        <footer className="border-t-2 border-[var(--border-muted)] bg-white px-5 py-4 sm:px-7">
-          <div className="mx-auto flex max-w-[1300px] items-center justify-between text-sm text-[var(--text-muted)]">
-            <p>&copy; {new Date().getFullYear()} Infinity Sport Admin</p>
-            {process.env.NEXT_PUBLIC_BUILD_ID ? <p>{process.env.NEXT_PUBLIC_BUILD_ID}</p> : null}
-          </div>
-        </footer>
+    <ConfirmProvider>
+      <div className="flex min-h-dvh bg-[var(--bg-shell)]">
+        <AdminSidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AdminTopbar onSearch={() => setSearch(true)} />
+          <main className="flex-1 px-4 pb-28 pt-6 sm:px-8 lg:pb-12 lg:pt-8"><div className="mx-auto max-w-6xl space-y-6"><Suspense fallback={<Loading />}>{children}</Suspense></div></main>
+        </div>
+        <PhoneTabs onMenu={() => setMenu(true)} />
+        {menu && <PhoneMenu onClose={() => setMenu(false)} />}
+        {search && <CommandMenu onClose={() => setSearch(false)} />}
       </div>
-    </div>
+    </ConfirmProvider>
   );
 }

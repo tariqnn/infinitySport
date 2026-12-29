@@ -1,34 +1,15 @@
 import Link from 'next/link';
+import { ExternalLink } from 'lucide-react';
 import { PageHero } from '../../_components/PageHero';
+import { PORTAL } from '../../_components/nav';
 
-export const metadata = {
-  title: 'Portal'
-};
+export const metadata = { title: 'Staff portal' };
 
-export default function PortalLinkPage() {
+export default function Page() {
   return (
     <>
-      <PageHero
-        eyebrow="Operations"
-        title="Open Infinity Sport Portal"
-        description="Jump into the operational portal for bookings, finance, and staff workflows."
-        actions={
-          <Link href="https://portal.infinitysportsjo.com" target="_blank" className="glow-button inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold">
-            Launch portal
-          </Link>
-        }
-      />
-      <div className="glass-card space-y-4 p-6">
-        <h3 className="font-display text-2xl font-semibold text-slate-900">Why two platforms?</h3>
-        <p className="text-sm text-slate-600">
-          The admin website you are using now focuses on the marketing site content (hero, offers, landing modules). The
-          operational portal handles member CRM, finance, and booking logistics.
-        </p>
-        <p className="text-sm text-slate-600">
-          To give someone access to either one, open <Link href="/users" className="font-semibold text-[var(--primary)] underline">Users &amp; Access</Link>.
-        </p>
-      </div>
+      <PageHero title="Staff portal" description="Members, invoices, receipts, finance and phone notifications are in the portal." actions={<a href={PORTAL} target="_blank" rel="noreferrer" className="btn-primary">Open the portal<ExternalLink className="h-4 w-4" /></a>} />
+      <p className="text-sm text-[var(--text-muted)]">To give someone access, open <Link href="/users" className="font-semibold text-[var(--primary)] underline">Users &amp; access</Link>.</p>
     </>
   );
 }
-

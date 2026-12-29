@@ -1,368 +1,72 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo, useState, type FormEvent } from 'react';
 import { apiClient } from '../../../lib/apiClient';
 import { FileUpload } from '../../_components/FileUpload';
-import { useActionToast } from '../../_components/useActionToast';
+import { Chip, EditorPanel, Empty, Field, ItemCard, LoadFailed, Loading, PanelForm, Switch, Toolbar } from '../../_components/ui';
+import { useCollection } from '../../_components/useCollection';
 
-type CoachItem = {
-  id: string;
-  name: string;
-  sport: string;
-  description: string;
-  quote?: string | null;
-  achievements: string[];
-  imageUrl: string;
-  order: number;
-  isActive: boolean;
-};
+type CoachItem = { id: string; name: string; sport: string; description: string; quote: string | null; achievements: string[]; imageUrl: string; order: number; isActive: boolean };
 
-type CoachState = {
-  status: 'idle' | 'success' | 'error';
-  message?: string;
-};
-
-const initialState: CoachState = { status: 'idle' };
 const appBaseUrl = (process.env.NEXT_PUBLIC_APP_BASE_URL || '').replace(/\/$/, '');
-
-function resolveMediaUrl(url: string): string {
-  if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return appBaseUrl ? `${appBaseUrl}${url}` : url;
-}
-
-function SubmitButton({ label, pending }: { label: string; pending: boolean }) {
-  return (
-    <button
-      type="submit"
-      className="glow-button inline-flex items-center rounded-2xl px-4 py-2 text-sm font-semibold disabled:opacity-70"
-      disabled={pending}
-    >
-      {pending ? 'Saving...' : label}
-    </button>
-  );
-}
+const resolveMediaUrl = (url: string) => !url || /^https?:\/\//.test(url) ? url : `${appBaseUrl}${url}`;
 
 function normalizeCoach(input: any): CoachItem {
   return {
-    id: input.id,
-    name: input.name || '',
-    sport: input.sport || '',
-    description: input.description || '',
-    quote: input.quote || null,
-    achievements: Array.isArray(input.achievements)
-      ? input.achievements.filter((entry: unknown) => typeof entry === 'string' && entry.trim().length > 0)
-      : [],
-    imageUrl: input.imageUrl || '',
-    order: typeof input.order === 'number' ? input.order : 0,
-    isActive: input.isActive !== false,
+    id: input.id, name: input.name || '', sport: input.sport || '', description: input.description || '', quote: input.quote || null,
+    achievements: Array.isArray(input.achievements) ? input.achievements.filter((entry: unknown) => typeof entry === 'string' && entry.trim().length > 0) : [],
+    imageUrl: input.imageUrl || '', order: typeof input.order === 'number' ? input.order : 0, isActive: input.isActive !== false,
   };
 }
 
 export function CoachesManager() {
-  const router = useRouter();
-  const [coaches, setCoaches] = useState<CoachItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
-  const [editing, setEditing] = useState<CoachItem | null>(null);
-  const [createState, setCreateState] = useState<CoachState>(initialState);
-  const [editState, setEditState] = useState<CoachState>(initialState);
-  const [deleteState, setDeleteState] = useState<CoachState>(initialState);
-  const [imageUrl, setImageUrl] = useState('');
-  const [formKey, setFormKey] = useState(0);
+  const coaches = useCollection<CoachItem>({
+    noun: 'Coach', nameOf: (coach) => coach.name,
+    load: async () => ((await apiClient.getCoaches()) || []).map(normalizeCoach),
+    create: (payload) => apiClient.createCoach(payload), update: (id, payload) => apiClient.updateCoach(id, payload), remove: (id) => apiClient.deleteCoach(id),
+  });
+  const [search, setSearch] = useState('');
+  const shown = useMemo(() => coaches.items.filter((coach) => `${coach.name} ${coach.sport}`.toLowerCase().includes(search.trim().toLowerCase())), [coaches.items, search]);
 
-  useActionToast(createState);
-  useActionToast(editState);
-  useActionToast(deleteState);
-
-  async function refreshCoaches() {
-    const rows = await apiClient.getCoaches();
-    setCoaches((rows || []).map(normalizeCoach));
-  }
-
-  useEffect(() => {
-    async function load() {
-      try {
-        await refreshCoaches();
-      } catch (error) {
-        console.error('Failed to load coaches:', error);
-        setCreateState({
-          status: 'error',
-          message: 'Failed to load coaches. Make sure API server is running.',
-        });
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
-
-  useEffect(() => {
-    if (editing) {
-      setImageUrl(editing.imageUrl || '');
-    } else {
-      setImageUrl('');
-      setFormKey((value) => value + 1);
-    }
-  }, [editing]);
-
-  const current = editing ?? undefined;
-  const currentState = editing ? editState : createState;
-
-  const achievementsDefault = useMemo(() => {
-    return current?.achievements?.join('\n') || '';
-  }, [current]);
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>, isEdit: boolean) {
-    event.preventDefault();
-    if (!imageUrl) {
-      const message = isEdit ? 'Coach image is required to update.' : 'Coach image is required.';
-      (isEdit ? setEditState : setCreateState)({ status: 'error', message });
-      return;
-    }
-
-    setPending(true);
-    const stateSetter = isEdit ? setEditState : setCreateState;
-    stateSetter({ status: 'idle' });
-
-    try {
-      const formData = new FormData(event.currentTarget);
-      const achievements = (formData.get('achievements')?.toString() || '')
-        .split('\n')
-        .map((item) => item.trim())
-        .filter(Boolean);
-
-      const payload = {
-        name: formData.get('name')?.toString().trim() || '',
-        sport: formData.get('sport')?.toString().trim() || '',
-        description: formData.get('description')?.toString().trim() || '',
-        quote: formData.get('quote')?.toString().trim() || undefined,
-        achievements,
-        imageUrl,
-        order: Number(formData.get('order') || 0),
-        isActive: formData.get('isActive')?.toString() !== 'hidden',
-      };
-
-      if (isEdit && editing) {
-        await apiClient.updateCoach(editing.id, payload);
-        stateSetter({ status: 'success', message: 'Coach updated successfully.' });
-      } else {
-        await apiClient.createCoach(payload);
-        stateSetter({ status: 'success', message: 'Coach created successfully.' });
-      }
-
-      await refreshCoaches();
-      setEditing(null);
-      router.refresh();
-    } catch (error) {
-      console.error('Failed to save coach:', error);
-      stateSetter({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'Failed to save coach',
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function handleDelete(id: string) {
-    if (!confirm('Are you sure you want to delete this coach?')) return;
-    setPending(true);
-    setDeleteState({ status: 'idle' });
-
-    try {
-      await apiClient.deleteCoach(id);
-      await refreshCoaches();
-      setDeleteState({ status: 'success', message: 'Coach deleted successfully.' });
-      if (editing?.id === id) {
-        setEditing(null);
-      }
-      router.refresh();
-    } catch (error) {
-      console.error('Failed to delete coach:', error);
-      setDeleteState({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'Failed to delete coach',
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="p-6">
-        <p className="text-lg font-semibold">Loading coaches...</p>
-      </div>
-    );
-  }
-
+  if (coaches.status === 'loading') return <Loading />;
+  if (coaches.status === 'failed') return <LoadFailed onRetry={coaches.reload} />;
   return (
-    <div className="space-y-8">
-      <div className="glass-card space-y-4 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">{editing ? 'Update' : 'Create'} coach</p>
-            <h3 className="font-display text-2xl font-semibold text-slate-900">
-              {editing ? `Editing ${editing.name}` : 'Add coach profile'}
-            </h3>
-          </div>
-          {editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(null)}
-              className="rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
-            >
-              Cancel edit
-            </button>
-          ) : null}
+    <>
+      <Toolbar count={shown.length} noun="coaches" search={search} onSearch={setSearch} addLabel="Add a coach" onAdd={() => coaches.open('new')} />
+      {shown.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((coach) => <ItemCard key={coach.id} image={resolveMediaUrl(coach.imageUrl)} title={coach.name} meta={<span dir="auto">{coach.sport}</span>} chip={coach.isActive ? <Chip tone="green">On website</Chip> : <Chip>Hidden</Chip>} onEdit={() => coaches.open(coach)} onDelete={() => coaches.destroy(coach)} disabled={coaches.pending}><p dir="auto" className="mt-2 line-clamp-2 text-sm">{coach.description}</p></ItemCard>)}
         </div>
+      ) : search ? <Empty title="No coach matches your search" /> : <Empty title="No coaches yet" text="Add your team so families know who will train their children." action="Add a coach" onAction={() => coaches.open('new')} />}
+      {coaches.editing && <EditorPanel title={coaches.current ? coaches.current.name : 'Add a coach'} hint="Shown on the Coaches page of the website." onClose={coaches.close}><CoachForm key={coaches.current?.id ?? 'new'} coach={coaches.current} pending={coaches.pending} error={coaches.error} onError={coaches.setError} onSave={coaches.save} /></EditorPanel>}
+    </>
+  );
+}
 
-        <form
-          key={editing ? editing.id : `create-${formKey}`}
-          onSubmit={(event) => handleSubmit(event, Boolean(editing))}
-          className="space-y-4"
-        >
-          <div className="grid gap-4 md:grid-cols-3">
-            <label className="text-sm font-semibold text-slate-600">
-              Name
-              <input
-                name="name"
-                defaultValue={current?.name}
-                className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-                required
-              />
-            </label>
-            <label className="text-sm font-semibold text-slate-600">
-              Sport
-              <input
-                name="sport"
-                defaultValue={current?.sport}
-                placeholder="Basketball"
-                className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-                required
-              />
-            </label>
-            <label className="text-sm font-semibold text-slate-600">
-              Sort order
-              <input
-                type="number"
-                name="order"
-                defaultValue={current?.order ?? 0}
-                className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-              />
-            </label>
-          </div>
-
-          <label className="text-sm font-semibold text-slate-600">
-            Description
-            <textarea
-              name="description"
-              defaultValue={current?.description}
-              rows={4}
-              className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-              required
-            />
-          </label>
-
-          <label className="text-sm font-semibold text-slate-600">
-            Quote (optional)
-            <input
-              name="quote"
-              defaultValue={current?.quote ?? ''}
-              className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-            />
-          </label>
-
-          <label className="text-sm font-semibold text-slate-600">
-            Achievements (one per line)
-            <textarea
-              name="achievements"
-              defaultValue={achievementsDefault}
-              rows={4}
-              className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-            />
-          </label>
-
-          <FileUpload
-            label="Coach image"
-            type="image"
-            currentUrl={resolveMediaUrl(imageUrl)}
-            onUploadComplete={(url) => setImageUrl(url)}
-          />
-
-          <label className="text-sm font-semibold text-slate-600">
-            Visibility
-            <select
-              name="isActive"
-              defaultValue={current?.isActive === false ? 'hidden' : 'visible'}
-              className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2"
-            >
-              <option value="visible">Visible</option>
-              <option value="hidden">Hidden</option>
-            </select>
-          </label>
-
-          {currentState.message ? (
-            <p className={`text-sm ${currentState.status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>
-              {currentState.message}
-            </p>
-          ) : null}
-
-          <SubmitButton label={editing ? 'Save coach' : 'Create coach'} pending={pending} />
-        </form>
+function CoachForm({ coach, pending, error, onError, onSave }: { coach?: CoachItem; pending: boolean; error: string; onError: (text: string) => void; onSave: (payload: unknown) => void }) {
+  const [imageUrl, setImageUrl] = useState(coach?.imageUrl ?? '');
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!imageUrl) { onError('Please add a photo of the coach first.'); return; }
+    const data = new FormData(event.currentTarget); const text = (name: string) => data.get(name)?.toString().trim() || '';
+    onSave({
+      name: text('name'), sport: text('sport'), description: text('description'), quote: text('quote') || (coach ? '' : undefined),
+      achievements: text('achievements').split('\n').map((item) => item.trim()).filter(Boolean),
+      imageUrl, order: Number(data.get('order') || 0), isActive: data.get('isActive') === 'on',
+    });
+  }
+  return (
+    <PanelForm onSubmit={submit} label="Save coach" pending={pending} error={error}>
+      <FileUpload label="Photo" type="image" currentUrl={resolveMediaUrl(imageUrl)} onUploadComplete={setImageUrl} />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Name"><input name="name" dir="auto" defaultValue={coach?.name} className="surface-input" required /></Field>
+        <Field label="Sport"><input name="sport" dir="auto" defaultValue={coach?.sport} placeholder="Basketball" className="surface-input" required /></Field>
       </div>
-
-      <div className="glass-card overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">Coaches</p>
-            <p className="font-display text-xl font-semibold text-slate-900">{coaches.length} total</p>
-          </div>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {coaches.map((coach) => (
-            <div key={coach.id} className="flex flex-wrap items-center gap-4 px-6 py-4">
-              <div className="h-14 w-14 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={resolveMediaUrl(coach.imageUrl)} alt={coach.name} className="h-full w-full object-cover" />
-              </div>
-
-              <div className="flex-1">
-                <p className="font-semibold text-slate-900">{coach.name}</p>
-                <p className="text-xs text-slate-500">
-                  {coach.sport} - {coach.achievements.length} achievement{coach.achievements.length === 1 ? '' : 's'}
-                </p>
-              </div>
-
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                {coach.isActive ? 'Visible' : 'Hidden'}
-              </span>
-              <button
-                className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600"
-                onClick={() => setEditing(coach)}
-              >
-                Edit
-              </button>
-              <button
-                className="rounded-full border border-red-200 px-3 py-1 text-xs font-semibold text-red-500"
-                onClick={() => handleDelete(coach.id)}
-                disabled={pending}
-              >
-                Delete
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {deleteState.message ? (
-          <p className={`px-6 py-3 text-sm ${deleteState.status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>
-            {deleteState.message}
-          </p>
-        ) : null}
-      </div>
-    </div>
+      <Field label="About"><textarea name="description" dir="auto" defaultValue={coach?.description} rows={5} className="surface-input" required /></Field>
+      <Field label="Achievements" hint="One on each line."><textarea name="achievements" dir="auto" defaultValue={coach?.achievements.join('\n')} rows={4} className="surface-input" /></Field>
+      <Field label="Quote (optional)"><input name="quote" dir="auto" defaultValue={coach?.quote ?? ''} className="surface-input" /></Field>
+      <Field label="Place in the list" hint="Lower numbers come first."><input type="number" name="order" defaultValue={coach?.order ?? 0} className="surface-input" /></Field>
+      <Switch name="isActive" label="Show on the website" on={coach?.isActive !== false} />
+    </PanelForm>
   );
 }

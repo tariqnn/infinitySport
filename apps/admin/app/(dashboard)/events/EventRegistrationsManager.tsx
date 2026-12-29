@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Pencil, Plus, RefreshCw, Save, Trash2, Users, X } from 'lucide-react';
+import { useConfirm } from '../../_components/ui';
 import { apiClient } from '../../../lib/apiClient';
 
 type TeamPlayer = {
@@ -37,8 +38,7 @@ type EditForm = {
   players: TeamPlayer[];
 };
 
-const inputClass =
-  'mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-[#003DA5] focus:ring-2 focus:ring-[#003DA5]/15';
+const inputClass = 'surface-input mt-1.5';
 
 function blankPlayer(jerseySize: string): TeamPlayer {
   return { name: '', age: '', jerseySize };
@@ -185,8 +185,9 @@ export function EventRegistrationsManager({
     }
   }
 
+  const confirm = useConfirm();
   async function deleteRegistration(row: EventRegistration) {
-    if (!window.confirm(`Delete ${row.teamName || 'this team'} from ${eventTitle}?`)) return;
+    if (!await confirm({ title: `Delete ${row.teamName || 'this team'}?`, text: `It will be removed from ${eventTitle}. This cannot be undone.` })) return;
     setPending(true);
     setNotice(null);
     try {
@@ -209,18 +210,17 @@ export function EventRegistrationsManager({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="border-b border-slate-200 bg-slate-950 px-5 py-6 text-white sm:px-6">
+      <div className="border-b border-slate-200 px-5 py-5 sm:px-6">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#60D394]">3x3 entries</p>
-            <h3 className="mt-1 font-display text-2xl font-bold">Team registrations</h3>
-            <p className="mt-1 text-sm text-slate-300">Manage teams, complete rosters, divisions, and registration status for {eventTitle}.</p>
+            <h2 className="text-lg font-bold">Teams that registered</h2>
+            
           </div>
           <button
             type="button"
             onClick={() => void loadRows()}
             disabled={loading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold transition hover:bg-white/15 disabled:opacity-50"
+            className="btn-secondary"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>

@@ -1,292 +1,46 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import type { LandingAnnouncement } from '@infinity/types';
-import { useActionToast } from '../../_components/useActionToast';
+import type { FormEvent } from 'react';
 import { apiClient } from '../../../lib/apiClient';
-import { useRouter } from 'next/navigation';
+import { Chip, EditorPanel, Empty, Field, LoadFailed, Loading, PanelForm, RowButtons, Switch, Toolbar } from '../../_components/ui';
+import { useCollection } from '../../_components/useCollection';
 
-interface AnnouncementState {
-  status: 'idle' | 'success' | 'error';
-  message?: string;
-}
-
-const initialState: AnnouncementState = { status: 'idle' };
-
-function SubmitButton({ label, pending }: { label: string; pending: boolean }) {
-  return (
-    <button 
-      type="submit" 
-      className="glow-button inline-flex items-center rounded-2xl px-4 py-2 text-sm font-semibold disabled:opacity-70" 
-      disabled={pending}
-    >
-      {pending ? 'Saving...' : label}
-    </button>
-  );
-}
+type Announcement = { id: string; title: string; body: string; isPinned: boolean; publishedAt: string; imageUrl: string | null };
+const dayOf = (value: string) => value ? new Date(value).toISOString().split('T')[0] : '';
 
 export function AnnouncementsManager() {
-  const [announcements, setAnnouncements] = useState<LandingAnnouncement[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<LandingAnnouncement | null>(null);
-  const [createState, setCreateState] = useState<AnnouncementState>(initialState);
-  const [editState, setEditState] = useState<AnnouncementState>(initialState);
-  const [deleteState, setDeleteState] = useState<AnnouncementState>(initialState);
-  const [pending, setPending] = useState(false);
-  const [imageUrl, setImageUrl] = useState<string>('');
-  const router = useRouter();
-
-  useActionToast(createState);
-  useActionToast(editState);
-  useActionToast(deleteState);
-
-  useEffect(() => {
-    async function loadAnnouncements() {
-      try {
-        const apiAnnouncements = (await apiClient.getAnnouncements()) as any[];
-        // Transform API announcements to LandingAnnouncement format
-        const transformed: LandingAnnouncement[] = apiAnnouncements.map((a: any) => ({
-          id: a.id,
-          title: a.title,
-          message: a.body,
-          isPinned: a.isPinned || false,
-          isActive: true,
-          startDate: a.publishedAt ? new Date(a.publishedAt).toISOString().split('T')[0] : undefined,
-          endDate: undefined,
-          link: '/contact',
-          imageUrl: a.imageUrl || undefined,
-        }));
-        setAnnouncements(transformed);
-      } catch (error) {
-        console.error('Failed to load announcements:', error);
-        setCreateState({ 
-          status: 'error', 
-          message: 'Failed to load announcements. Make sure API server is running.' 
-        });
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadAnnouncements();
-  }, []);
-
-  useEffect(() => {
-    if (editing) {
-      setImageUrl(editing.imageUrl || '');
-    } else {
-      setImageUrl('');
-    }
-  }, [editing]);
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>, isEdit: boolean) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    setPending(true);
-    const stateSetter = isEdit ? setEditState : setCreateState;
-    stateSetter({ status: 'idle' });
-
-    try {
-      const formData = new FormData(form);
-      const startDate = formData.get('startDate')?.toString();
-      const publishedAt = startDate ? new Date(startDate) : new Date();
-
-      const payload = {
-        title: formData.get('title')?.toString() || '',
-        body: formData.get('message')?.toString() || '',
-        imageUrl: imageUrl || null,
-        publishedAt: publishedAt,
-        isPinned: formData.get('isPinned')?.toString() === 'pinned',
-      };
-
-      if (isEdit && editing) {
-        await apiClient.updateAnnouncement(editing.id, payload);
-        stateSetter({ status: 'success', message: 'Announcement updated successfully!' });
-      } else {
-        await apiClient.createAnnouncement(payload);
-        stateSetter({ status: 'success', message: 'Announcement created successfully!' });
-      }
-
-      // Reload announcements
-      const apiAnnouncements = (await apiClient.getAnnouncements()) as any[];
-        const transformed: LandingAnnouncement[] = apiAnnouncements.map((a: any) => ({
-          id: a.id,
-          title: a.title,
-          message: a.body,
-          isPinned: a.isPinned || false,
-          isActive: true,
-          startDate: a.publishedAt ? new Date(a.publishedAt).toISOString().split('T')[0] : undefined,
-          endDate: undefined,
-          link: '/contact',
-          imageUrl: a.imageUrl || undefined,
-        }));
-        setAnnouncements(transformed);
-        setEditing(null);
-        setImageUrl('');
-        form.reset();
-        router.refresh();
-    } catch (error) {
-      console.error('Failed to save announcement:', error);
-      stateSetter({ 
-        status: 'error', 
-        message: error instanceof Error ? error.message : 'Failed to save announcement' 
-      });
-    } finally {
-      setPending(false);
-    }
+  const list = useCollection<Announcement>({
+    noun: 'Announcement', nameOf: (item) => item.title,
+    load: async () => (((await apiClient.getAnnouncements()) as any[]) || []).map((row) => ({ id: row.id, title: row.title || '', body: row.body || '', isPinned: Boolean(row.isPinned), publishedAt: row.publishedAt || '', imageUrl: row.imageUrl || null })),
+    create: (payload) => apiClient.createAnnouncement(payload), update: (id, payload) => apiClient.updateAnnouncement(id, payload), remove: (id) => apiClient.deleteAnnouncement(id),
+  });
+  const item = list.current;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const data = new FormData(event.currentTarget); const date = data.get('startDate')?.toString() || '';
+    // Keep the exact time when the day was not changed.
+    const publishedAt = item && date === dayOf(item.publishedAt) ? new Date(item.publishedAt) : date ? new Date(date) : new Date();
+    list.save({ title: data.get('title')?.toString().trim() || '', body: data.get('message')?.toString().trim() || '', imageUrl: item?.imageUrl ?? null, publishedAt, isPinned: data.get('isPinned') === 'on' });
   }
-
-  async function handleDelete(id: string) {
-    if (!confirm('Are you sure you want to delete this announcement?')) return;
-
-    setPending(true);
-    setDeleteState({ status: 'idle' });
-
-    try {
-      await apiClient.deleteAnnouncement(id);
-      setDeleteState({ status: 'success', message: 'Announcement deleted successfully!' });
-      
-      // Reload announcements
-      const apiAnnouncements = (await apiClient.getAnnouncements()) as any[];
-        const transformed: LandingAnnouncement[] = apiAnnouncements.map((a: any) => ({
-          id: a.id,
-          title: a.title,
-          message: a.body,
-          isPinned: a.isPinned || false,
-          isActive: true,
-          startDate: a.publishedAt ? new Date(a.publishedAt).toISOString().split('T')[0] : undefined,
-          endDate: undefined,
-          link: '/contact',
-          imageUrl: a.imageUrl || undefined,
-        }));
-        setAnnouncements(transformed);
-        router.refresh();
-    } catch (error) {
-      console.error('Failed to delete announcement:', error);
-      setDeleteState({ 
-        status: 'error', 
-        message: error instanceof Error ? error.message : 'Failed to delete announcement' 
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="p-6">
-        <div className="text-center">
-          <p className="text-lg font-semibold">Loading announcements...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const current = editing ?? undefined;
-
+  if (list.status === 'loading') return <Loading />;
+  if (list.status === 'failed') return <LoadFailed onRetry={list.reload} />;
   return (
-    <div className="space-y-8">
-      <div className="glass-card space-y-4 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">{editing ? 'Update' : 'Create'} banner</p>
-            <h3 className="font-display text-2xl font-semibold text-slate-900">
-              {editing ? `Editing ${editing.title}` : 'Add hero announcement'}
-            </h3>
-          </div>
-          {editing ? (
-            <button type="button" onClick={() => {
-              setEditing(null);
-              setImageUrl('');
-            }} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">
-              Cancel edit
-            </button>
-          ) : null}
-        </div>
-        <form onSubmit={(e) => handleSubmit(e, !!editing)} className="space-y-4">
-          <label className="text-sm font-semibold text-slate-600">
-            Title
-            <input name="title" defaultValue={current?.title} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" required />
-          </label>
-          <label className="text-sm font-semibold text-slate-600">
-            Message
-            <textarea name="message" defaultValue={current?.message} rows={3} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-          </label>
-          
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="text-sm font-semibold text-slate-600">
-              Start date
-              <input type="date" name="startDate" defaultValue={current?.startDate ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-            </label>
-            <label className="text-sm font-semibold text-slate-600">
-              End date
-              <input type="date" name="endDate" defaultValue={current?.endDate ?? ''} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-            </label>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="text-sm font-semibold text-slate-600">
-              Link
-              <input name="link" defaultValue={current?.link ?? '/contact'} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2" />
-            </label>
-            <label className="text-sm font-semibold text-slate-600">
-              Pinned state
-              <select name="isPinned" defaultValue={current?.isPinned ? 'pinned' : 'standard'} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2">
-                <option value="pinned">Pinned to hero</option>
-                <option value="standard">Standard</option>
-              </select>
-            </label>
-          </div>
-          <label className="text-sm font-semibold text-slate-600">
-            Visibility
-            <select name="isActive" defaultValue={current?.isActive === false ? 'hidden' : 'visible'} className="mt-1 w-full rounded-2xl border border-slate-200 px-3 py-2">
-              <option value="visible">Visible</option>
-              <option value="hidden">Hidden</option>
-            </select>
-          </label>
-          {(editing ? editState : createState).message ? (
-            <p className={`text-sm ${(editing ? editState : createState).status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>
-              {(editing ? editState : createState).message}
-            </p>
-          ) : null}
-          <SubmitButton label={editing ? 'Save announcement' : 'Publish announcement'} pending={pending} />
-        </form>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        {announcements.map((announcement) => (
-          <div key={announcement.id} className="glass-card space-y-3 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-display text-xl font-semibold text-slate-900">{announcement.title}</p>
-                <p className="text-xs text-slate-500">
-                  {announcement.startDate || 'Now'} - {announcement.endDate || 'Open'}
-                </p>
-              </div>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                {announcement.isActive === false ? 'Hidden' : announcement.isPinned ? 'Pinned' : 'Active'}
-              </span>
-            </div>
-            <p className="text-sm text-slate-600">{announcement.message}</p>
-            <div className="flex gap-3">
-              <button
-                className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600"
-                onClick={() => setEditing(announcement)}
-              >
-                Edit
-              </button>
-              <button 
-                className="rounded-full border border-red-200 px-3 py-1 text-xs font-semibold text-red-500" 
-                onClick={() => handleDelete(announcement.id)}
-                disabled={pending}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {deleteState.message ? (
-        <p className={`text-sm ${deleteState.status === 'success' ? 'text-brand-green-dark' : 'text-red-500'}`}>{deleteState.message}</p>
-      ) : null}
-    </div>
+    <>
+      <Toolbar count={list.items.length} noun="announcements" addLabel="Add an announcement" onAdd={() => list.open('new')} />
+      {list.items.length ? (
+        <ul className="glass-card divide-y divide-[var(--border-muted)]">
+          {list.items.map((row) => <li key={row.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 p-5"><div className="min-w-0 flex-1 basis-72"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 dir="auto" className="font-bold">{row.title}</h3>{row.isPinned && <Chip tone="blue">Pinned</Chip>}</div><p dir="auto" className="mt-1 max-w-3xl text-sm">{row.body}</p><p className="mt-2 text-xs text-[var(--text-muted)]">{row.publishedAt && new Date(row.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div><RowButtons name={row.title} onEdit={() => list.open(row)} onDelete={() => list.destroy(row)} disabled={list.pending} /></li>)}
+        </ul>
+      ) : <Empty title="No announcements yet" text="Share news with everyone who opens the website." action="Add an announcement" onAction={() => list.open('new')} />}
+      {list.editing && (
+        <EditorPanel title={item ? 'Edit announcement' : 'Add an announcement'} hint="Shown on the website only. It does not send a phone notification." onClose={list.close}>
+          <PanelForm onSubmit={submit} label="Save announcement" pending={list.pending} error={list.error}>
+            <Field label="Title"><input name="title" dir="auto" defaultValue={item?.title} className="surface-input" required /></Field>
+            <Field label="Message"><textarea name="message" dir="auto" defaultValue={item?.body} rows={5} className="surface-input" required /></Field>
+            <Field label="Date" hint="Leave empty to use today."><input type="date" name="startDate" defaultValue={item ? dayOf(item.publishedAt) : ''} className="surface-input" /></Field>
+            <Switch name="isPinned" label="Pin it" hint="Marks it as important on the website." on={item?.isPinned} />
+          </PanelForm>
+        </EditorPanel>
+      )}
+    </>
   );
 }

@@ -1,180 +1,56 @@
-"use client";
+'use client';
 
-import { useCallback, useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import {
-  Home,
-  LayoutDashboard,
-  Layers3,
-  CalendarRange,
-  Gift,
-  Megaphone,
-  Footprints,
-  Settings,
-  Calendar,
-  CalendarClock,
-  FileText,
-  Users,
-  KeyRound,
-  ExternalLink,
-  X,
-} from 'lucide-react';
 import Image from 'next/image';
+import { usePathname, useRouter } from 'next/navigation';
+import { ExternalLink, LogOut } from 'lucide-react';
 import clsx from 'clsx';
 import { prefetchAdminRouteData } from '../../lib/apiClient';
+import { isActive, NAV, WEBSITE } from './nav';
 
-const navGroups = [
-  {
-    label: 'Main',
-    items: [{ href: '/', label: 'Dashboard', icon: Home }],
-  },
-  {
-    label: 'Website Content',
-    items: [
-      { href: '/landing-content', label: 'Landing Content', icon: LayoutDashboard, hint: 'Overview of all sections' },
-      { href: '/hero', label: 'Hero Banner', icon: Layers3, hint: 'Main headline & video' },
-      { href: '/coaches', label: 'Coaches', icon: Users, hint: 'Coach profiles shown on site' },
-      { href: '/packages', label: 'Programs & Prices', icon: FileText, hint: 'Sports programs on landing' },
-      { href: '/offers', label: 'Offers', icon: Gift, hint: 'Seasonal promotions' },
-      { href: '/events', label: 'Events', icon: CalendarRange, hint: 'Upcoming events' },
-    ],
-  },
-  {
-    label: 'Bookings',
-    items: [
-      { href: '/bookings', label: 'Bookings', icon: Calendar },
-      { href: '/booking-availability', label: 'Availability', icon: CalendarClock },
-    ],
-  },
-  {
-    label: 'More',
-    items: [
-      { href: '/announcements', label: 'Announcements', icon: Megaphone, hint: 'Top banner alerts' },
-      { href: '/facilities', label: 'Facilities', icon: Footprints },
-      { href: '/footer', label: 'Footer & Contact', icon: Settings },
-    ],
-  },
-  {
-    label: 'Management',
-    items: [
-      { href: '/users', label: 'Users & Access', icon: KeyRound },
-      { href: '/portal-link', label: 'Staff Portal', icon: ExternalLink },
-    ],
-  },
-];
-
-export function AdminSidebar({
-  variant = "desktop",
-  onNavigate,
-}: {
-  variant?: "desktop" | "mobile";
-  onNavigate?: () => void;
-}) {
-  const pathname = usePathname();
+export function useSignOut() {
   const router = useRouter();
-  const isDesktop = variant === "desktop";
-  const navHrefs = useMemo(
-    () => navGroups.flatMap((group) => group.items.map((item) => item.href)),
-    [],
-  );
+  return async () => { await fetch('/api/auth/logout', { method: 'POST', cache: 'no-store' }).catch(() => undefined); router.replace('/login'); router.refresh(); };
+}
 
-  const prefetchItem = useCallback(
-    (href: string) => {
-      router.prefetch(href);
-      void prefetchAdminRouteData(href);
-    },
-    [router],
-  );
+export function Brand() {
+  return <Link href="/" className="flex items-center gap-1 rounded-xl"><Image src="/infinity-logo.png" alt="" width={60} height={40} className="-my-3 -ml-3 h-16 w-20 shrink-0 object-contain" /><span className="leading-tight"><span className="block font-display text-[15px] font-bold">Infinity Sports</span><span className="block text-xs text-[var(--text-muted)]">Admin</span></span></Link>;
+}
 
-  useEffect(() => {
-    const timeouts: number[] = [];
-    const bootstrap = window.setTimeout(() => {
-      navHrefs
-        .filter((href) => href !== pathname)
-        .forEach((href, index) => {
-          const timer = window.setTimeout(() => prefetchItem(href), 120 * index);
-          timeouts.push(timer);
-        });
-    }, 150);
-
-    return () => {
-      window.clearTimeout(bootstrap);
-      timeouts.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, [navHrefs, pathname, prefetchItem]);
-
+export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname(); const signOut = useSignOut();
+  const row = 'flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors max-lg:min-h-12 max-lg:text-base';
   return (
-    <aside
-      className={clsx(
-        "w-[280px] shrink-0 flex-col border-r border-[#13274f] bg-[#050b1f] text-slate-100",
-        isDesktop ? "hidden lg:flex" : "flex"
-      )}
-      style={{ minHeight: isDesktop ? '100vh' : undefined }}
-    >
-      <div className="flex h-[80px] items-center justify-between border-b border-[#13274f] px-5">
-        <div className="flex items-center gap-3">
-          <Image src="/infinity-logo.png" alt="" width={60} height={40} className="h-10 w-12 shrink-0 rounded-lg bg-white object-contain p-1" />
-          <div className="min-w-0">
-            <p className="truncate text-lg font-bold text-white">Infinity Sports</p>
-            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-300">Admin</p>
-          </div>
-        </div>
-        {!isDesktop && onNavigate && (
-          <button
-            type="button"
-            onClick={onNavigate}
-            className="rounded-xl border border-white/20 p-2 text-white hover:bg-white/10"
-            aria-label="Close menu"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        )}
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-3 py-5">
-        {navGroups.map((group) => (
-          <div key={group.label} className="mb-5">
-            <p className="mb-2 px-3 text-xs font-bold uppercase tracking-[0.12em] text-slate-400">
-              {group.label}
-            </p>
-            <ul className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      prefetch
-                      onClick={() => onNavigate?.()}
-                      onMouseEnter={() => prefetchItem(item.href)}
-                      onFocus={() => prefetchItem(item.href)}
-                      className={clsx(
-                        'group flex items-center gap-3.5 rounded-xl px-4 py-3 text-base font-medium transition',
-                        active
-                          ? 'bg-[#1e63ff] text-white shadow-[0_8px_18px_rgba(30,99,255,0.35)]'
-                          : 'text-slate-200 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <span
-                        className={clsx(
-                          'flex h-6 w-6 shrink-0 items-center justify-center transition',
-                          active ? 'text-white' : 'text-slate-300 group-hover:text-white'
-                        )}
-                      >
-                        <Icon className="h-5 w-5" strokeWidth={2.25} />
-                      </span>
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                  </li>
-                );
+    <>
+      <nav aria-label="Main menu" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        {NAV.map((group) => (
+          <div key={group.label ?? 'home'}>
+            {group.label && <p className="mb-1 px-3 text-xs font-semibold text-slate-500">{group.label}</p>}
+            <ul className="space-y-0.5">
+              {group.items.map(({ href, label, icon: Icon }) => {
+                const active = isActive(pathname, href);
+                return <li key={href}><Link href={href} prefetch aria-current={active ? 'page' : undefined} onClick={onNavigate} onMouseEnter={() => void prefetchAdminRouteData(href)} className={clsx(row, active ? 'bg-[var(--primary-light)] font-semibold text-[var(--primary)]' : 'text-slate-700 hover:bg-slate-200/50 hover:text-slate-950')}><Icon className={clsx('h-[18px] w-[18px] shrink-0', !active && 'text-slate-500')} />{label}</Link></li>;
               })}
             </ul>
           </div>
         ))}
       </nav>
-
-    </aside>
+      <div className="space-y-0.5 border-t border-[var(--border-muted)] p-3">
+        <a href={WEBSITE} target="_blank" rel="noreferrer" className={clsx(row, 'text-slate-700 hover:bg-slate-200/50')}><ExternalLink className="h-[18px] w-[18px] text-slate-500" />View website</a>
+        <button type="button" onClick={signOut} className={clsx(row, 'text-slate-700 hover:bg-slate-200/50')}><LogOut className="h-[18px] w-[18px] text-slate-500" />Sign out</button>
+      </div>
+    </>
   );
+}
+
+export function AdminSidebar() {
+  const pathname = usePathname(); const router = useRouter();
+  // Pages open at once because they load quietly after the first one.
+  useEffect(() => {
+    const timers = NAV.flatMap((group) => group.items).filter((item) => item.href !== pathname).map((item, index) => window.setTimeout(() => { router.prefetch(item.href); void prefetchAdminRouteData(item.href); }, 400 + 150 * index));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-[var(--border-muted)] bg-[#fafbfc] lg:flex"><div className="flex h-16 shrink-0 items-center px-5"><Brand /></div><NavLinks /></aside>;
 }

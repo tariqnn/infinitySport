@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useActionState } from 'react';
+import { startTransition, useState, useEffect, useActionState, type FormEvent } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useActionToast } from '../../_components/useActionToast';
+import { EditorPanel, Empty, Field, LoadFailed, Loading, PanelForm, Toolbar, useConfirm, useOpenNew } from '../../_components/ui';
 import {
   listBlockedSlotsAction,
   updateBlockedSlotAction,
@@ -43,15 +45,17 @@ type EditClub = { label: string; courtType: string; time: string; daysOfWeek: st
 export function BookingAvailabilityManager() {
   const [slots, setSlots] = useState<BlockedSlot[]>([]);
   const [loading, setLoading] = useState(true);
+  const confirm = useConfirm();
+  useOpenNew(() => setShowAddClub(true), !loading);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAddClub, setShowAddClub] = useState(false);
   const [showAddSlot, setShowAddSlot] = useState(false);
   const [editingClub, setEditingClub] = useState<EditClub>(null);
 
   const [state, action] = useActionState(updateBlockedSlotAction, initialState);
-  const [createClubState, createClubAction] = useActionState(createClubBookingAction, initialState);
-  const [updateClubState, updateClubAction] = useActionState(updateClubBookingAction, initialState);
-  const [createSlotState, createSlotAction] = useActionState(createSingleSlotAction, initialState);
+  const [createClubState, createClubAction, createClubPending] = useActionState(createClubBookingAction, initialState);
+  const [updateClubState, updateClubAction, updateClubPending] = useActionState(updateClubBookingAction, initialState);
+  const [createSlotState, createSlotAction, createSlotPending] = useActionState(createSingleSlotAction, initialState);
   const [deleteSlotState, deleteSlotAction] = useActionState(deleteBlockedSlotAction, initialState);
   const [deleteClubState, deleteClubAction] = useActionState(deleteClubBookingByLabelAction, initialState);
 
@@ -68,37 +72,36 @@ export function BookingAvailabilityManager() {
 
   useEffect(() => {
     if (state.status === 'success') load();
-  }, [state.status]);
+  }, [state]);
   useEffect(() => {
     if (createClubState.status === 'success') {
       load();
       setShowAddClub(false);
       setEditingClub(null);
     }
-  }, [createClubState.status]);
+  }, [createClubState]);
   useEffect(() => {
     if (updateClubState.status === 'success') {
       load();
       setShowAddClub(false);
       setEditingClub(null);
     }
-  }, [updateClubState.status]);
+  }, [updateClubState]);
   useEffect(() => {
     if (createSlotState.status === 'success') {
       load();
       setShowAddSlot(false);
     }
-  }, [createSlotState.status]);
+  }, [createSlotState]);
   useEffect(() => {
     if (deleteSlotState.status === 'success' || deleteClubState.status === 'success') {
       load();
       setEditingClub(null);
     }
-  }, [deleteSlotState.status, deleteClubState.status]);
+  }, [deleteSlotState, deleteClubState]);
 
   async function load() {
     try {
-      setLoading(true);
       setLoadError(null);
       const data = await listBlockedSlotsAction();
       const list = Array.isArray(data) ? data : [];
@@ -132,9 +135,9 @@ export function BookingAvailabilityManager() {
   };
 
   const formatDateRange = (start: string | null, end: string | null) => {
-    if (!start && !end) return '—';
-    const s = start ? new Date(start).toLocaleDateString() : '…';
-    const e = end ? new Date(end).toLocaleDateString() : '…';
+    if (!start && !end) return 'Every week';
+    const s = start ? new Date(start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '…';
+    const e = end ? new Date(end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '…';
     if (start && end && start.slice(0, 10) === end.slice(0, 10)) return s;
     return `${s} – ${e}`;
   };
@@ -147,22 +150,8 @@ export function BookingAvailabilityManager() {
     return acc;
   }, {});
 
-  const isEditingThisLabel = editingClub?.label != null;
-
-  if (loading) {
-    return <div className="glass-card py-8 text-center text-[var(--text-muted)]">Loading…</div>;
-  }
-
-  if (loadError && slots.length === 0) {
-    return (
-      <div className="glass-card p-8 text-center">
-        <p className="text-[var(--text-muted)]">{loadError}</p>
-        <button type="button" onClick={load} className="btn-primary mt-4">
-          Retry
-        </button>
-      </div>
-    );
-  }
+  if (loading) return <Loading />;
+  if (loadError && slots.length === 0) return <LoadFailed onRetry={load} />;
 
   const clubFormDefault = editingClub
     ? {
@@ -175,296 +164,70 @@ export function BookingAvailabilityManager() {
       }
     : { label: '', courtType: COURT_TYPES[0], time: TIME_OPTIONS[0], daysOfWeek: [] as string[], startDate: '', endDate: '' };
 
+  const send = (action: (data: FormData) => void) => (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget); startTransition(() => action(data)); };
+  const post = (action: (data: FormData) => void, values: Record<string, string>) => { const data = new FormData(); Object.entries(values).forEach(([key, value]) => data.set(key, value)); startTransition(() => action(data)); };
+  const dayName = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
+  const courts = COURT_TYPES.map((court) => <option key={court} value={court}>{court}</option>);
+  const times = TIME_OPTIONS.map((time) => <option key={time} value={time}>{formatTime(time)}</option>);
+  const closeClub = () => { setShowAddClub(false); setEditingClub(null); };
+  const clubState = editingClub ? updateClubState : createClubState;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => { setShowAddClub(true); setShowAddSlot(false); setEditingClub(null); }}
-          className="btn-primary"
-        >
-          Add Club Booking
-        </button>
-        <button
-          type="button"
-          onClick={() => { setShowAddSlot(true); setShowAddClub(false); setEditingClub(null); }}
-          className="rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card)] px-4 py-2 text-sm font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-card-muted)]"
-        >
-          Add Single Slot
-        </button>
-      </div>
-
-      {(showAddClub || isEditingThisLabel) && (
-        <div className="glass-card p-6">
-          <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">
-            {editingClub ? 'Edit Club Booking' : 'Add Club Booking'}
-          </h3>
-          {editingClub && (
-            <p className="mb-4 text-sm text-[var(--text-muted)]">
-              Editing will replace all slots for this club. Submit to save changes.
-            </p>
-          )}
-          <form
-            action={editingClub ? updateClubAction : createClubAction}
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {editingClub && (
-              <input type="hidden" name="editPreviousLabel" value={editingClub.label} />
-            )}
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Club name (label)</label>
-              <input
-                type="text"
-                name="label"
-                required
-                defaultValue={clubFormDefault.label}
-                placeholder="e.g. Warriors Training"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Court type</label>
-              <select
-                name="courtType"
-                defaultValue={clubFormDefault.courtType}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              >
-                {COURT_TYPES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Time</label>
-              <select
-                name="time"
-                defaultValue={clubFormDefault.time}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              >
-                {TIME_OPTIONS.map((t) => (
-                  <option key={t} value={t}>{formatTime(t)}</option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Days of week</label>
-              <div className="flex flex-wrap gap-2">
-                {DAYS_OF_WEEK.map((d) => (
-                  <label key={d} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                    <input
-                      type="checkbox"
-                      name="daysOfWeek"
-                      value={d}
-                      defaultChecked={clubFormDefault.daysOfWeek.includes(d)}
-                      className="rounded border-slate-300"
-                    />
-                    <span className="text-sm text-slate-700">{d}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Start date (optional)</label>
-              <input
-                type="date"
-                name="startDate"
-                defaultValue={clubFormDefault.startDate}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">End date (optional)</label>
-              <input
-                type="date"
-                name="endDate"
-                defaultValue={clubFormDefault.endDate}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              />
-            </div>
-            <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
-              <button
-                type="submit"
-                className="btn-primary"
-              >
-                {editingClub ? 'Save changes' : 'Create club booking'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setShowAddClub(false); setEditingClub(null); }}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+    <>
+      <Toolbar count={slots.length} noun="blocked hours" addLabel="Block a weekly time" onAdd={() => setShowAddClub(true)}>
+        <button type="button" onClick={() => setShowAddSlot(true)} className="btn-secondary max-sm:order-last max-sm:w-full">Block one date</button>
+      </Toolbar>
+      {!slots.length ? <Empty title="Nothing is blocked" text="Every hour is open for public booking. Block the times your clubs and teams use." action="Block a weekly time" onAction={() => setShowAddClub(true)} /> : (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {Object.entries(grouped).map(([label, group]) => {
+            const first = group[0]; const name = label || 'Single dates';
+            // The edit form holds one court and one time, so a club with several is changed hour by hour.
+            const simple = Boolean(label) && group.every((slot) => slot.courtType === first.courtType && slot.time === first.time);
+            return (
+              <section key={label || 'none'} className="glass-card">
+                <header className="flex items-start justify-between gap-3 p-5 pb-3"><div className="min-w-0"><h2 dir="auto" className="font-bold">{name}</h2>{simple && <p className="text-sm text-[var(--text-muted)]">{first.courtType}, {formatTime(first.time)}</p>}</div>
+                  {label && <div className="-mr-2 -mt-1.5 flex shrink-0 gap-1">{simple && <button type="button" aria-label={`Edit ${name}`} className="btn-quiet" onClick={() => setEditingClub({ label, courtType: first.courtType, time: first.time, daysOfWeek: group.map((slot) => slot.dayOfWeek), startDate: first.startDate?.slice(0, 10) ?? '', endDate: first.endDate?.slice(0, 10) ?? '' })}>Edit</button>}<button type="button" aria-label={`Delete ${name}`} title="Delete" className="icon-btn hover:!bg-red-50 hover:!text-red-600" onClick={async () => { if (await confirm({ title: `Delete “${name}”?`, text: `All ${group.length} blocked hours open for public booking.` })) post(deleteClubAction, { label }); }}><Trash2 className="h-4 w-4" /></button></div>}
+                </header>
+                <ul className="divide-y divide-[var(--border-muted)] border-t border-[var(--border-muted)]">
+                  {group.map((slot) => (
+                    <li key={slot.id} className="flex items-center gap-3 px-5 py-2.5">
+                      <div className="min-w-0 flex-1 text-sm"><p className="font-semibold">{dayName(slot.dayOfWeek)}{!simple && `, ${formatTime(slot.time)}`}</p><p className="text-[var(--text-muted)]">{[!simple && slot.courtType, formatDateRange(slot.startDate, slot.endDate)].filter(Boolean).join(' · ')}</p></div>
+                      <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">{slot.isBlocked ? 'Blocked' : 'Open'}<input type="checkbox" role="switch" aria-label={`Block ${name} on ${dayName(slot.dayOfWeek)}`} checked={slot.isBlocked} onChange={() => { setSlots((rows) => rows.map((row) => row.id === slot.id ? { ...row, isBlocked: !slot.isBlocked } : row)); post(action, { id: slot.id, isBlocked: slot.isBlocked ? 'false' : 'true' }); }} className="switch" /></label>
+                      <button type="button" aria-label={`Delete ${dayName(slot.dayOfWeek)} from ${name}`} title="Delete" className="icon-btn hover:!bg-red-50 hover:!text-red-600" onClick={async () => { if (await confirm({ title: `Delete ${dayName(slot.dayOfWeek)}, ${formatTime(slot.time)}?`, text: 'This hour opens for public booking.' })) post(deleteSlotAction, { id: slot.id }); }}><Trash2 className="h-4 w-4" /></button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
 
-      {showAddSlot && !isEditingThisLabel && (
-        <div className="glass-card p-6">
-          <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">Add Single Blocked Slot (by date)</h3>
-          <form action={createSlotAction} className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Date</label>
-              <input
-                type="date"
-                name="slotDate"
-                required
-                min={new Date().toISOString().slice(0, 10)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800"
-              />
+      {(showAddClub || editingClub) && (
+        <EditorPanel title={editingClub ? editingClub.label : 'Block a weekly time'} hint="For clubs, teams and training that repeat." onClose={closeClub}>
+          <PanelForm onSubmit={send(editingClub ? updateClubAction : createClubAction)} label={editingClub ? 'Save changes' : 'Block this time'} pending={createClubPending || updateClubPending} error={clubState.status === 'error' ? clubState.message : undefined}>
+            {editingClub && <input type="hidden" name="editPreviousLabel" value={editingClub.label} />}
+            <Field label="Club or team"><input name="label" dir="auto" required defaultValue={clubFormDefault.label} placeholder="Warriors training" className="surface-input" /></Field>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Court"><select name="courtType" defaultValue={clubFormDefault.courtType} className="surface-input">{courts}</select></Field>
+              <Field label="Hour"><select name="time" defaultValue={clubFormDefault.time} className="surface-input">{times}</select></Field>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Court type</label>
-              <select name="courtType" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800">
-                {COURT_TYPES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+            <fieldset><legend className="text-sm font-semibold">Days</legend><div className="mt-1.5 flex flex-wrap gap-2">{DAYS_OF_WEEK.map((day) => <label key={day} className="day"><input type="checkbox" name="daysOfWeek" value={day} defaultChecked={clubFormDefault.daysOfWeek.includes(day)} className="sr-only" />{dayName(day)}</label>)}</div></fieldset>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="From (optional)"><input type="date" name="startDate" defaultValue={clubFormDefault.startDate} className="surface-input" /></Field>
+              <Field label="Until (optional)"><input type="date" name="endDate" defaultValue={clubFormDefault.endDate} className="surface-input" /></Field>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Time</label>
-              <select name="time" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800">
-                {TIME_OPTIONS.map((t) => (
-                  <option key={t} value={t}>{formatTime(t)}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex gap-2 sm:col-span-3">
-              <button type="submit" className="btn-primary">
-                Add slot
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAddSlot(false)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
+          </PanelForm>
+        </EditorPanel>
       )}
-
-      <div className="glass-card overflow-hidden">
-        <p className="border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-6 py-4 text-sm text-[var(--text-muted)]">
-          Recurring blocked slots (e.g. club bookings, team training). Toggle to <strong>Free</strong> to allow public booking. Use <strong>Edit</strong> / <strong>Delete</strong> for club bookings grouped by label.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)]">
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Label</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Day</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Court</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Time</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Date range</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Status</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slots.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center text-[var(--text-muted)]">
-                    No blocked slots yet. Use <strong>Add Club Booking</strong> or <strong>Add Single Slot</strong> above to add slots. You can also run <code className="rounded bg-[var(--bg-card-muted)] px-1.5 py-0.5 text-sm text-[var(--text-primary)]">npm run prisma:seed-blocked-slots</code> to seed default slots.
-                  </td>
-                </tr>
-              ) : (
-              Object.entries(grouped).map(([labelKey, groupSlots]) => {
-                const labelDisplay = labelKey || '—';
-                const hasLabel = !!labelKey;
-                return (
-                  <React.Fragment key={labelKey || 'no-label'}>
-                    {groupSlots.map((slot, idx) => (
-                      <tr key={slot.id} className="border-b border-slate-100 hover:bg-slate-50/50">
-                        {idx === 0 ? (
-                          <td
-                            rowSpan={groupSlots.length}
-                            className="border-r border-slate-100 px-6 py-3 align-top text-sm font-medium text-slate-800"
-                          >
-                            {labelDisplay}
-                            {hasLabel && (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setEditingClub({
-                                      label: slot.label!,
-                                      courtType: slot.courtType,
-                                      time: slot.time,
-                                      daysOfWeek: groupSlots.map((s) => s.dayOfWeek),
-                                      startDate: slot.startDate ?? '',
-                                      endDate: slot.endDate ?? '',
-                                    })
-                                  }
-                                  className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-300"
-                                >
-                                  Edit club
-                                </button>
-                                <form action={deleteClubAction} className="inline">
-                                  <input type="hidden" name="label" value={slot.label!} />
-                                  <button
-                                    type="submit"
-                                    className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-200"
-                                  >
-                                    Delete club
-                                  </button>
-                                </form>
-                              </div>
-                            )}
-                          </td>
-                        ) : null}
-                        <td className="px-6 py-3 text-sm font-medium text-slate-800">{slot.dayOfWeek}</td>
-                        <td className="px-6 py-3 text-sm text-slate-700">{slot.courtType}</td>
-                        <td className="px-6 py-3 text-sm text-slate-700">{formatTime(slot.time)}</td>
-                        <td className="px-6 py-3 text-sm text-slate-600">
-                          {formatDateRange(slot.startDate, slot.endDate)}
-                        </td>
-                        <td className="px-6 py-3">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                              slot.isBlocked ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'
-                            }`}
-                          >
-                            {slot.isBlocked ? 'Blocked' : 'Free'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3 text-right">
-                          <div className="flex flex-wrap justify-end gap-1">
-                            <form action={action} className="inline">
-                              <input type="hidden" name="id" value={slot.id} />
-                              <input type="hidden" name="isBlocked" value={slot.isBlocked ? 'false' : 'true'} />
-                              <button
-                                type="submit"
-                                className={`rounded-lg px-2 py-1 text-xs font-semibold transition ${
-                                  slot.isBlocked ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-amber-600 text-white hover:bg-amber-700'
-                                }`}
-                              >
-                                {slot.isBlocked ? 'Set free' : 'Set blocked'}
-                              </button>
-                            </form>
-                            <form action={deleteSlotAction} className="inline">
-                              <input type="hidden" name="id" value={slot.id} />
-                              <button
-                                type="submit"
-                                className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-300"
-                              >
-                                Delete slot
-                              </button>
-                            </form>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </React.Fragment>
-                );
-              })
-              ) }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      {showAddSlot && (
+        <EditorPanel title="Block one date" hint="For a single hour on a single day." onClose={() => setShowAddSlot(false)}>
+          <PanelForm onSubmit={send(createSlotAction)} label="Block this hour" pending={createSlotPending} error={createSlotState.status === 'error' ? createSlotState.message : undefined}>
+            <Field label="Date"><input type="date" name="slotDate" required min={new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)} className="surface-input" /></Field>
+            <div className="grid gap-5 sm:grid-cols-2"><Field label="Court"><select name="courtType" className="surface-input">{courts}</select></Field><Field label="Hour"><select name="time" className="surface-input">{times}</select></Field></div>
+          </PanelForm>
+        </EditorPanel>
+      )}
+    </>
   );
 }

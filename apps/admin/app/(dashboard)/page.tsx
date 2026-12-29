@@ -1,213 +1,99 @@
 import Link from 'next/link';
-import { getLandingContent } from '@infinity/mock-api';
-import { ArrowUpRight, CalendarRange, FileText, Gift, Layers3, Megaphone, Users, Calendar } from 'lucide-react';
-import { StatCard } from '../_components/StatCard';
+import type { ReactNode } from 'react';
+import { ArrowRight, Building2, CalendarDays, ChevronRight, Dumbbell, Gift, Megaphone, MonitorPlay, Phone, Users, type LucideIcon } from 'lucide-react';
+import { Chip } from '../_components/ui';
 import { prisma } from '../../lib/db';
+import { listAcademyEvents } from '../../lib/academyEventsFirestore';
 
-export default async function DashboardPage() {
-  const content = await getLandingContent();
-  let coachesLive = 0;
-  let coachesTotal = 0;
-  let programsLive = 0;
-  let programsTotal = 0;
-  let programsPreview: Array<{ id: string; name: string; sportType: string }> = [];
-  try {
-    const [liveCount, totalCount, packageLiveCount, packageTotalCount, packagePreview] = await Promise.all([
-      prisma.landingCoach.count({ where: { isActive: true } }),
-      prisma.landingCoach.count(),
-      prisma.package.count({ where: { isActive: true } }),
-      prisma.package.count(),
-      prisma.package.findMany({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        take: 5,
-        select: { id: true, name: true, sportType: true },
-      }),
-    ]);
-    coachesLive = liveCount;
-    coachesTotal = totalCount;
-    programsLive = packageLiveCount;
-    programsTotal = packageTotalCount;
-    programsPreview = packagePreview;
-  } catch (error) {
-    console.error('[admin] failed to load dashboard data:', error);
-  }
+// Always today's numbers, never the ones from when the site was built.
+export const dynamic = 'force-dynamic';
 
-  const stats = [
-    { label: 'Programs live', value: String(programsLive), delta: `${programsTotal} total`, accent: 'blue' as const },
-    { label: 'Coaches live', value: String(coachesLive), delta: `${coachesTotal} total`, accent: 'blue' as const },
-    { label: 'Offers & plans', value: String(content.offers.filter((o) => o.isActive !== false).length), delta: 'on website', accent: 'teal' as const },
-    { label: 'Upcoming events', value: String(content.events.filter((e) => e.isActive !== false).length), delta: 'next 90 days', accent: 'green' as const },
-  ];
+const AMMAN = 3 * 60 * 60 * 1000; // Jordan stays on UTC+3 all year.
+const time = (date: Date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Amman' });
+const day = (date: Date) => date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Amman' });
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-  const quickActions = [
+/** One part failing must not take the page down, and must not look like a zero. */
+async function safe<T>(work: () => Promise<T>): Promise<T | null> {
+  try { return await work(); } catch (error) { console.error('[admin] home data failed:', error); return null; }
+}
+
+export default async function HomePage() {
+  const now = new Date();
+  const dayStart = new Date(Math.floor((now.getTime() + AMMAN) / 86_400_000) * 86_400_000 - AMMAN);
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+  const [pending, today, entries, hero, programs, coaches, coachesLive, offers, news, facilities, events] = await Promise.all([
+    safe(() => prisma.booking.findMany({ where: { status: 'PENDING', endTime: { gte: now } }, orderBy: { startTime: 'asc' }, take: 6, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true } })),
+    safe(() => prisma.booking.findMany({ where: { status: { not: 'CANCELLED' }, startTime: { gte: dayStart, lt: dayEnd } }, orderBy: { startTime: 'asc' }, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true, status: true } })),
+    safe(() => prisma.competitionRegistration.count({ where: { status: 'NEW' } })),
+    safe(() => prisma.heroSection.findFirst({ select: { title: true } })),
+    safe(() => prisma.package.count({ where: { isActive: true } })),
+    safe(() => prisma.landingCoach.findMany({ where: { isActive: true }, orderBy: { order: 'asc' }, take: 5, select: { id: true, imageUrl: true } })),
+    safe(() => prisma.landingCoach.count({ where: { isActive: true } })),
+    safe(() => prisma.offer.count()),
+    safe(() => prisma.announcement.count()),
+    safe(() => prisma.facilityHighlight.count()),
+    safe(() => listAcademyEvents()),
+  ]);
+  const pendingTotal = pending === null ? null : pending.length < 6 ? pending.length : await safe(() => prisma.booking.count({ where: { status: 'PENDING', endTime: { gte: now } } }));
+  const coming = events?.filter((event) => event.published && event.startAt && (event.endAt ?? event.startAt) >= now).sort((a, b) => a.startAt!.getTime() - b.startAt!.getTime());
+  const drafts = events?.filter((event) => !event.published).length ?? 0;
+  const hour = new Date(now.getTime() + AMMAN).getUTCHours();
+  const show = (value: number | null | undefined, text: (n: number) => string) => value == null ? 'Could not load' : text(value);
+
+  const tiles: { href: string; title: string; detail: string; icon: LucideIcon; extra?: ReactNode }[] = [
+    { href: '/hero', title: 'Main banner', detail: hero === null ? 'Standard text and video' : hero.title, icon: MonitorPlay },
+    { href: '/packages', title: 'Programs & prices', detail: show(programs, (n) => `${count(n, 'program')} open`), icon: Dumbbell },
     {
-      title: 'Programs & Prices',
-      description: 'Add, edit, or remove the sports programs and prices shown on the website.',
-      href: '/packages',
-      icon: FileText,
-      color: 'bg-blue-50 text-blue-600',
+      href: '/coaches', title: 'Coaches', detail: show(coachesLive, (n) => `${count(n, 'coach', 'coaches')} on the website`), icon: Users,
+      // eslint-disable-next-line @next/next/no-img-element
+      extra: coaches?.length ? <span className="flex -space-x-2">{coaches.map((coach) => <img key={coach.id} src={coach.imageUrl} alt="" className="h-8 w-8 rounded-full border-2 border-white bg-slate-100 object-cover object-top" />)}</span> : undefined,
     },
-    {
-      title: 'Hero Banner',
-      description: 'Change the main headline, subtitle, and background video visitors see first.',
-      href: '/hero',
-      icon: Layers3,
-      color: 'bg-purple-50 text-purple-600',
-    },
-    {
-      title: 'Coaches',
-      description: 'Update coach names, photos, and bios shown on the website.',
-      href: '/coaches',
-      icon: Users,
-      color: 'bg-green-50 text-green-600',
-    },
-    {
-      title: 'Events',
-      description: 'Add or update upcoming events and sessions displayed on the website.',
-      href: '/events',
-      icon: CalendarRange,
-      color: 'bg-amber-50 text-amber-600',
-    },
-    {
-      title: 'Offers',
-      description: 'Manage membership plans and seasonal promotions.',
-      href: '/offers',
-      icon: Gift,
-      color: 'bg-teal-50 text-teal-600',
-    },
-    {
-      title: 'Announcements',
-      description: 'Create or remove banner alerts shown at the top of the website.',
-      href: '/announcements',
-      icon: Megaphone,
-      color: 'bg-rose-50 text-rose-600',
-    },
+    { href: '/events', title: 'Events', detail: show(coming?.length, (n) => `${count(n, 'upcoming event')}${drafts ? `, ${count(drafts, 'draft')}` : ''}`), icon: CalendarDays },
+    { href: '/offers', title: 'Offers', detail: show(offers, (n) => count(n, 'plan')), icon: Gift },
+    { href: '/announcements', title: 'Announcements', detail: show(news, (n) => count(n, 'announcement')), icon: Megaphone },
+    { href: '/facilities', title: 'Facilities', detail: show(facilities, (n) => count(n, 'facility', 'facilities')), icon: Building2 },
+    { href: '/footer', title: 'Contact details', detail: 'Phone, address and social links', icon: Phone },
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Welcome */}
-      <section className="glass-card relative overflow-hidden p-7 sm:p-8">
-        <div className="space-y-4">
-          <h1 className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
-            Welcome to Admin
-          </h1>
-          <p className="max-w-2xl text-base leading-relaxed text-[var(--text-muted)]">
-            Use this panel to manage your website content. Any changes you save here will automatically appear on the live website.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Link href="/packages" className="btn-primary inline-flex items-center gap-2">
-              Edit Programs
-              <ArrowUpRight className="h-5 w-5" />
-            </Link>
-            <Link href="/landing-content" className="btn-secondary inline-flex items-center gap-2">
-              View All Sections
-              <ArrowUpRight className="h-5 w-5" />
-            </Link>
-          </div>
-        </div>
-      </section>
+    <>
+      <header><h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight">{hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}</h1><p className="mt-1 text-[var(--text-muted)]">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Amman' })}</p></header>
 
-      {/* How it works hint */}
-      <section className="rounded-2xl border-2 border-blue-200 bg-blue-50 px-7 py-5">
-        <p className="text-base font-bold text-blue-900">How does this work?</p>
-        <p className="mt-1 text-base leading-relaxed text-blue-800">
-          When you edit content here (like programs, prices, coaches, or events) and click <strong>Save</strong>, the changes go live on the website automatically. No need to do anything else.
-        </p>
-      </section>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="glass-card flex flex-col p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Waiting for your answer</h2>{!!pendingTotal && <Chip tone="amber">{count(pendingTotal, 'booking')}</Chip>}</div>
+          {pending === null ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">Bookings could not load. Refresh the page to try again.</p> : pending.length ? (
+            <ul className="mt-3 divide-y divide-[var(--border-muted)]">
+              {pending.slice(0, 5).map((booking) => <li key={booking.id}><Link href={`/bookings?date=${new Date(booking.startTime.getTime() + AMMAN).toISOString().slice(0, 10)}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-slate-50"><span className="min-w-0 flex-1"><span dir="auto" className="block truncate font-semibold">{booking.customerName || 'No name'}</span><span className="block truncate text-sm text-[var(--text-muted)]">{booking.facilityArea || 'No court'} · {day(booking.startTime)}, {time(booking.startTime)}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-slate-400" /></Link></li>)}
+            </ul>
+          ) : <p className="py-8 text-center text-sm text-[var(--text-muted)]">Nothing is waiting. You are up to date.</p>}
+          {(pendingTotal ?? 0) > 5 && <Link href="/bookings?waiting=1" className="btn-quiet -ml-3 mb-3 mt-1 self-start">See all {pendingTotal}</Link>}
+          {!!entries && <Link href="/events" className="mt-auto flex items-center justify-between gap-3 rounded-xl bg-[var(--primary-light)] px-4 py-3 text-sm font-semibold text-[var(--primary)]">{count(entries, 'new team entry', 'new team entries')} for your events<ArrowRight className="h-4 w-4" /></Link>}
+        </section>
 
-      {/* Stats */}
-      <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
-      </section>
-
-      {/* Quick actions */}
-      <section className="space-y-5">
-        <div>
-          <h2 className="text-2xl font-bold text-[var(--text-primary)]">What do you want to edit?</h2>
-          <p className="mt-1 text-base text-[var(--text-muted)]">Click on any section below to start editing.</p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {quickActions.map((action) => {
-            const Icon = action.icon;
-            return (
-              <Link
-                key={action.title}
-                href={action.href}
-                className="glass-card group flex h-full flex-col gap-4 p-6 transition"
-              >
-                <div className="flex items-start gap-4">
-                  <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${action.color}`}>
-                    <Icon className="h-6 w-6" strokeWidth={2.2} />
-                  </span>
-                  <div className="space-y-1.5">
-                    <p className="text-lg font-bold text-[var(--text-primary)]">{action.title}</p>
-                    <p className="text-base leading-relaxed text-[var(--text-muted)]">{action.description}</p>
-                  </div>
-                </div>
-                <span className="mt-auto inline-flex items-center gap-1.5 text-base font-bold text-[var(--primary)]">
-                  Open
-                  <ArrowUpRight className="h-5 w-5 transition group-hover:translate-x-0.5" />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Quick previews */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="glass-card space-y-4 p-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Programs on Website</h3>
-            <Link href="/packages" className="text-base font-bold text-[var(--primary)] hover:underline">
-              Edit
-            </Link>
-          </div>
-          <ul className="space-y-2.5">
-            {programsPreview.map((program) => (
-              <li key={program.id} className="rounded-xl border-2 border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-5 py-3.5">
-                <p className="text-base font-semibold text-[var(--text-primary)]">{program.name}</p>
-                <p className="text-sm text-[var(--text-muted)]">{program.sportType}</p>
-              </li>
-            ))}
-            {programsPreview.length === 0 && (
-              <li className="rounded-xl border-2 border-dashed border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-5 py-4 text-base text-[var(--text-muted)]">
-                No programs yet. Click "Edit Programs" above to add your first one.
-              </li>
-            )}
-          </ul>
-        </div>
-        <div className="glass-card space-y-4 p-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Upcoming Events</h3>
-            <Link href="/events" className="text-base font-bold text-[var(--primary)] hover:underline">
-              Edit
-            </Link>
-          </div>
-          <ul className="space-y-2.5">
-            {content.events.slice(0, 4).map((event) => (
-              <li
-                key={event.id}
-                className="rounded-xl border-2 border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-5 py-3.5"
-              >
-                <p className="text-base font-semibold text-[var(--text-primary)]">{event.title}</p>
-                <p className="text-sm text-[var(--text-muted)]">
-                  {new Date(event.date).toLocaleDateString()} &mdash; {event.location}
-                </p>
-              </li>
-            ))}
-            {content.events.length === 0 && (
-              <li className="rounded-xl border-2 border-dashed border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-5 py-4 text-base text-[var(--text-muted)]">
-                No events yet. Click "Edit" to add one.
-              </li>
-            )}
-          </ul>
-        </div>
+        <section className="glass-card flex flex-col p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">On the courts today</h2><Link href="/bookings" className="btn-quiet -mr-2">All bookings</Link></div>
+          {today === null ? <p className="py-8 text-center text-sm text-[var(--text-muted)]">Bookings could not load. Refresh the page to try again.</p> : today.length ? (
+            <ul className="mt-3 max-h-80 divide-y divide-[var(--border-muted)] overflow-y-auto">
+              {today.map((booking) => <li key={booking.id} className="flex items-center gap-4 py-3"><span className="w-[4.5rem] shrink-0 text-sm font-semibold tabular-nums">{time(booking.startTime)}</span><span className="min-w-0 flex-1"><span dir="auto" className="block truncate font-semibold">{booking.customerName || 'No name'}</span><span className="block truncate text-sm text-[var(--text-muted)]">{booking.facilityArea || 'No court'}, until {time(booking.endTime)}</span></span>{booking.status === 'PENDING' ? <Chip tone="amber">Pending</Chip> : <Chip tone="green">Confirmed</Chip>}</li>)}
+            </ul>
+          ) : <p className="py-8 text-center text-sm text-[var(--text-muted)]">No court bookings today.</p>}
+        </section>
       </div>
-    </div>
+
+      <section>
+        <h2 className="text-lg font-bold">Your website</h2>
+        <p className="text-sm text-[var(--text-muted)]">Choose what you want to change. Visitors see it about two minutes after you save.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {tiles.map(({ href, title, detail, icon: Icon, extra }) => (
+            <Link key={href} href={href} className="glass-card group flex min-h-32 flex-col justify-between gap-5 p-5 transition-colors hover:border-[var(--primary)]">
+              <span className="flex items-center justify-between"><Icon className="h-6 w-6 text-[var(--primary)]" strokeWidth={1.8} />{extra ?? <ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-[var(--primary)]" />}</span>
+              <span><span className="block font-bold">{title}</span><span dir="auto" className="block truncate text-sm text-[var(--text-muted)]">{detail}</span></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }

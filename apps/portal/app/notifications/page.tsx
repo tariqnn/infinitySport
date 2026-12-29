@@ -6,7 +6,7 @@ import { Button, PageHeader } from '../_components/ui';
 type Reach = { families: number; phones: number };
 type Data = {
   everyone: Reach;
-  groups: Array<Reach & { name: string }>;
+  groups: Array<Reach & { name: string; players: number; notLinked: number }>;
   players: Array<Reach & { id: string; name: string; group: string }>;
   history: Array<{ id: string; title: string; body: string; audience: string; sender: string; askReply: boolean; sentAt: string | null; families: number; seen: number; coming: number }>;
 };
@@ -52,6 +52,7 @@ export default function NotificationsPage() {
     if (scope === 'all') return data.everyone;
     return (scope === 'group' ? data.groups.find((group) => group.name === target) : data.players.find((player) => player.id === target)) ?? null;
   }, [data, scope, target]);
+  const group = scope === 'group' ? data?.groups.find((item) => item.name === target) : undefined;
   const targetName = scope === 'all' ? 'everyone' : scope === 'group' ? target : data?.players.find((player) => player.id === target)?.name ?? '';
 
   const edit = (change: Partial<typeof EMPTY>) => { setForm({ ...form, ...change }); setChecking(false); };
@@ -105,19 +106,21 @@ export default function NotificationsPage() {
               <fieldset>
                 <legend className="text-sm font-semibold">Send to</legend>
                 <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {([['all', 'Everyone'], ['group', 'A group'], ['player', 'One player']] as const).map(([value, label]) => (
+                  {([['all', 'Everyone'], ['group', 'A package'], ['player', 'One player']] as const).map(([value, label]) => (
                     <button key={value} type="button" aria-pressed={scope === value} onClick={() => choose(value)} className={`h-11 rounded-xl border px-2 text-sm font-semibold ${scope === value ? 'border-brand-tealAccent bg-brand-tealAccent/15 text-brand-tealAccent' : 'border-ui-border hover:bg-white/10'}`}>{label}</button>
                   ))}
                 </div>
-                {scope === 'group' && <select aria-label="Group" required value={target} onChange={(event) => { setTarget(event.target.value); setChecking(false); }} className={`${FIELD} mt-3 h-11`}>
-                  <option value="">Choose a group</option>
-                  {data.groups.map((group) => <option key={group.name} value={group.name}>{group.name} ({many(group.families, 'family', 'families')})</option>)}
+                {scope === 'group' && <select aria-label="Package" required value={target} onChange={(event) => { setTarget(event.target.value); setChecking(false); }} className={`${FIELD} mt-3 h-11`}>
+                  <option value="">Choose a package</option>
+                  {data.groups.map((group) => <option key={group.name} value={group.name} disabled={!group.families}>{group.name} ({group.families ? many(group.families, 'family', 'families') : 'no app accounts'})</option>)}
                 </select>}
                 {scope === 'player' && <select aria-label="Player" required value={target} onChange={(event) => { setTarget(event.target.value); setChecking(false); }} className={`${FIELD} mt-3 h-11`}>
                   <option value="">Choose a player</option>
                   {data.players.map((player) => <option key={player.id} value={player.id} disabled={!player.families}>{player.name}{player.group ? `, ${player.group}` : ''}{player.families ? '' : ' (no app account)'}</option>)}
                 </select>}
                 {reach && <p className="mt-2 text-sm text-ui-textMuted">This reaches {many(reach.families, 'family', 'families')} with an app account. {many(reach.phones, 'phone', 'phones')} can get a notification now. The others see the message when they open the app.</p>}
+                {scope === 'group' && <p className="mt-2 text-sm text-ui-textMuted">Players with an active registration get it. Frozen players do not.</p>}
+                {scope === 'group' && Boolean(group?.notLinked) && <p className="mt-2 text-sm text-amber-300">{many(group!.notLinked, 'registration is', 'registrations are')} not linked to an app player, so {group!.notLinked === 1 ? 'that family' : 'those families'} will not get it. Link them in Registrations, under Upload videos.</p>}
               </fieldset>
               <label className="block text-sm font-semibold">Type
                 <select value={form.kind} onChange={(event) => edit({ kind: event.target.value })} className={`${FIELD} h-11`}>

@@ -4,6 +4,7 @@ import { prisma } from '../../../../lib/db';
 import { getFirestore } from '../../../../lib/firebase-admin';
 import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../../../../lib/authSession';
 import { playableVideoUrl } from '../../../../../../lib/mediaStorage';
+import { matchRegistrationPlayers } from '../../../../lib/registrationPlayers';
 import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
 
 export const runtime = 'nodejs';
@@ -32,16 +33,7 @@ async function listTargets() {
     getFirestore().collection('users').get(),
     getFirestore().collection('portalVideoRecipientLinks').get(),
   ]);
-  const playersById = new Map(players.docs.map(doc => [doc.id, doc]));
-  const explicitLinks = new Map(manualLinks.docs.map(doc => [doc.id, String(doc.data().playerId || '').trim()]));
-  const byRegistration = new Map<string, typeof players.docs>();
-  for (const doc of players.docs) {
-    const data = doc.data();
-    const sync = data.portalSync && typeof data.portalSync === 'object' ? data.portalSync : {};
-    for (const id of unique([data.portalRegistrationId, sync.registrationId])) {
-      byRegistration.set(id, [...(byRegistration.get(id) || []), doc]);
-    }
-  }
+  const matches = matchRegistrationPlayers(registrations.map(r => r.id), players.docs, manualLinks.docs);
   const linked = new Map<string, string[]>();
   const sharedGuestIds = new Set(users.docs.filter(user => String(user.data().role || '').toLowerCase() === 'guest').map(user => user.id));
   for (const user of users.docs) {
@@ -56,11 +48,8 @@ async function listTargets() {
   const recipients: Recipient[] = [];
   const unmatched: Array<{ registrationId: string; name: string; packageName: string }> = [];
   for (const registration of registrations) {
-    const explicitlyLinked = explicitLinks.get(registration.id);
-    const linkedPlayer = explicitlyLinked ? playersById.get(explicitlyLinked) : undefined;
-    const matched = explicitlyLinked ? (linkedPlayer ? [linkedPlayer] : []) : (byRegistration.get(registration.id) || []);
-    if (matched.length !== 1) { unmatched.push({ registrationId: registration.id, name: registration.customerName, packageName: registration.packageName }); continue; }
-    const player = matched[0];
+    const player = matches.get(registration.id);
+    if (!player) { unmatched.push({ registrationId: registration.id, name: registration.customerName, packageName: registration.packageName }); continue; }
     const data = player.data();
     recipients.push({ playerId: player.id, registrationId: registration.id, name: registration.customerName, packageName: registration.packageName,
       viewerIds: unique([data.parentId, ...(Array.isArray(data.guardianIds) ? data.guardianIds : []), ...(linked.get(player.id) || [])]).filter(id => !sharedGuestIds.has(id)) });

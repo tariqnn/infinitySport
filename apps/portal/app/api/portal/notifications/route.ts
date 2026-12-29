@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PORTAL_SESSION_COOKIE, readPortalSession } from '../../../../lib/authSession';
+import { prisma } from '../../../../lib/db';
 import { getFirestore } from '../../../../lib/firebase-admin';
+import { matchRegistrationPlayers } from '../../../../lib/registrationPlayers';
 import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
 
 export const runtime = 'nodejs';
@@ -14,13 +16,31 @@ const list = (value: unknown) => (Array.isArray(value) ? value.map(text).filter(
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 type Family = { players: Set<string>; phone: boolean };
-type Player = { id: string; name: string; group: string; viewers: string[] };
+type Player = { id: string; name: string; team: string; packages: string[]; viewers: string[] };
+// The registrations page shows this old name as "Basketball - Men" too.
+const packageLabel = (name: string) => (name.trim().toLowerCase() === 'basketball - young men' ? 'Basketball - Men' : name.trim());
 
 async function loadAudience() {
-  const [players, users] = await Promise.all([
+  const [players, users, links, registrations] = await Promise.all([
     getFirestore().collection('players').get(),
     getFirestore().collection('users').select('role', 'playerId', 'playerIds', 'fcmToken').get(),
+    getFirestore().collection('portalVideoRecipientLinks').get(),
+    prisma.packageRegistration.findMany({ where: { status: 'ACTIVE', isFrozen: false }, select: { id: true, packageName: true } }),
   ]);
+  // A group is a package: its players are the ones with a registration that is active and not frozen.
+  const matches = matchRegistrationPlayers(registrations.map((row) => row.id), players.docs, links.docs);
+  const packages = new Map<string, { players: Set<string>; notLinked: number }>();
+  const packagesOf = new Map<string, Set<string>>();
+  for (const row of registrations) {
+    const label = packageLabel(row.packageName);
+    const entry = packages.get(label) ?? { players: new Set<string>(), notLinked: 0 };
+    const player = matches.get(row.id);
+    if (player) {
+      entry.players.add(player.id);
+      packagesOf.set(player.id, (packagesOf.get(player.id) ?? new Set<string>()).add(label));
+    } else entry.notLinked += 1;
+    packages.set(label, entry);
+  }
   const accounts = new Map(users.docs.map((doc) => [doc.id, doc.data()]));
   const linked = new Map<string, string[]>();
   for (const [uid, data] of accounts) {
@@ -40,9 +60,9 @@ async function loadAudience() {
       family.players.add(name);
       families.set(uid, family);
     }
-    return { id: doc.id, name, group: text(data.groupName ?? data.group ?? data.teamName ?? data.team), viewers };
+    return { id: doc.id, name, team: text(data.groupName ?? data.group ?? data.teamName ?? data.team), packages: Array.from(packagesOf.get(doc.id) ?? []), viewers };
   });
-  return { roster, families };
+  return { roster, families, packages };
 }
 
 function reach(roster: Player[], families: Map<string, Family>) {
@@ -53,7 +73,7 @@ function reach(roster: Player[], families: Map<string, Family>) {
 export async function GET(request: NextRequest) {
   if (!(await readPortalSession(request.cookies.get(PORTAL_SESSION_COOKIE)?.value))) return fail('Please sign in again.', 401);
   try {
-    const [{ roster, families }, recent] = await Promise.all([
+    const [{ roster, families, packages }, recent] = await Promise.all([
       loadAudience(),
       getFirestore().collection('announcements').orderBy('createdAt', 'desc').limit(15).get(),
     ]);
@@ -61,7 +81,6 @@ export async function GET(request: NextRequest) {
       const { families: total, phones } = reach(players, families);
       return { families: total, phones };
     };
-    const groups = Array.from(new Set(roster.map((player) => player.group).filter(Boolean))).sort((a, b) => a.localeCompare(b));
     const history = await Promise.all(recent.docs.map(async (doc) => {
       const data = doc.data();
       const receipts = await doc.ref.collection('receipts').select('reply').get();
@@ -80,8 +99,8 @@ export async function GET(request: NextRequest) {
     }));
     return NextResponse.json({
       everyone: count(roster),
-      groups: groups.map((name) => ({ name, ...count(roster.filter((player) => player.group === name)) })),
-      players: roster.map((player) => ({ id: player.id, name: player.name, group: player.group, ...count([player]) })).sort((a, b) => a.name.localeCompare(b.name)),
+      groups: Array.from(packages, ([name, entry]) => ({ name, players: entry.players.size, notLinked: entry.notLinked, ...count(roster.filter((player) => entry.players.has(player.id))) })).sort((a, b) => a.name.localeCompare(b.name)),
+      players: roster.map((player) => ({ id: player.id, name: player.name, group: player.packages.join(', ') || player.team, ...count([player]) })).sort((a, b) => a.name.localeCompare(b.name)),
       history,
     });
   } catch (error) {
@@ -108,7 +127,7 @@ export async function POST(request: NextRequest) {
   if (title.length > 80 || titleAr.length > 80 || body.length > 1000 || bodyAr.length > 1000) return fail('The title or message is too long.', 400);
   try {
     const { roster, families } = await loadAudience();
-    const chosen = roster.filter((player) => scope === 'all' || (scope === 'group' ? player.group === target : player.id === target));
+    const chosen = roster.filter((player) => scope === 'all' || (scope === 'group' ? player.packages.includes(target) : player.id === target));
     const result = reach(target || scope === 'all' ? chosen : [], families);
     if (!result.families) return fail('Nobody in this choice has an app account yet.', 409);
     // The person confirmed a number of families. Never send to a different one.

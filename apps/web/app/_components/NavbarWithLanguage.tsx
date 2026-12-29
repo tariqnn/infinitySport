@@ -3,8 +3,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { LanguageToggle } from "./LanguageToggle";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
+import { useEffect, useState } from "react";
 import { useLanguage } from "./LanguageProvider";
 
 const LOGO_SRC = "/infinity-logo.png";
@@ -44,6 +45,25 @@ export function NavbarWithLanguage() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const { tr } = useLanguage();
+  const router = useRouter();
+
+  // On phones the menu is closed, so its links would never load ahead by themselves. One page at a time, after this page is done.
+  useEffect(() => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (saveData) return;
+    const pages = [...navLinks.map((link) => link.href), "/contact"].filter((href) => href !== window.location.pathname);
+    let timer = 0;
+    const next = () => {
+      const page = pages.shift();
+      if (!page) return;
+      router.prefetch(page, { kind: PrefetchKind.FULL });
+      timer = window.setTimeout(next, 200);
+    };
+    const start = () => { timer = window.setTimeout(next, 300); };
+    if (document.readyState === "complete") start(); else window.addEventListener("load", start, { once: true });
+    return () => { window.clearTimeout(timer); window.removeEventListener("load", start); };
+  }, [router]);
+
   const isActive = (href: string) => {
     if (href === "/#home" || href === "/") return pathname === "/";
     return pathname.startsWith(href.replace("/#", "/"));

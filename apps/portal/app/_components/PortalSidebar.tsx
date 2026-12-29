@@ -152,10 +152,10 @@ export function PortalSidebar({
       <div className="portal-profile-wrap p-4">
         <div className="portal-profile flex items-center gap-3 rounded-2xl px-4 py-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2a426f] text-sm font-bold text-white">
-            AP
+            IS
           </div>
           {!collapsed || !isDesktop ? <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-white">Alexander Pierce</p>
+            <p className="truncate text-base font-semibold text-white">Infinity Sports</p>
             <p className="text-sm text-slate-300">Administrator</p>
           </div> : null}
         </div>

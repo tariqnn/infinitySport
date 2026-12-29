@@ -23,16 +23,16 @@ export function KPIStatCard({
 }) {
   return (
     <Card className="h-full">
-      <div className="p-6">
+      <div className="p-2">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-[0.1em] text-ui-textMuted">{label}</p>
+          <div className="min-w-0 break-words">
+            <p className="text-xs font-bold uppercase tracking-[0.05em] text-ui-textMuted">{label}</p>
             <p className="mt-2 text-4xl font-extrabold leading-none text-ui-textPrimary">{value}</p>
           </div>
           {icon ? (
             <div
               className={clsx(
-                "flex h-11 w-11 items-center justify-center rounded-xl border-2",
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2",
                 iconTone === "green" && "border-ui-success/30 bg-ui-success/10 text-ui-success",
                 iconTone === "amber" && "border-ui-warning/30 bg-ui-warning/10 text-ui-warning",
                 iconTone === "red" && "border-ui-danger/30 bg-ui-danger/10 text-ui-danger",

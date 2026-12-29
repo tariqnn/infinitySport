@@ -40,7 +40,7 @@ async function getDashboardData() {
   try {
     const session = (await cookies()).get(PORTAL_SESSION_COOKIE)?.value;
     if (!session) throw new Error('Portal session is missing');
-    const base = `http://127.0.0.1:${process.env.PORT || '3002'}`;
+    const base = `http://127.0.0.1:${process.env.PORT || (process.env.NODE_ENV === 'production' ? '3000' : '3002')}`;
     const load = async (path: string) => {
       const response = await fetch(`${base}/api/portal/${path}`, {
         headers: { cookie: `${PORTAL_SESSION_COOKIE}=${session}` },

@@ -22,6 +22,8 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Checking live access needs the Firebase server library.
+  runtime: "nodejs",
   // Public files in /public (logos, fonts, and icons) must load before login.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:avif|css|gif|ico|jpe?g|js|map|png|svg|webp|woff2?|ttf|otf)$).*)"],
 };

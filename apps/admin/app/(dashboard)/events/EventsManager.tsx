@@ -74,7 +74,7 @@ const initialState: EventState = { status: 'idle' };
 const DEFAULT_3X3_DIVISIONS = ['Men', 'Women', 'Boys U18', 'Girls U18', 'Boys U16', 'Girls U16'];
 const DEFAULT_JERSEY_SIZES = ['Youth S', 'Youth M', 'Youth L', 'XS', 'S', 'M', 'L', 'XL', '2XL'];
 const appBaseUrl = (process.env.NEXT_PUBLIC_APP_BASE_URL || '').replace(/\/$/, '');
-const websiteBaseUrl = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+const websiteBaseUrl = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://infinitysportsjo.com').replace(/\/$/, '');
 
 function resolveMediaUrl(url?: string | null): string {
   if (!url) return '';

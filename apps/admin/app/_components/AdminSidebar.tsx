@@ -16,8 +16,11 @@ import {
   CalendarClock,
   FileText,
   Users,
+  KeyRound,
+  ExternalLink,
   X,
 } from 'lucide-react';
+import Image from 'next/image';
 import clsx from 'clsx';
 import { prefetchAdminRouteData } from '../../lib/apiClient';
 
@@ -50,6 +53,13 @@ const navGroups = [
       { href: '/announcements', label: 'Announcements', icon: Megaphone, hint: 'Top banner alerts' },
       { href: '/facilities', label: 'Facilities', icon: Footprints },
       { href: '/footer', label: 'Footer & Contact', icon: Settings },
+    ],
+  },
+  {
+    label: 'Management',
+    items: [
+      { href: '/users', label: 'Users & Access', icon: KeyRound },
+      { href: '/portal-link', label: 'Staff Portal', icon: ExternalLink },
     ],
   },
 ];
@@ -104,11 +114,9 @@ export function AdminSidebar({
     >
       <div className="flex h-[80px] items-center justify-between border-b border-[#13274f] px-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1e63ff] text-sm font-bold text-white">
-            oo
-          </div>
+          <Image src="/infinity-logo.png" alt="" width={60} height={40} className="h-10 w-12 shrink-0 rounded-lg bg-white object-contain p-1" />
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold text-white">InfinitySport</p>
+            <p className="truncate text-lg font-bold text-white">Infinity Sports</p>
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-300">Admin</p>
           </div>
         </div>
@@ -167,13 +175,6 @@ export function AdminSidebar({
         ))}
       </nav>
 
-      <div className="border-t border-[#13274f] p-4">
-        <div className="rounded-xl bg-[#081432] px-4 py-4">
-          <p className="text-xs font-bold uppercase tracking-[0.15em] text-slate-300">Need help?</p>
-          <p className="mt-2 text-base font-semibold text-white">partners@infinitysport.jo</p>
-          <p className="mt-1 text-sm text-slate-400">v2.0.0</p>
-        </div>
-      </div>
     </aside>
   );
 }

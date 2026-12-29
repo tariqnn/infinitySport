@@ -56,7 +56,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <footer className="border-t-2 border-[var(--border-muted)] bg-white px-5 py-4 sm:px-7">
           <div className="mx-auto flex max-w-[1300px] items-center justify-between text-sm text-[var(--text-muted)]">
             <p>&copy; {new Date().getFullYear()} Infinity Sport Admin</p>
-            <p>{process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev'}</p>
+            {process.env.NEXT_PUBLIC_BUILD_ID ? <p>{process.env.NEXT_PUBLIC_BUILD_ID}</p> : null}
           </div>
         </footer>
       </div>

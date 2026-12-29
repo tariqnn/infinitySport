@@ -13,7 +13,7 @@ export default function PortalLinkPage() {
         title="Open Infinity Sport Portal"
         description="Jump into the operational portal for bookings, finance, and staff workflows."
         actions={
-          <Link href="http://localhost:3000" target="_blank" className="glow-button inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold">
+          <Link href="https://portal.infinitysportsjo.com" target="_blank" className="glow-button inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold">
             Launch portal
           </Link>
         }
@@ -25,8 +25,7 @@ export default function PortalLinkPage() {
           operational portal handles member CRM, finance, and booking logistics.
         </p>
         <p className="text-sm text-slate-600">
-          Single sign-on, audit logging, and shared navigation are part of the product roadmap. Reach out to the product
-          team if you need access or if your role has changed.
+          To give someone access to either one, open <Link href="/users" className="font-semibold text-[var(--primary)] underline">Users &amp; Access</Link>.
         </p>
       </div>
     </>

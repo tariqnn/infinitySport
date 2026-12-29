@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Card } from '@infinity/ui';
 import { PageHero } from '../../_components/PageHero';
 import { HeroForm } from './HeroForm';
 import { apiClient } from '../../../lib/apiClient';
@@ -114,10 +113,14 @@ export function HeroPageClient() {
       <PageHero
         eyebrow="Hero"
         title="Cinematic hero experience"
-        description="Control the opening impression on infinitysport.jo — headlines, CTAs, motion assets, and proof points."
+        description="Control the opening impression on infinitysportsjo.com — headlines, CTAs, motion assets, and proof points."
       />
       <div className="space-y-6">
-        <Card title="Current hero snapshot" description="Preview the live hero content pulled on the marketing site.">
+        <section className="glass-card space-y-4 p-6">
+          <div>
+            <h3 className="font-display text-xl font-semibold">Current hero snapshot</h3>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">What visitors see on the website now.</p>
+          </div>
           <div className="grid gap-4 text-sm text-[var(--text-muted)] md:grid-cols-2">
             <div>
               <p className="font-semibold text-[var(--text-primary)]">Headline</p>
@@ -126,7 +129,7 @@ export function HeroPageClient() {
             <div>
               <p className="font-semibold text-[var(--text-primary)]">Primary CTA</p>
               <p>
-                {content.hero.primaryCtaLabel} — <span className="text-brand-blue">{content.hero.primaryCtaLink}</span>
+                {content.hero.primaryCtaLabel ? `${content.hero.primaryCtaLabel}: ` : 'Not set '}<span className="text-brand-blue">{content.hero.primaryCtaLink}</span>
               </p>
             </div>
             <div>
@@ -142,7 +145,7 @@ export function HeroPageClient() {
               </ul>
             </div>
           </div>
-        </Card>
+        </section>
         <HeroForm content={content} />
       </div>
     </>

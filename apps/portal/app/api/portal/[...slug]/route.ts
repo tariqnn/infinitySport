@@ -1,5 +1,6 @@
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
+import { handleOperations } from "../../../../lib/operationsApi";
 import { prisma } from "../../../../lib/db";
 import { ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeKey } from "../../../../../../lib/ammanTime";
 import { getFirebaseAuth, getFirestore } from "../../../../lib/firebase-admin";
@@ -1285,6 +1286,7 @@ const bookingInfraState = globalThis as unknown as {
 };
 const BOOKING_INFRA_VERSION = 3;
 const MOBILE_BOOKING_IMPORT_INTERVAL_MS = 8_000;
+const MOBILE_BOOKING_IMPORT_READ_WAIT_MS = 2_000;
 const BOOKING_REALTIME_FULL_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
 const shopInfraState = globalThis as unknown as {
@@ -8669,6 +8671,14 @@ async function duplicateRecurringBlock(blockId: string, request: NextRequest) {
   }
 }
 
+/** Pages show new mobile bookings, but never wait long for a slow mobile database. */
+async function importMobileBookingsBeforeReading() {
+  await Promise.race([
+    importPendingMobileBookingsFromFirestore(),
+    new Promise<void>((resolve) => setTimeout(resolve, MOBILE_BOOKING_IMPORT_READ_WAIT_MS)),
+  ]);
+}
+
 async function dispatchGet(request: NextRequest, params: Params) {
   const [resource, id, action, extra] = params.slug;
 
@@ -8761,17 +8771,17 @@ async function dispatchGet(request: NextRequest, params: Params) {
     action &&
     extra === "profile"
   ) {
-    await importPendingMobileBookingsFromFirestore();
+    await importMobileBookingsBeforeReading();
     return getBookingCustomerProfile(action);
   }
 
   if (resource === "bookings" && id && action === "payments") {
-    await importPendingMobileBookingsFromFirestore();
+    await importMobileBookingsBeforeReading();
     return getBookingPayments(id);
   }
 
   if (resource === "bookings" && !id) {
-    await importPendingMobileBookingsFromFirestore();
+    await importMobileBookingsBeforeReading();
     const companyId =
       request.nextUrl.searchParams.get("companyId") || undefined;
     const startDate = request.nextUrl.searchParams.get("startDate");
@@ -8801,12 +8811,13 @@ async function dispatchGet(request: NextRequest, params: Params) {
       orderBy: { startTime: "asc" },
     });
 
-    await maybeSyncAllBookingsToRealtime();
+    // Copying to the mobile app must not hold up the page. Errors are handled inside.
+    void maybeSyncAllBookingsToRealtime();
     return NextResponse.json(bookings);
   }
 
   if (resource === "bookings" && id) {
-    await importPendingMobileBookingsFromFirestore();
+    await importMobileBookingsBeforeReading();
     const row = await prisma.booking.findUnique({
       where: { id },
       include: {
@@ -9061,6 +9072,9 @@ async function dispatchGet(request: NextRequest, params: Params) {
     });
     return NextResponse.json(rows);
   }
+
+  const operations = await handleOperations("GET", request, params.slug);
+  if (operations) return operations;
 
   return jsonError("Not found", 404);
 }
@@ -9452,6 +9466,9 @@ async function dispatchPost(request: NextRequest, params: Params) {
 
     return NextResponse.json(row);
   }
+
+  const operations = await handleOperations("POST", request, params.slug);
+  if (operations) return operations;
 
   return jsonError("Not found", 404);
 }
@@ -9927,6 +9944,9 @@ async function dispatchPatch(request: NextRequest, params: Params) {
     return voidReceipt(id, request);
   }
 
+  const operations = await handleOperations("PATCH", request, params.slug);
+  if (operations) return operations;
+
   return jsonError("Not found", 404);
 }
 
@@ -10060,6 +10080,9 @@ async function dispatchDelete(_request: NextRequest, params: Params) {
   if (resource === "invoices") {
     return deleteInvoice(id);
   }
+
+  const operations = await handleOperations("DELETE", _request, params.slug);
+  if (operations) return operations;
 
   return jsonError("Not found", 404);
 }

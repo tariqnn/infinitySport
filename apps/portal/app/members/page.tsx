@@ -153,6 +153,7 @@ export default function MembersPage() {
               />
             </div>
             <select
+              aria-label="Status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-lg border border-ui-border bg-ui-cardBg px-4 py-2 text-sm text-ui-textPrimary focus:border-brand-primaryBlue focus:outline-none focus:ring-2 focus:ring-brand-primaryBlue/20"

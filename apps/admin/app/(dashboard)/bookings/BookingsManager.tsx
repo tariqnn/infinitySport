@@ -557,7 +557,7 @@ export function BookingsManager() {
     <div className="space-y-6" onClick={closeActionMenu}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card-muted)] p-1">
+          <div className="flex max-w-full flex-wrap rounded-xl border border-[var(--border-muted)] bg-[var(--bg-card-muted)] p-1">
             {presetButtons.map(({ value, label }) => (
               <button
                 key={value}
@@ -664,8 +664,8 @@ export function BookingsManager() {
         <p className="border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)] px-6 py-3 text-sm text-[var(--text-muted)]">
           Use <strong>Edit</strong> to update time, court, paid flag, status, and notes. Use <strong>Print receipt</strong> for a customer copy.
         </p>
-        <div className="overflow-visible">
-          <table className="w-full table-fixed">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[780px] table-fixed">
             <thead>
               <tr className="sticky top-0 z-10 border-b border-[var(--border-muted)] bg-[var(--bg-card-muted)]">
                 <th className="w-[220px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Customer</th>

@@ -179,6 +179,7 @@ export default function ClassesPage() {
               />
             </div>
             <select
+              aria-label="Status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-lg border border-borderColor bg-cardBackground px-4 py-2 text-sm text-textPrimary focus:border-primaryBlue focus:outline-none focus:ring-2 focus:ring-primaryBlue/20"
@@ -189,6 +190,7 @@ export default function ClassesPage() {
               <option value="CANCELLED">Cancelled</option>
             </select>
             <select
+              aria-label="Coach"
               value={coachFilter}
               onChange={(e) => setCoachFilter(e.target.value)}
               className="rounded-lg border border-borderColor bg-cardBackground px-4 py-2 text-sm text-textPrimary focus:border-primaryBlue focus:outline-none focus:ring-2 focus:ring-primaryBlue/20"

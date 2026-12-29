@@ -35,7 +35,7 @@ export default function MemberInvoicesPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-7 pb-10">
-      <header className="rounded-3xl border border-ui-border bg-gradient-to-br from-white via-white to-blue-50/70 p-6 shadow-sm sm:p-8">
+      <header className="rounded-3xl border border-ui-border bg-ui-surface p-6 shadow-sm sm:p-8">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-primaryBlue">Account documents</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-ui-textPrimary">Invoices & receipts</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-ui-textMuted">
@@ -55,7 +55,7 @@ export default function MemberInvoicesPage() {
             onChange={(e) => setEmail(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleLoad()}
             placeholder="Email used at registration"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-ui-border bg-white px-4 py-2.5 text-ui-textPrimary shadow-sm outline-none transition focus:border-brand-primaryBlue focus:ring-4 focus:ring-blue-100"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-ui-border bg-[#0f1826] px-4 py-2.5 text-ui-textPrimary shadow-sm outline-none transition focus:border-brand-primaryBlue focus:ring-4 focus:ring-blue-100"
           />
           <Button variant="primary" onClick={handleLoad} disabled={loading}>
             {loading ? 'Loading…' : 'Find documents'}
@@ -94,7 +94,7 @@ export default function MemberInvoicesPage() {
                   </div>
                   <Link
                     href={`/receipts/${inv.id}`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-ui-border bg-white px-4 text-sm font-semibold text-ui-textPrimary shadow-sm transition hover:border-brand-primaryBlue hover:text-brand-primaryBlue focus:outline-none focus:ring-4 focus:ring-blue-100"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-ui-border bg-white/5 px-4 text-sm font-semibold text-ui-textPrimary shadow-sm transition hover:border-brand-primaryBlue hover:text-brand-primaryBlue focus:outline-none focus:ring-4 focus:ring-blue-100"
                   >
                     View / print
                   </Link>

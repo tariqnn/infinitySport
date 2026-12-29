@@ -6,6 +6,7 @@ import {
   PORTAL_SESSION_TTL_SECONDS,
   isPortalEmailAllowed,
 } from "../../../../lib/authSession";
+import { loadAccess } from "../../../../../../lib/staffAccess";
 import { getFirebaseAuth } from "../../../../lib/firebase-admin";
 import { hasSameRequestOrigin } from "../../../../lib/requestOrigin";
 
@@ -39,20 +40,31 @@ export async function POST(request: NextRequest) {
   }
 
   let email = "";
+  let uid: string | undefined;
+  let allowed = false;
+  let waiting = false;
   try {
     const decoded = await getFirebaseAuth().verifyIdToken(idToken, true);
     email = decoded.email?.trim().toLowerCase() ?? "";
+    if (email && isPortalEmailAllowed(email)) {
+      allowed = true;
+    } else if (email && !decoded.email_verified) {
+      waiting = true;
+    } else if (email) {
+      uid = decoded.uid;
+      allowed = Boolean((await loadAccess(getFirebaseAuth(), uid)).portal);
+    }
   } catch {
-    email = "";
+    allowed = false;
   }
-  if (!email || !isPortalEmailAllowed(email)) {
+  if (!allowed) {
     attempts.set(key, record && record.resetAt > now ? { count: record.count + 1, resetAt: record.resetAt } : { count: 1, resetAt: now + 15 * 60_000 });
-    return NextResponse.json({ error: "This Firebase account is not authorized for the portal." }, { status: 401 });
+    return NextResponse.json({ error: waiting ? "Confirm your email first: press Forgot password and open the link we send you." : "This account does not have access to the portal. Ask a manager to add you." }, { status: 401 });
   }
 
   attempts.delete(key);
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(PORTAL_SESSION_COOKIE, await createPortalSession(email), {
+  response.cookies.set(PORTAL_SESSION_COOKIE, await createPortalSession(email, uid), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",

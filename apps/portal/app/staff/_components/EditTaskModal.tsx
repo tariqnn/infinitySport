@@ -20,9 +20,9 @@ export function EditTaskModal({ open, task, onClose }: { open: boolean; task: an
     try {
       await tasksApi.update(task.id, {
         title: String(formData.get('title')),
-        description: formData.get('description') ? String(formData.get('description')) : undefined,
-        assignedTo: formData.get('assignedTo') ? String(formData.get('assignedTo')) : undefined,
-        dueDate: formData.get('dueDate') ? new Date(String(formData.get('dueDate'))).toISOString() : undefined,
+        description: formData.get('description') ? String(formData.get('description')) : null,
+        assignedTo: formData.get('assignedTo') ? String(formData.get('assignedTo')) : null,
+        dueDate: formData.get('dueDate') ? new Date(String(formData.get('dueDate'))).toISOString() : null,
         status: String(formData.get('status')),
       });
 

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowUpRight, ExternalLink, LogOut, Menu, Search } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
-const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_ORIGIN ?? 'http://localhost:3000';
+const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_ORIGIN ?? 'https://infinitysportsjo.com';
 
 function formatPageTitle(pathname: string): string {
   if (pathname === '/') return 'Dashboard';
@@ -14,6 +14,7 @@ function formatPageTitle(pathname: string): string {
 
 function getPageHint(pathname: string): string {
   if (pathname === '/') return 'Overview of your website and quick actions';
+  if (pathname.startsWith('/users')) return 'Who can open the portal and this admin console';
   if (pathname.startsWith('/hero')) return 'Edit the main banner visitors see first';
   if (pathname.startsWith('/packages')) return 'Programs and prices shown on your website';
   if (pathname.startsWith('/coaches')) return 'Coach profiles shown on the website';
@@ -57,7 +58,7 @@ export function AdminTopbar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
           <h1 className="truncate font-display text-2xl font-bold text-[var(--text-primary)]">
             {pageTitle}
           </h1>
-          <p className="text-sm text-[var(--text-muted)]">{pageHint}</p>
+          <p className="hidden truncate text-sm text-[var(--text-muted)] sm:block">{pageHint}</p>
         </div>
       </div>
       <div className="flex flex-shrink-0 items-center gap-3">
@@ -69,7 +70,8 @@ export function AdminTopbar({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
           href={marketingUrl}
           target="_blank"
           rel="noreferrer"
-          className="btn-secondary inline-flex items-center gap-2"
+          className="btn-secondary inline-flex h-11 items-center gap-2"
+          aria-label="View website"
         >
           <span className="hidden sm:inline">View Website</span>
           <ExternalLink className="h-5 w-5" />

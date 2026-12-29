@@ -3,11 +3,10 @@
 import { ReactNode } from "react";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
+import { PortalSearch } from "./PortalSearch";
 import {
   Bars3Icon,
-  BellIcon,
   ArrowRightOnRectangleIcon,
-  MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 
 export function PortalTopbar({
@@ -39,23 +38,10 @@ export function PortalTopbar({
           <Bars3Icon className="h-6 w-6" />
         </button>
 
-        <div className="portal-search relative hidden max-w-[520px] flex-1 md:block">
-          <MagnifyingGlassIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ui-textMuted" />
-          <input
-            placeholder="Search..."
-            className="h-12 w-full rounded-2xl border pl-12 pr-5 text-base text-ui-textPrimary placeholder:text-ui-textMuted focus:border-brand-primaryBlue/30 focus:outline-none"
-          />
-        </div>
+        <PortalSearch />
 
         <div className="ml-auto flex items-center gap-3">
           {rightSlot}
-          <button
-            type="button"
-            className="portal-icon-button inline-flex h-11 w-11 items-center justify-center rounded-2xl text-ui-textMuted transition hover:text-ui-textPrimary"
-            aria-label="Notifications"
-          >
-            <BellIcon className="h-5 w-5" />
-          </button>
           <p className="hidden text-sm font-bold text-ui-textMuted sm:block">
             Workspace:
             <span className="ml-1.5 font-extrabold text-ui-textPrimary">InfinitySports</span>

@@ -80,7 +80,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <PortalTopbar onOpenSidebar={() => setMobileOpen(true)} />
-        <main className="portal-main flex-1 overflow-y-auto p-5 sm:p-7">
+        <main className="portal-main flex-1 overflow-y-auto p-5 pb-28 sm:p-7 sm:pb-28">
           <div ref={contentRef} className="portal-content portal-page-transition mx-auto w-full max-w-[1500px]">{children}</div>
         </main>
       </div>

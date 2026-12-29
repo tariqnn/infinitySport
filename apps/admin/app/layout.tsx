@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: '%s | Infinity Sport Admin'
   },
   description: 'Infinity Sport CMS for the public landing page.',
-  metadataBase: new URL('https://admin.infinitysport.jo')
+  metadataBase: new URL('https://admin.infinitysportsjo.com')
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

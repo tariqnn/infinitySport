@@ -40,12 +40,12 @@ export function EditClassModal({ open, classItem, onClose }: { open: boolean; cl
 
       await classesApi.update(classItem.id, {
         name: String(formData.get('name')),
-        description: formData.get('description') ? String(formData.get('description')) : undefined,
+        description: formData.get('description') ? String(formData.get('description')) : null,
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),
         capacity: parseInt(String(formData.get('capacity'))),
         status: String(formData.get('status')),
-        ...(formData.get('coachId') && { coach: { connect: { id: String(formData.get('coachId')) } } }),
+        coachId: formData.get('coachId') ? String(formData.get('coachId')) : null,
       });
 
       router.refresh();

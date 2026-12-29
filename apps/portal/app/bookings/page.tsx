@@ -760,7 +760,7 @@ function EventDetailsDrawer(props: {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="control-label">Day of week</label>
-              <select value={blockDraft.dayOfWeek} onChange={(e) => onBlockDraftChange((prev) => (prev ? { ...prev, dayOfWeek: e.target.value } : prev))} className="control-field">
+              <select aria-label="Day of week" value={blockDraft.dayOfWeek} onChange={(e) => onBlockDraftChange((prev) => (prev ? { ...prev, dayOfWeek: e.target.value } : prev))} className="control-field">
                 {DAY_NAMES.map((dayName) => (<option key={dayName} value={dayName}>{dayName}</option>))}
               </select>
             </div>
@@ -1422,7 +1422,7 @@ export default function BookingsPage() {
             <h1 className="text-[30px] font-extrabold tracking-tight text-ui-textPrimary">Bookings</h1>
             <p className="mt-1 text-sm text-ui-textMuted">Calendar, bookings, payments, and settlement in one page.</p>
           </div>
-          <div className="flex items-center gap-2 lg:justify-end">
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             <Button variant="secondary" onClick={() => setShowStandaloneInvoice(true)}>Create invoice</Button>
             <Button variant="secondary" onClick={() => void loadOverview()} disabled={loading} leadingIcon={<ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}>
               {loading ? 'Updating…' : 'Refresh'}
@@ -1447,7 +1447,7 @@ export default function BookingsPage() {
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             <div className="min-w-0">
               <label className="control-label">Date range</label>
-              <select value={filters.view} onChange={(e) => handleViewChange(e.target.value as ViewPreset)} className="control-field h-10">
+              <select aria-label="Date range" value={filters.view} onChange={(e) => handleViewChange(e.target.value as ViewPreset)} className="control-field h-10">
                 <option value="day">Day</option>
                 <option value="week">Week</option>
                 <option value="month">Month</option>
@@ -1457,7 +1457,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Court</label>
-              <select value={filters.court} onChange={(e) => setFilters((prev) => ({ ...prev, court: e.target.value }))} className="control-field h-10">
+              <select aria-label="Court" value={filters.court} onChange={(e) => setFilters((prev) => ({ ...prev, court: e.target.value }))} className="control-field h-10">
                 {courtOptions.map((court) => (
                   <option key={court.name} value={court.name}>
                     {court.name === 'ALL' ? 'ALL' : `${court.name} (${formatHourlyRate(court.hourlyRate)})`}
@@ -1468,7 +1468,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Label / Club</label>
-              <select value={filters.label} onChange={(e) => setFilters((prev) => ({ ...prev, label: e.target.value }))} className="control-field h-10">
+              <select aria-label="Label / Club" value={filters.label} onChange={(e) => setFilters((prev) => ({ ...prev, label: e.target.value }))} className="control-field h-10">
                 {labelOptions.map((label) => (
                   <option key={label} value={label}>
                     {label}
@@ -1479,7 +1479,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Booking status</label>
-              <select value={filters.bookingStatus} onChange={(e) => setFilters((prev) => ({ ...prev, bookingStatus: e.target.value as BookingStatusFilter }))} className="control-field h-10">
+              <select aria-label="Booking status" value={filters.bookingStatus} onChange={(e) => setFilters((prev) => ({ ...prev, bookingStatus: e.target.value as BookingStatusFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
                 <option value="PENDING">Pending</option>
                 <option value="CONFIRMED">Confirmed</option>
@@ -1491,7 +1491,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Payment status</label>
-              <select value={filters.paymentStatus} onChange={(e) => setFilters((prev) => ({ ...prev, paymentStatus: e.target.value as PaymentStatusFilter }))} className="control-field h-10">
+              <select aria-label="Payment status" value={filters.paymentStatus} onChange={(e) => setFilters((prev) => ({ ...prev, paymentStatus: e.target.value as PaymentStatusFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
                 <option value="UNPAID">Unpaid</option>
                 <option value="PAID">Paid</option>
@@ -1501,7 +1501,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Payment method</label>
-              <select value={filters.paymentMethod} onChange={(e) => setFilters((prev) => ({ ...prev, paymentMethod: e.target.value as PaymentMethodFilter }))} className="control-field h-10">
+              <select aria-label="Payment method" value={filters.paymentMethod} onChange={(e) => setFilters((prev) => ({ ...prev, paymentMethod: e.target.value as PaymentMethodFilter }))} className="control-field h-10">
                 <option value="ALL">All</option>
                 <option value="CASH">Cash</option>
                 <option value="CARD">Card</option>
@@ -1512,7 +1512,7 @@ export default function BookingsPage() {
 
             <div className="min-w-0">
               <label className="control-label">Source</label>
-              <select value={filters.source} onChange={(e) => setFilters((prev) => ({ ...prev, source: e.target.value as 'ALL' | BookingSource }))} className="control-field h-10">
+              <select aria-label="Source" value={filters.source} onChange={(e) => setFilters((prev) => ({ ...prev, source: e.target.value as 'ALL' | BookingSource }))} className="control-field h-10">
                 <option value="ALL">All</option>
                 <option value="WEBSITE">Website</option>
                 <option value="APP">App</option>
@@ -1994,7 +1994,7 @@ export default function BookingsPage() {
               <Input label="Amount" type="number" min="1" value={paymentDraft.amount} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, amount: e.target.value }))} />
               <div>
                 <label className="control-label">Method</label>
-                <select value={paymentDraft.method} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, method: e.target.value as Exclude<BookingPaymentMethod, 'OTHER'> }))} className="control-field">
+                <select aria-label="Method" value={paymentDraft.method} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, method: e.target.value as Exclude<BookingPaymentMethod, 'OTHER'> }))} className="control-field">
                   <option value="CASH">Cash</option>
                   <option value="CARD">Card</option>
                   <option value="ONLINE">Online</option>
@@ -2003,7 +2003,7 @@ export default function BookingsPage() {
               </div>
               <div>
                 <label className="control-label">Status</label>
-                <select value={paymentDraft.status} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, status: e.target.value as BookingPaymentStatus }))} className="control-field">
+                <select aria-label="Status" value={paymentDraft.status} onChange={(e) => setPaymentDraft((prev) => ({ ...prev, status: e.target.value as BookingPaymentStatus }))} className="control-field">
                   <option value="PAID">Paid</option>
                   <option value="REFUNDED">Refunded</option>
                 </select>

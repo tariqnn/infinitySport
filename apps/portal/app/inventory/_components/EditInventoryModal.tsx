@@ -20,11 +20,11 @@ export function EditInventoryModal({ open, item, onClose }: { open: boolean; ite
     try {
       await inventoryApi.update(item.id, {
         name: String(formData.get('name')),
-        category: formData.get('category') ? String(formData.get('category')) : undefined,
-        location: formData.get('location') ? String(formData.get('location')) : undefined,
+        category: formData.get('category') ? String(formData.get('category')) : null,
+        location: formData.get('location') ? String(formData.get('location')) : null,
         quantity: parseInt(String(formData.get('quantity'))),
         status: String(formData.get('status')),
-        notes: formData.get('notes') ? String(formData.get('notes')) : undefined,
+        notes: formData.get('notes') ? String(formData.get('notes')) : null,
       });
 
       router.refresh();

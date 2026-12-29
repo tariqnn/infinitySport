@@ -64,6 +64,7 @@ type RegistrationsPageClientProps = {
   exportPrefix?: string;
   hideAdminPackageTools?: boolean;
   allowIncludedPackageFilter?: boolean;
+  initialSearch?: string;
 };
 
 function normalizePackageName(value: string | null | undefined) {
@@ -89,6 +90,7 @@ export function RegistrationsPageClient({
   exportPrefix = 'registrations',
   hideAdminPackageTools = false,
   allowIncludedPackageFilter = false,
+  initialSearch = '',
 }: RegistrationsPageClientProps) {
   const packageIsFixed = Boolean(fixedPackageName || (includedPackageNames.length && !allowIncludedPackageFilter));
   const [rows, setRows] = useState<Registration[]>([]);
@@ -98,8 +100,8 @@ export function RegistrationsPageClient({
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
   const [customStartDate, setCustomStartDate] = useState<string>('');
   const [customEndDate, setCustomEndDate] = useState<string>('');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchInput, setSearchInput] = useState<string>(initialSearch);
+  const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
   const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection } | null>(null);
   const [freezingId, setFreezingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -844,7 +846,7 @@ export function RegistrationsPageClient({
         title={title}
         subtitle={subtitle}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={() => setVideoUploadOpen(true)}>Upload videos</Button>
             {!hideAdminPackageTools && (
               <>
@@ -908,6 +910,7 @@ export function RegistrationsPageClient({
                 <div className="flex items-center gap-2">
                   <label className="text-sm text-textMuted">Package:</label>
                   <Select
+                    aria-label="Package"
                     value={packageFilter}
                     onChange={(e) => setPackageFilter(e.target.value)}
                     className="min-w-[150px]"
@@ -922,6 +925,7 @@ export function RegistrationsPageClient({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-textMuted">Player status:</label>
                 <Select
+                  aria-label="Player status"
                   value={activityFilter}
                   onChange={(e) => setActivityFilter(e.target.value as ActivityFilter)}
                   className="min-w-[180px]"
@@ -934,6 +938,7 @@ export function RegistrationsPageClient({
               </div>
               <div className="flex items-center gap-2">
                 <Select
+                  aria-label="Date range"
                   value={dateRange}
                   onChange={(e) => setDateRange(e.target.value)}
                   className="min-w-[150px]"

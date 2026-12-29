@@ -16,6 +16,7 @@ import {
   GiftTopIcon,
   TrophyIcon,
   SunIcon,
+  KeyIcon,
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
 } from "@heroicons/react/24/outline";
@@ -49,6 +50,14 @@ const NAV_SECTIONS = [
     items: [
       { label: "Financials", href: "/financials", icon: CreditCardIcon },
       { label: "Salaries", href: "/salaries", icon: BanknotesIcon },
+    ],
+  },
+  {
+    label: "Management",
+    items: [
+      { label: "Members", href: "/members", icon: UserGroupIcon },
+      { label: "Staff Tasks", href: "/staff", icon: ClipboardDocumentListIcon },
+      { label: "Users & Access", href: "/users", icon: KeyIcon },
     ],
   },
 ] as const;
@@ -156,7 +165,7 @@ export function PortalSidebar({
           </div>
           {!collapsed || !isDesktop ? <div className="min-w-0">
             <p className="truncate text-base font-semibold text-white">Infinity Sports</p>
-            <p className="text-sm text-slate-300">Administrator</p>
+            <p className="text-sm text-slate-300">Staff workspace</p>
           </div> : null}
         </div>
       </div>

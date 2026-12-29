@@ -1,14 +1,20 @@
 import { addDaysToDateKey, formatAmmanDateKey, parseAmmanDateTime } from '../../../../lib/ammanTime';
 
 export type AssistantFlow = { kind: 'booking' | 'invoice'; step: string; values: Record<string, string> };
-type Lang = 'en' | 'ar';
+export type AssistantLang = 'en' | 'ar';
+type Lang = AssistantLang;
 const say = (lang: Lang, en: string, ar: string) => lang === 'ar' ? ar : en;
 const digits = (value: string) => value.replace(/[٠-٩۰-۹]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit) >= 0 ? '٠١٢٣٤٥٦٧٨٩'.indexOf(digit) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
 
+// Treat spelling variants of the same Arabic word as equal (أ/ا, ة/ه, ى/ي).
+export const normalizeArabic = (value: string) => digits(value).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ئ/g, 'ي').replace(/ؤ/g, 'و');
+
 export function startAssistantFlow(text: string, lang: Lang): { flow: AssistantFlow; reply: string } | null {
-  const booking = /book|reservation|حجز|احجز|احجزي/i.test(text);
-  const invoice = /invoice|فاتور/i.test(text);
-  const action = /\b(create|new|add|make|book|reserve)\b|احجز|احجزي|إنشاء|انشئ|اضف|أضف|جديد/i.test(text) || text.trim() === 'حجز';
+  const plain = normalizeArabic(text);
+  if (/how many|how much|count|number of|^(كم|عدد)|\b(open|show|go to)\b|افتح|عرض/i.test(plain)) return null;
+  const booking = /book|reserv|حجز|احجز/i.test(plain);
+  const invoice = /invoice|فاتور/i.test(plain);
+  const action = /\b(create|new|add|make|book|reserve)\b|احجز|انشاء|انشي|اضف|جديد|اعمل|سوي|بدي/i.test(plain) || plain.trim() === 'حجز' || plain.trim() === 'فاتوره';
   if (!action) return null;
   if (booking) return { flow: { kind: 'booking', step: 'court', values: {} }, reply: say(lang, 'Which court? Choose Basketball AC, Basketball 3x3, Padel, or Volleyball.', 'أي ملعب؟ اختر سلة AC أو سلة 3x3 أو بادل أو طائرة.') };
   if (invoice) return { flow: { kind: 'invoice', step: 'customer', values: {} }, reply: say(lang, 'Who is the invoice for? Enter the customer name.', 'لمن الفاتورة؟ أدخل اسم العميل.') };

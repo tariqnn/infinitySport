@@ -21,13 +21,13 @@ export function EditMemberModal({ open, member, onClose }: { open: boolean; memb
       await membersApi.update(member.id, {
         firstName: String(formData.get('firstName')),
         lastName: String(formData.get('lastName')),
-        email: formData.get('email') ? String(formData.get('email')) : undefined,
-        phone: formData.get('phone') ? String(formData.get('phone')) : undefined,
-        dateOfBirth: formData.get('dateOfBirth') ? new Date(String(formData.get('dateOfBirth'))).toISOString() : undefined,
+        email: formData.get('email') ? String(formData.get('email')) : null,
+        phone: formData.get('phone') ? String(formData.get('phone')) : null,
+        dateOfBirth: formData.get('dateOfBirth') ? new Date(String(formData.get('dateOfBirth'))).toISOString() : null,
         status: String(formData.get('status')),
-        notes: formData.get('notes') ? String(formData.get('notes')) : undefined,
-        guardianName: formData.get('guardianName') ? String(formData.get('guardianName')) : undefined,
-        guardianPhone: formData.get('guardianPhone') ? String(formData.get('guardianPhone')) : undefined,
+        notes: formData.get('notes') ? String(formData.get('notes')) : null,
+        guardianName: formData.get('guardianName') ? String(formData.get('guardianName')) : null,
+        guardianPhone: formData.get('guardianPhone') ? String(formData.get('guardianPhone')) : null,
       });
 
       router.refresh();

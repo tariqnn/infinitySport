@@ -24,6 +24,16 @@ const nextConfig: NextConfig = {
       }
     ]
   },
+  // These early pages only ever held sample records, so send old links to the real ones.
+  async redirects() {
+    return [
+      { source: '/calendar', destination: '/bookings', permanent: false },
+      { source: '/directory', destination: '/users', permanent: false },
+      { source: '/settings', destination: '/users', permanent: false },
+      { source: '/docs', destination: '/', permanent: false },
+      { source: '/news', destination: '/', permanent: false },
+    ];
+  },
   async headers() {
     return [{
       source: '/:path*',

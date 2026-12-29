@@ -234,7 +234,7 @@ export default function ShopPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Avg points cost</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.averageCost}</p>
             </div>
-            <div className="rounded-2xl bg-sky-50 p-3 text-sky-600">
+            <div className="rounded-2xl bg-sky-400/10 p-3 text-sky-300">
               <PhotoIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -246,7 +246,7 @@ export default function ShopPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Tracked stock</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.stock}</p>
             </div>
-            <div className="rounded-2xl bg-violet-50 p-3 text-violet-600">
+            <div className="rounded-2xl bg-violet-400/10 p-3 text-violet-300">
               <CloudArrowUpIcon className="h-6 w-6" />
             </div>
           </CardBody>

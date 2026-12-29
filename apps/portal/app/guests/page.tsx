@@ -121,7 +121,7 @@ export default function GuestAccountsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Guest Accounts"
-        subtitle="Guest list from Firebase guestAccess; use Adjust Points to sync Prisma totals back to Firestore when needed."
+        subtitle="People who use the mobile app as guests, with their reward points."
         actions={
           <Button
             variant="secondary"
@@ -141,7 +141,7 @@ export default function GuestAccountsPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Guest accounts</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.totalGuests}</p>
             </div>
-            <div className="rounded-2xl bg-sky-50 p-3 text-sky-600">
+            <div className="rounded-2xl bg-sky-400/10 p-3 text-sky-300">
               <UserGroupIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -177,7 +177,7 @@ export default function GuestAccountsPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ui-textMuted">Linked to app</p>
               <p className="mt-2 text-3xl font-bold text-ui-textPrimary">{stats.linkedGuests}</p>
             </div>
-            <div className="rounded-2xl bg-violet-50 p-3 text-violet-600">
+            <div className="rounded-2xl bg-violet-400/10 p-3 text-violet-300">
               <UserGroupIcon className="h-6 w-6" />
             </div>
           </CardBody>
@@ -206,8 +206,7 @@ export default function GuestAccountsPage() {
           <div>
             <h2 className="text-lg font-semibold text-ui-textPrimary">Guest Point Accounts</h2>
             <p className="mt-1 text-sm text-ui-textMuted">
-              Loaded from Firebase <span className="font-mono">guestAccess</span> (points and players on each doc).
-              Bookings columns stay empty here unless you add that data in Firestore.
+              Points and players come from the mobile app. Use Adjust Points to correct a balance.
             </p>
           </div>
           <Badge variant="neutral">{rows.length} accounts</Badge>
@@ -217,8 +216,7 @@ export default function GuestAccountsPage() {
             <div className="px-6 py-12 text-center">
               <p className="text-base font-semibold text-ui-textPrimary">No guest accounts found</p>
               <p className="mt-2 text-sm text-ui-textMuted">
-                Guest accounts are listed from Firebase <span className="font-mono">guestAccess</span> only. Add or
-                sync documents there to see them here.
+                Guests appear here after they sign in to the mobile app.
               </p>
             </div>
           ) : (
@@ -247,7 +245,7 @@ export default function GuestAccountsPage() {
                         <p className="mt-1 text-xs text-ui-textMuted">{row.email}</p>
                         {row.firestoreDocId && row.firestoreDocId !== row.email ? (
                           <p className="mt-0.5 text-[11px] text-ui-textMuted">
-                            Firebase doc: <span className="font-mono">{row.firestoreDocId}</span>
+                            App ID: <span className="font-mono">{row.firestoreDocId}</span>
                             {row.guestAccessCollection ? (
                               <>
                                 {' '}
@@ -284,7 +282,7 @@ export default function GuestAccountsPage() {
                             disabled={!isGuestPointsEmail(row.email)}
                             title={
                               !isGuestPointsEmail(row.email)
-                                ? 'Set a contact email on this guest in Firebase to adjust Prisma-backed points.'
+                                ? 'This guest needs a contact email before points can be adjusted.'
                                 : undefined
                             }
                             onClick={() => setSelectedGuest(row)}

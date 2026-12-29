@@ -6,7 +6,7 @@
  * These can be overridden by environment variables or FooterSettings from database
  */
 export const INVOICE_CONFIG = {
-  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'Infinity Sporty',
+  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'Infinity Sports',
   companyAddress: process.env.NEXT_PUBLIC_COMPANY_ADDRESS || 'Shemisani, Princess Alia College',
   companyEmail: process.env.NEXT_PUBLIC_COMPANY_EMAIL || 'infinitysportsacademyjo@gmail.com',
   companyPhone: process.env.NEXT_PUBLIC_COMPANY_PHONE || '07 9624 4059',

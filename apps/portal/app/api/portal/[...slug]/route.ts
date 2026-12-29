@@ -7598,7 +7598,21 @@ async function getReceipt(id: string) {
     });
   }
   if (!receipt) return jsonError("Receipt not found", 404);
+  if (receipt.registration) {
+    receipt.registration.collected = await paidUpToReceipt(receipt);
+  }
   return NextResponse.json(receipt);
+}
+
+/** Everything paid for the same season up to this receipt, or null when the season has been renewed since. */
+async function paidUpToReceipt(receipt: { id: string; registrationId: string; createdAt: Date }): Promise<number | null> {
+  const seasonReceiptIds = await loadCurrentCycleReceiptIds(prisma, receipt.registrationId);
+  if (!seasonReceiptIds.includes(receipt.id)) return null;
+  const paid = await prisma.receipt.aggregate({
+    where: { ...ACTIVE_RECEIPT_WHERE, id: { in: seasonReceiptIds }, createdAt: { lte: receipt.createdAt } },
+    _sum: { amountPaid: true },
+  });
+  return paid._sum.amountPaid ?? 0;
 }
 
 async function voidReceipt(id: string, request: NextRequest) {

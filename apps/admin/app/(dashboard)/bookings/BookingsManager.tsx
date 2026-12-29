@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useActionState, useCallback } from 'react';
+import { bookingDocument, formatDocumentWhen, openDocument } from '../../../../../lib/printDocument';
 import { createPortal } from 'react-dom';
 import { useActionToast } from '../../_components/useActionToast';
 import {
@@ -35,13 +36,6 @@ interface Booking {
 }
 
 const initialState = { status: 'idle' as const };
-const RECEIPT_COMPANY = {
-  name: 'Infinity Sporty',
-  address: 'Shemisani, Princess Alia College',
-  email: 'infinitysportsacademyjo@gmail.com',
-  phone: '07 9624 4059',
-};
-
 type EditForm = {
   bookingId: string;
   status: Booking['status'];
@@ -408,108 +402,30 @@ export function BookingsManager() {
       ? Number(booking.subtotalAmount)
       : totalAmountForReceipt + Number(booking.discountAmount || 0);
     const discountForReceipt = Math.max(0, subtotalForReceipt - totalAmountForReceipt);
-    const issuedAt = `${formatDate(booking.createdAt)} ${formatTime(booking.createdAt)}`;
     const paidToDate = booking.isPaid ? totalAmountForReceipt : 0;
-    const remaining = Math.max(0, totalAmountForReceipt - paidToDate);
-    const receiptNo = `BKR-${booking.id.slice(-8).toUpperCase()}`;
-    const signedAmount = booking.isPaid ? totalAmountForReceipt : 0;
 
-    const html = `<!doctype html>
-  <html>
-    <head>
-      <title>${escapeHtml(receiptNo)}</title>
-      <style>
-        @page { size: A4; margin: 16mm; }
-        body { font-family: Arial, sans-serif; margin: 0; color: #0f172a; background: #fff; }
-        .sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm; box-sizing: border-box; }
-        .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-        .logo { display:flex; align-items:center; gap:10px; }
-        .logo img { width:48px; height:48px; object-fit:contain; }
-        .logo-badge { width:44px; height:44px; border-radius:10px; background:#003DA5; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; }
-        .muted { color:#475569; }
-        .line { height:1px; background:#cbd5e1; margin:18px 0; }
-        .grid { display:grid; grid-template-columns:1fr 1fr; gap: 14px; }
-        .card { border:1px solid #dbe3ef; border-radius:12px; padding:12px; }
-        .amount { text-align:right; font-size:28px; font-weight:800; }
-        table { width:100%; border-collapse:collapse; margin-top:16px; font-size:13px; }
-        th, td { border:1px solid #dbe3ef; padding:10px; text-align:left; }
-        th { background:#003DA5; color:#fff; font-weight:700; }
-        .totals { margin-top:18px; margin-left:auto; max-width:330px; }
-        .totals-row { display:flex; justify-content:space-between; margin:6px 0; }
-      </style>
-    </head>
-    <body>
-      <div class="sheet">
-        <div class="top">
-          <div class="logo">
-            <img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" />
-            <div>
-              <div style="font-size:15px; font-weight:800">${escapeHtml(RECEIPT_COMPANY.name)}</div>
-              <div class="muted" style="font-size:12px">${escapeHtml(RECEIPT_COMPANY.address)}</div>
-              <div class="muted" style="font-size:12px">${escapeHtml(RECEIPT_COMPANY.phone)} | ${escapeHtml(RECEIPT_COMPANY.email)}</div>
-            </div>
-          </div>
-          <div style="text-align:right">
-            <div style="font-size:30px; font-weight:900">RECEIPT</div>
-            <div class="muted" style="font-size:12px">${escapeHtml(receiptNo)}</div>
-          </div>
-        </div>
-        <div class="line"></div>
-        <div class="grid">
-          <div class="card">
-            <div style="font-weight:700; margin-bottom:6px">Customer</div>
-            <div>${escapeHtml(customerName)}</div>
-            <div class="muted">${escapeHtml(booking.customerPhone || booking.customerEmail || '-')}</div>
-            <div style="margin-top:8px" class="muted">Court: ${escapeHtml(booking.facilityArea || '-')}</div>
-            <div class="muted">Booking ID: ${escapeHtml(booking.id)}</div>
-            <div class="muted">Date: ${escapeHtml(formatDate(booking.startTime))} ${escapeHtml(formatTime(booking.startTime))} - ${escapeHtml(formatTime(booking.endTime))}</div>
-            <div class="muted">Duration: ${escapeHtml(formatDuration(booking.startTime, booking.endTime))}</div>
-            <div class="muted">Rate: ${ratePerHour.toFixed(2)} JOD/hr</div>
-          </div>
-          <div class="card">
-            <div style="font-weight:700; margin-bottom:6px">Payment</div>
-            <div class="muted">Issued: ${escapeHtml(issuedAt)}</div>
-            <div class="muted">Method: ${booking.isPaid ? 'PAID (RECEPTION)' : 'UNPAID'}</div>
-            <div class="muted">Status: ${escapeHtml(booking.isPaid ? 'PAID' : 'UNPAID')}</div>
-            <div class="muted">Transaction Ref: -</div>
-            <div class="amount">${signedAmount.toFixed(2)} JOD</div>
-          </div>
-        </div>
-
-        <table>
-          <thead><tr><th>Description</th><th style="text-align:right">Amount</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>Booking subtotal - ${escapeHtml(booking.id)}</td>
-              <td style="text-align:right; font-weight:700">${subtotalForReceipt.toFixed(2)} JOD</td>
-            </tr>
-            ${discountForReceipt > 0 ? `<tr><td>Discount${booking.discountReason ? ` - ${escapeHtml(booking.discountReason)}` : ''}</td><td style="text-align:right; font-weight:700">-${discountForReceipt.toFixed(2)} JOD</td></tr>` : ''}
-          </tbody>
-        </table>
-
-        <div class="totals">
-          <div class="totals-row"><span class="muted">Subtotal</span><strong>${subtotalForReceipt.toFixed(2)} JOD</strong></div>
-          ${discountForReceipt > 0 ? `<div class="totals-row"><span class="muted">Discount</span><strong>-${discountForReceipt.toFixed(2)} JOD</strong></div>` : ''}
-          <div class="totals-row"><span class="muted">Booking Total</span><strong>${totalAmountForReceipt.toFixed(2)} JOD</strong></div>
-          <div class="totals-row"><span class="muted">Paid to Date</span><strong>${paidToDate.toFixed(2)} JOD</strong></div>
-          <div class="totals-row"><span class="muted">Remaining</span><strong>${remaining.toFixed(2)} JOD</strong></div>
-        </div>
-      </div>
-    </body>
-  </html>`;
-    const win = window.open('', '_blank', 'width=900,height=650');
-    if (!win) {
-      setPrintingId(null);
-      return;
-    }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    setTimeout(() => {
-      win.focus();
-      win.print();
-      setPrintingId(null);
-    }, 180);
+    openDocument(
+      bookingDocument({
+        number: `BKR-${booking.id.slice(-8).toUpperCase()}`,
+        issuedAt: booking.createdAt,
+        customer: customerName,
+        contact: booking.customerPhone || booking.customerEmail,
+        court: booking.facilityArea,
+        when: formatDocumentWhen(booking.startTime, booking.endTime),
+        hours: totalHoursForReceipt,
+        rate: ratePerHour,
+        money: {
+          subtotal: subtotalForReceipt,
+          discount: discountForReceipt,
+          discountReason: booking.discountReason,
+          total: totalAmountForReceipt,
+          paid: paidToDate,
+          remaining: Math.max(0, totalAmountForReceipt - paidToDate),
+        },
+      }),
+      true,
+    );
+    setPrintingId(null);
   }
 
   function openEditModal(booking: Booking) {

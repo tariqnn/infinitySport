@@ -27,7 +27,7 @@ import {
   type BookingPaymentsResponse,
   type BookingSource,
 } from '../../lib/portalApi';
-import { INVOICE_CONFIG } from '../../lib/invoiceConfig';
+import { bookingDocument, formatDocumentLabel, formatDocumentWhen, openDocument, type PrintDocument } from '../../../../lib/printDocument';
 import {
   ArrowPathIcon,
   BanknotesIcon,
@@ -327,129 +327,70 @@ function bookingReceiptId(bookingId: string, paymentId: string, createdAtIso: st
   return `BKR-${y}${m}${day}-${bookingId.slice(-4).toUpperCase()}-${paymentId.slice(-4).toUpperCase()}`;
 }
 
-function buildBookingReceiptHtml(input: {
+function bookingPaymentDocument(input: {
   booking: BookingPaymentsResponse['booking'];
   payment: BookingPaymentRow;
   financials: BookingPaymentsResponse['financials'];
-}): string {
+}): PrintDocument {
   const { booking, payment, financials } = input;
-  const receiptNo = bookingReceiptId(booking.id, payment.id, payment.createdAt);
-  const issuedAt = formatDateTime(payment.createdAt);
-  const customer = booking.customerName || 'Customer';
-  const isRefund = payment.status === 'REFUNDED';
-  const signedAmount = isRefund ? -Math.abs(payment.amount) : Math.abs(payment.amount);
-  const runningPaid = financials.netPaid;
-  const remaining = financials.remainingAmount;
+  const refund = payment.status === 'REFUNDED';
+  const cancelled = /VOID|CANCEL|FAIL/.test(payment.status);
+  const amount = Math.abs(payment.amount);
 
-  return `<!doctype html>
-  <html>
-    <head>
-      <title>${escapeHtml(receiptNo)}</title>
-      <style>
-        @page { size: A4; margin: 16mm; }
-        body { font-family: Arial, sans-serif; margin: 0; color: #0f172a; background: #fff; }
-        .sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm; box-sizing: border-box; }
-        .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-        .logo { display:flex; align-items:center; gap:10px; }
-        .logo img { width:48px; height:48px; object-fit:contain; }
-        .logo-badge { width:44px; height:44px; border-radius:10px; background:#003DA5; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; }
-        .muted { color:#475569; }
-        .line { height:1px; background:#cbd5e1; margin:18px 0; }
-        .grid { display:grid; grid-template-columns:1fr 1fr; gap: 14px; }
-        .card { border:1px solid #dbe3ef; border-radius:12px; padding:12px; }
-        .amount { text-align:right; font-size:28px; font-weight:800; }
-        table { width:100%; border-collapse:collapse; margin-top:16px; font-size:13px; }
-        th, td { border:1px solid #dbe3ef; padding:10px; text-align:left; }
-        th { background:#003DA5; color:#fff; font-weight:700; }
-        .totals { margin-top:18px; margin-left:auto; max-width:330px; }
-        .totals-row { display:flex; justify-content:space-between; margin:6px 0; }
-      </style>
-    </head>
-    <body>
-      <div class="sheet">
-        <div class="top">
-          <div class="logo">
-            <img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" />
-            <div>
-              <div style="font-size:15px; font-weight:800">${escapeHtml(INVOICE_CONFIG.companyName)}</div>
-              <div class="muted" style="font-size:12px">${escapeHtml(INVOICE_CONFIG.companyAddress)}</div>
-              <div class="muted" style="font-size:12px">${escapeHtml(INVOICE_CONFIG.companyPhone)} | ${escapeHtml(INVOICE_CONFIG.companyEmail)}</div>
-            </div>
-          </div>
-          <div style="text-align:right">
-            <div style="font-size:30px; font-weight:900">${isRefund ? 'REFUND RECEIPT' : 'RECEIPT'}</div>
-            <div class="muted" style="font-size:12px">${escapeHtml(receiptNo)}</div>
-          </div>
-        </div>
-        <div class="line"></div>
-        <div class="grid">
-          <div class="card">
-            <div style="font-weight:700; margin-bottom:6px">Customer</div>
-            <div>${escapeHtml(customer)}</div>
-            <div class="muted">${escapeHtml(booking.customerPhone || booking.customerEmail || '-')}</div>
-            <div style="margin-top:8px" class="muted">Court: ${escapeHtml(booking.facilityArea || '-')}</div>
-            <div class="muted">Booking ID: ${escapeHtml(booking.id)}</div>
-            <div class="muted">Date: ${escapeHtml(formatDate(booking.startTime))} ${escapeHtml(formatTime(booking.startTime))} - ${escapeHtml(formatTime(booking.endTime))}</div>
-          </div>
-          <div class="card">
-            <div style="font-weight:700; margin-bottom:6px">Payment</div>
-            <div class="muted">Issued: ${escapeHtml(issuedAt)}</div>
-            <div class="muted">Method: ${escapeHtml(payment.method)}</div>
-            <div class="muted">Status: ${escapeHtml(payment.status)}</div>
-            <div class="muted">Transaction Ref: ${escapeHtml(payment.transactionRef || '-')}</div>
-            <div class="amount">${signedAmount.toFixed(2)} JOD</div>
-          </div>
-        </div>
-
-        <table>
-          <thead><tr><th>Description</th><th style="text-align:right">Amount</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>${isRefund ? 'Booking payment refund' : 'Booking payment'} - ${escapeHtml(booking.id)}</td>
-              <td style="text-align:right; font-weight:700">${signedAmount.toFixed(2)} JOD</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="totals">
-          <div class="totals-row"><span class="muted">Subtotal</span><strong>${financials.subtotalAmount.toFixed(2)} JOD</strong></div>
-          ${financials.discountAmount > 0 ? `<div class="totals-row"><span class="muted">Discount${financials.discountReason ? ` — ${escapeHtml(financials.discountReason)}` : ''}</span><strong>-${financials.discountAmount.toFixed(2)} JOD</strong></div>` : ''}
-          <div class="totals-row"><span class="muted">Booking Total</span><strong>${financials.totalAmount.toFixed(2)} JOD</strong></div>
-          <div class="totals-row"><span class="muted">Paid to Date</span><strong>${runningPaid.toFixed(2)} JOD</strong></div>
-          <div class="totals-row"><span class="muted">Remaining</span><strong>${remaining.toFixed(2)} JOD</strong></div>
-        </div>
-      </div>
-    </body>
-  </html>`;
+  return {
+    title: refund ? { en: 'Refund receipt', ar: 'إيصال استرداد' } : { en: 'Payment receipt', ar: 'إيصال دفع' },
+    number: bookingReceiptId(booking.id, payment.id, payment.createdAt),
+    issuedAt: payment.createdAt,
+    status: cancelled
+      ? { en: 'Cancelled', ar: 'ملغى', tone: 'void' }
+      : refund
+        ? { en: 'Refunded', ar: 'تم الاسترداد', tone: 'paid' }
+        : { en: 'Payment received', ar: 'تم الاستلام', tone: 'paid' },
+    headline: refund
+      ? { en: 'Amount refunded', ar: 'المبلغ المسترد', amount }
+      : { en: 'Amount received', ar: 'المبلغ المستلم', amount },
+    fields: [
+      { en: 'Customer', ar: 'العميل', value: booking.customerName || 'Customer', detail: booking.customerPhone || booking.customerEmail },
+      { en: 'Court', ar: 'الملعب', value: booking.facilityArea || 'Not selected' },
+      { en: 'Date and time', ar: 'الموعد', value: formatDocumentWhen(booking.startTime, booking.endTime) },
+      { en: 'Payment method', ar: 'طريقة الدفع', value: formatDocumentLabel(payment.method), detail: payment.transactionRef ? `Reference ${payment.transactionRef}` : null },
+    ],
+    lines: [{ title: refund ? 'Court booking refund' : 'Court booking payment', amount: refund ? -amount : amount }],
+    totals: [
+      ...(financials.discountAmount > 0
+        ? [
+            { en: 'Subtotal', ar: 'المجموع الفرعي', amount: financials.subtotalAmount },
+            { en: financials.discountReason ? `Discount, ${financials.discountReason}` : 'Discount', ar: 'الخصم', amount: -financials.discountAmount },
+          ]
+        : []),
+      { en: 'Booking total', ar: 'مجموع الحجز', amount: financials.totalAmount },
+      { en: 'Paid to date', ar: 'المدفوع حتى الآن', amount: financials.netPaid },
+      { en: 'Remaining', ar: 'المتبقي', amount: financials.remainingAmount, strong: true },
+    ],
+    progress: refund || cancelled ? null : { paid: financials.netPaid, total: financials.totalAmount },
+  };
 }
 
-function buildBookingSummaryReceiptHtml(booking: BookingOverviewRow): string {
-  const issuedAt = formatDateTime(new Date().toISOString());
-  const dateKey = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const receiptNo = `BK-${dateKey}-${booking.id.slice(-8).toUpperCase()}`;
-  const financials = booking.financials;
-  const customer = customerName(booking);
-  const discountLine = financials.discountAmount > 0
-    ? `<tr class="discount"><td>Discount${financials.discountReason ? ` · ${escapeHtml(financials.discountReason)}` : ''}</td><td>−${formatCurrency(financials.discountAmount)}</td></tr>`
-    : '';
-
-  return `<!doctype html>
-  <html><head><meta charset="utf-8" /><title>${escapeHtml(receiptNo)}</title><style>
-    @page{size:A4;margin:16mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#142033;font:14px/1.5 Arial,sans-serif}
-    .sheet{max-width:820px;margin:0 auto;padding:30px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
-    .brand{display:flex;align-items:center;gap:12px}.brand img{width:58px;height:58px;object-fit:contain}.company{font-size:17px;font-weight:800}.muted{color:#617086;font-size:12px}
-    .title{text-align:right}.title h1{margin:0;font-size:25px;letter-spacing:.05em}.title p{margin:3px 0 0}.rule{height:2px;margin:22px 0;background:linear-gradient(90deg,#25c8c0,#387bff,#e4eaf2)}
-    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{padding:15px;border:1px solid #dce4ee;border-radius:12px;background:#f8fafc}.card h2{margin:0 0 9px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#607087}
-    .card p{margin:3px 0}.table{width:100%;border-collapse:collapse;margin-top:22px}.table th{padding:10px;background:#10253d;color:#fff;text-align:left;font-size:12px}.table td{padding:11px 10px;border-bottom:1px solid #e3e9f1}.table th:last-child,.table td:last-child{text-align:right}
-    .totals{max-width:360px;margin:18px 0 0 auto}.row{display:flex;justify-content:space-between;gap:20px;margin:7px 0}.discount{color:#07856f}.grand{margin-top:10px;padding-top:10px;border-top:1px solid #cbd5e1;font-size:17px;font-weight:800}.due{margin-top:8px;padding:12px;border-radius:10px;background:#eef7f7;color:#123a3b}.foot{margin-top:35px;padding-top:12px;border-top:1px solid #e3e9f1;text-align:center;color:#617086;font-size:11px}
-    @media print{.sheet{padding:0}.card{break-inside:avoid}}
-  </style></head><body><main class="sheet">
-    <header class="top"><div class="brand"><img src="${location.origin}/infinity-logo.png" alt="Infinity Sports logo" /><div><div class="company">${escapeHtml(INVOICE_CONFIG.companyName)}</div><div class="muted">${escapeHtml(INVOICE_CONFIG.companyAddress)}</div><div class="muted">${escapeHtml(INVOICE_CONFIG.companyPhone)} · ${escapeHtml(INVOICE_CONFIG.companyEmail)}</div></div></div><div class="title"><h1>BOOKING RECEIPT</h1><p class="muted">${escapeHtml(receiptNo)}</p><p class="muted">Issued ${escapeHtml(issuedAt)}</p></div></header>
-    <div class="rule"></div><section class="grid"><article class="card"><h2>Customer</h2><p><strong>${escapeHtml(customer)}</strong></p><p class="muted">${escapeHtml(booking.customerPhone || booking.customerEmail || '—')}</p></article><article class="card"><h2>Booking</h2><p>${escapeHtml(booking.facilityArea || 'Court not selected')}</p><p>${escapeHtml(formatDate(booking.startTime))} · ${escapeHtml(formatTime(booking.startTime))}–${escapeHtml(formatTime(booking.endTime))}</p><p class="muted">${financials.totalHours.toFixed(2)} hours · ${escapeHtml(statusLabel(booking.status, booking.notes))}</p><p class="muted">Booking ID: ${escapeHtml(booking.id)}</p></article></section>
-    <table class="table"><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>Court booking · ${financials.totalHours.toFixed(2)} hours</td><td>${formatCurrency(financials.subtotalAmount)}</td></tr>${discountLine}</tbody></table>
-    <section class="totals"><div class="row"><span class="muted">Subtotal</span><strong>${formatCurrency(financials.subtotalAmount)}</strong></div>${financials.discountAmount > 0 ? `<div class="row discount"><span>Discount${financials.discountReason ? ` · ${escapeHtml(financials.discountReason)}` : ''}</span><strong>−${formatCurrency(financials.discountAmount)}</strong></div>` : ''}<div class="row grand"><span>Total</span><strong>${formatCurrency(financials.totalAmount)}</strong></div><div class="due"><div class="row"><span>Paid to date</span><strong>${formatCurrency(financials.netPaid)}</strong></div><div class="row"><span>Balance due</span><strong>${formatCurrency(financials.remainingAmount)}</strong></div></div></section>
-    <footer class="foot">Thank you for choosing ${escapeHtml(INVOICE_CONFIG.companyName)}.</footer>
-  </main></body></html>`;
+function bookingSummaryDocument(booking: BookingOverviewRow): PrintDocument {
+  const issuedAt = new Date().toISOString();
+  const { financials } = booking;
+  return bookingDocument({
+    number: `BK-${issuedAt.slice(0, 10).replace(/-/g, '')}-${booking.id.slice(-8).toUpperCase()}`,
+    issuedAt,
+    customer: customerName(booking),
+    contact: booking.customerPhone || booking.customerEmail,
+    court: booking.facilityArea,
+    when: formatDocumentWhen(booking.startTime, booking.endTime),
+    hours: financials.totalHours,
+    money: {
+      subtotal: financials.subtotalAmount,
+      discount: financials.discountAmount,
+      discountReason: financials.discountReason,
+      total: financials.totalAmount,
+      paid: financials.netPaid,
+      remaining: financials.remainingAmount,
+    },
+  });
 }
 
 function enumerateDays(rangeStartIso: string, rangeEndIso: string): Date[] {
@@ -1121,12 +1062,12 @@ export default function BookingsPage() {
         const newestPayment = pickLatestPayment(result.payments);
         const activeBooking = selectedBooking ? toReceiptBookingSnapshot(selectedBooking) : bookingPayments?.booking;
         if (newestPayment && activeBooking) {
-          const html = buildBookingReceiptHtml({
+          const receipt = bookingPaymentDocument({
             booking: activeBooking,
             payment: newestPayment,
             financials: result.financials,
           });
-          openHtmlDocument(html, false);
+          openDocument(receipt, false);
         }
       }
 
@@ -1166,12 +1107,12 @@ export default function BookingsPage() {
 
       const newestPayment = pickLatestPayment(result.payments);
       if (newestPayment) {
-        const html = buildBookingReceiptHtml({
+        const receipt = bookingPaymentDocument({
           booking: bookingPayments.booking,
           payment: newestPayment,
           financials: result.financials,
         });
-        openHtmlDocument(html, false);
+        openDocument(receipt, false);
       }
 
       await refreshAll();
@@ -1284,13 +1225,13 @@ export default function BookingsPage() {
   }
 
   function viewPaymentReceipt(booking: BookingPaymentsResponse['booking'], payment: BookingPaymentRow, financials: BookingPaymentsResponse['financials']): void {
-    const html = buildBookingReceiptHtml({ booking, payment, financials });
-    openHtmlDocument(html, false);
+    const receipt = bookingPaymentDocument({ booking, payment, financials });
+    openDocument(receipt, false);
   }
 
   function downloadPaymentReceiptPdf(booking: BookingPaymentsResponse['booking'], payment: BookingPaymentRow, financials: BookingPaymentsResponse['financials']): void {
-    const html = buildBookingReceiptHtml({ booking, payment, financials });
-    openHtmlDocument(html, true);
+    const receipt = bookingPaymentDocument({ booking, payment, financials });
+    openDocument(receipt, true);
   }
 
   if (!companyId) {
@@ -1944,7 +1885,7 @@ export default function BookingsPage() {
           setPaymentsDrawerOpen(true);
           void loadBookingPayments(bookingId);
         }}
-        onPrintReceipt={(booking) => openHtmlDocument(buildBookingSummaryReceiptHtml(booking), true)}
+        onPrintReceipt={(booking) => openDocument(bookingSummaryDocument(booking), true)}
         onEditBooking={(booking) => setEditingBooking(booking)}
         onDeleteBooking={(bookingId) => {
           void deleteBookingFromPortal(bookingId);
@@ -2221,7 +2162,7 @@ export default function BookingsPage() {
         <EditBookingModal
           open={!!editingBooking}
           booking={editingBooking}
-          onPrintReceipt={() => openHtmlDocument(buildBookingSummaryReceiptHtml(editingBooking), true)}
+          onPrintReceipt={() => openDocument(bookingSummaryDocument(editingBooking), true)}
           onClose={() => {
             setEditingBooking(null);
             void refreshAll();

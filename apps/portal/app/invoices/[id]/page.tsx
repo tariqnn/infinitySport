@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import Image from "next/image";
+import { formatDocumentAmount, formatDocumentDate, formatDocumentLabel, type PrintDocument } from "../../../../../lib/printDocument";
 import { financeApi } from "../../../lib/portalApi";
-import { Button } from "../../_components/ui";
+import { DocumentPage } from "../../_components/DocumentPage";
 
 type InvoiceLineItem = {
   description?: string | null;
@@ -43,47 +43,69 @@ type InvoiceDetail = {
   pdfPath?: string | null;
 };
 
-function formatMoney(amount: number | null | undefined, currency = "JOD") {
-  const safe = Number.isFinite(Number(amount)) ? Number(amount) : 0;
-  return `${safe.toFixed(2)} ${currency}`;
-}
+function invoiceDocument(invoice: InvoiceDetail): PrintDocument {
+  const items = Array.isArray(invoice.lineItems) ? invoice.lineItems : [];
+  const itemSubtotal = items.reduce((sum, item) => sum + Number(item?.lineTotal || 0), 0);
+  const subtotal = Number(invoice.subtotal ?? (items.length ? itemSubtotal : invoice.amount || 0));
+  const tax = Number(invoice.tax || 0);
+  const discount = Number(invoice.discount || 0);
+  const total = Number(invoice.amount ?? subtotal + tax - discount);
+  const paid = Number(invoice.amountPaid || 0);
+  const remaining = Math.max(0, total - paid);
+  const currency = invoice.currency || "JOD";
+  const state = (invoice.status || "").toUpperCase();
+  const cancelled = /CANCEL|VOID/.test(state);
+  const settled = !cancelled && remaining <= 0;
+  const itemName = invoice.meta?.descriptionText || "Invoice item";
 
-function formatDateTime(value: string | null | undefined) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatDate(value: string | null | undefined) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString();
-}
-
-function LogoBlock() {
-  return (
-    <div className="flex items-center gap-3">
-      <Image src="/infinity-logo.png" alt="Infinity Sports" width={180} height={120} className="h-12 w-auto max-w-[180px] object-contain" />
-      <div className="leading-tight">
-        <div className="text-sm font-extrabold tracking-wide text-ui-textPrimary">Infinity Sport</div>
-        <div className="text-xs text-ui-textMuted">Learn, Adapt, Evolve</div>
-      </div>
-    </div>
-  );
+  return {
+    title: { en: "Invoice", ar: "فاتورة" },
+    number: invoice.number || "Invoice",
+    issuedAt: invoice.issuedAt,
+    currency,
+    status: cancelled
+      ? { en: "Cancelled", ar: "ملغاة", tone: "void" }
+      : settled
+        ? { en: "Paid", ar: "مدفوعة", tone: "paid" }
+        : state === "DRAFT"
+          ? { en: "Draft", ar: "مسودة", tone: "due" }
+          : state === "OVERDUE"
+            ? { en: "Overdue", ar: "متأخرة", tone: "due" }
+            : paid > 0
+              ? { en: "Part paid", ar: "مدفوعة جزئياً", tone: "due" }
+              : { en: "Not paid", ar: "غير مدفوعة", tone: "due" },
+    headline: settled || cancelled
+      ? { en: "Invoice total", ar: "مجموع الفاتورة", amount: total }
+      : { en: "Balance due", ar: "المبلغ المستحق", amount: remaining },
+    fields: [
+      { en: "Billed to", ar: "إلى", value: invoice.clientName || "—", detail: [invoice.clientEmail, invoice.clientAddress].filter(Boolean).join(" · ") },
+      { en: "Due date", ar: "تاريخ الاستحقاق", value: invoice.dueDate ? formatDocumentDate(invoice.dueDate) : "Not set" },
+      { en: "Issued", ar: "تاريخ الإصدار", value: formatDocumentDate(invoice.issuedAt) },
+      { en: "Payment method", ar: "طريقة الدفع", value: invoice.meta?.paymentMethod ? formatDocumentLabel(invoice.meta.paymentMethod) : "Not specified" },
+    ],
+    lines: items.length
+      ? items.map((item) => ({
+          title: item.description || itemName,
+          detail: item.quantity && item.quantity > 1 ? `${item.quantity} × ${formatDocumentAmount(Number(item.unitPrice || 0))} ${currency}` : null,
+          amount: Number(item.lineTotal || 0),
+        }))
+      : [{ title: itemName, amount: total }],
+    totals: [
+      ...(tax > 0 || discount > 0 ? [{ en: "Subtotal", ar: "المجموع الفرعي", amount: subtotal }] : []),
+      ...(tax > 0 ? [{ en: "Tax", ar: "الضريبة", amount: tax }] : []),
+      ...(discount > 0 ? [{ en: "Discount", ar: "الخصم", amount: -discount }] : []),
+      { en: "Total", ar: "المجموع", amount: total },
+      { en: "Paid", ar: "المدفوع", amount: paid },
+      { en: "Balance due", ar: "المتبقي", amount: remaining, strong: true },
+    ],
+    progress: paid > 0 && !cancelled ? { paid, total } : null,
+    note: invoice.note || invoice.notes || null,
+  };
 }
 
 export default function InvoicePrintPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
@@ -99,243 +121,6 @@ export default function InvoicePrintPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const computed = useMemo(() => {
-    if (!invoice) return null;
-
-    const items = Array.isArray(invoice.lineItems) ? invoice.lineItems : [];
-    const itemSubtotal = items.reduce((sum, item) => sum + Number(item?.lineTotal || 0), 0);
-    const subtotal = invoice.subtotal ?? (items.length ? itemSubtotal : Number(invoice.amount || 0));
-    const tax = Number(invoice.tax || 0);
-    const discount = Number(invoice.discount || 0);
-    const total = Number(invoice.amount ?? subtotal + tax - discount);
-    const amountPaid = Number(invoice.amountPaid || 0);
-    const remaining = Math.max(0, total - amountPaid);
-    return {
-      items,
-      subtotal,
-      tax,
-      discount,
-      total,
-      amountPaid,
-      remaining,
-    };
-  }, [invoice]);
-
-  return (
-    <div className="min-h-screen bg-ui-softBg py-10">
-      <style jsx global>{`
-        @page {
-          size: A4;
-          margin: 16mm;
-        }
-        @media print {
-          html,
-          body {
-            background: #fff !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-          .no-print {
-            display: none !important;
-          }
-          .a4-sheet {
-            box-shadow: none !important;
-            margin: 0 !important;
-            width: auto !important;
-            min-height: auto !important;
-            padding: 0 !important;
-            border: none !important;
-            border-radius: 0 !important;
-          }
-          table {
-            page-break-inside: auto;
-          }
-          tr,
-          td,
-          th {
-            page-break-inside: avoid;
-            page-break-after: auto;
-          }
-        }
-      `}</style>
-
-      <div className="mx-auto w-full px-4 sm:px-6">
-        <div className="no-print mx-auto mb-4 flex max-w-[900px] items-center justify-end gap-2">
-          <Button variant="secondary" onClick={() => window.history.back()}>
-            Back
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => window.print()}
-          >
-            Download PDF
-          </Button>
-          <Button variant="primary" onClick={() => window.print()}>
-            Print / Download PDF
-          </Button>
-        </div>
-
-        <div
-          className="print-document a4-sheet mx-auto min-h-[297mm] w-full max-w-[210mm] rounded-2xl border border-ui-border bg-white p-5 shadow-[0_18px_60px_rgba(15,23,42,0.12)] sm:p-8 md:p-[16mm]"
-        >
-          {loading ? (
-            <div className="text-sm text-ui-textMuted">Loading...</div>
-          ) : error ? (
-            <div className="text-sm text-ui-danger">{error}</div>
-          ) : !invoice || !computed ? (
-            <div className="text-sm text-ui-textMuted">Invoice not found.</div>
-          ) : (
-            <div className="text-ui-textPrimary">
-              <div className="mb-6 h-1.5 w-20 rounded-full bg-gradient-to-r from-[#003DA5] to-[#25c8c0]" />
-              <div className="flex items-start justify-between gap-6">
-                <LogoBlock />
-                <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-[.22em] text-ui-textMuted">Invoice</div>
-                  <div className="mt-1 text-xl font-bold text-ui-textPrimary sm:text-2xl">{invoice.number || "Invoice"}</div>
-                  <span className="mt-3 inline-flex rounded-full border border-ui-border bg-slate-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-ui-textPrimary">{invoice.status || "Issued"}</span>
-                </div>
-              </div>
-
-              <div className="my-6 h-px w-full bg-ui-border" />
-
-              <div className="flex items-start justify-between gap-6">
-                <div className="space-y-1 text-sm">
-                  <div>
-                    <span className="font-semibold">Invoice Number:</span>{" "}
-                    <span className="text-ui-textPrimary">{invoice.number || "-"}</span>
-                  </div>
-                  <div>
-                    <span className="font-semibold">Date:</span>{" "}
-                    <span className="text-ui-textPrimary">{formatDateTime(invoice.issuedAt)}</span>
-                  </div>
-                  <div className="pt-2">
-                    <div className="font-semibold">Billed To:</div>
-                    <div className="text-ui-textPrimary">{invoice.clientName || "-"}</div>
-                    {(invoice.clientEmail || invoice.clientAddress) && (
-                      <div className="text-xs text-ui-textMuted">
-                        {invoice.clientEmail ? invoice.clientEmail : ""}
-                        {invoice.clientEmail && invoice.clientAddress ? " | " : ""}
-                        {invoice.clientAddress ? invoice.clientAddress : ""}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ui-textMuted">Balance Due</div>
-                  <div className="mt-1 text-3xl font-extrabold tabular-nums text-ui-textPrimary">
-                    {formatMoney(computed.remaining, invoice.currency || "JOD")}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-8 rounded-xl border border-ui-border bg-white p-5">
-                <div className="mb-3 text-sm font-bold text-ui-textPrimary">Payment Details</div>
-                <div className="grid grid-cols-1 gap-y-2 text-sm sm:grid-cols-2 sm:gap-x-6">
-                  <div className="flex justify-between gap-3 sm:block">
-                    <span className="text-ui-textMuted">Payment Method</span>
-                    <span className="font-semibold text-ui-textPrimary sm:ml-2">
-                      {invoice.meta?.paymentMethod || "Not specified"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-3 sm:block sm:text-right">
-                    <span className="text-ui-textMuted">Status</span>
-                    <span className="font-semibold text-ui-textPrimary sm:ml-2">{invoice.status || "-"}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 sm:block">
-                    <span className="text-ui-textMuted">Due Date</span>
-                    <span className="font-semibold text-ui-textPrimary sm:ml-2">{formatDate(invoice.dueDate)}</span>
-                  </div>
-                  <div className="flex justify-between gap-3 sm:block sm:text-right">
-                    <span className="text-ui-textMuted">Contact</span>
-                    <span className="font-semibold text-ui-textPrimary sm:ml-2">
-                      {invoice.companyPhone || invoice.companyEmail || "-"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-8">
-                <table className="w-full border-collapse overflow-hidden rounded-xl border border-ui-border text-sm">
-                  <thead>
-                    <tr className="bg-[#0b2454] text-white">
-                      <th className="px-3 py-3 text-left text-xs font-bold uppercase tracking-wide sm:px-4">Description</th>
-                      <th className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide sm:px-4">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {computed.items.length > 0 ? (
-                      computed.items.map((item, index) => (
-                        <tr key={`${item.description || "item"}-${index}`} className="border-t border-ui-border">
-                          <td className="px-3 py-3 sm:px-4">
-                            <div>{item.description || invoice.meta?.descriptionText || "Invoice item"}</div>
-                            {item.quantity && item.quantity > 1 ? (
-                              <div className="mt-1 text-xs text-ui-textMuted">
-                                {item.quantity} x {formatMoney(item.unitPrice || 0, invoice.currency || "JOD")}
-                              </div>
-                            ) : null}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums sm:px-4">
-                            {formatMoney(item.lineTotal || 0, invoice.currency || "JOD")}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr className="border-t border-ui-border">
-                        <td className="px-3 py-3 sm:px-4">{invoice.meta?.descriptionText || "Invoice item"}</td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums sm:px-4">
-                          {formatMoney(computed.total, invoice.currency || "JOD")}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-8 flex justify-end">
-                <div className="w-full max-w-[320px] space-y-2 text-sm">
-                  <div className="flex items-center justify-between gap-6">
-                    <span className="text-ui-textMuted">Subtotal</span>
-                    <span className="font-semibold tabular-nums">{formatMoney(computed.subtotal, invoice.currency || "JOD")}</span>
-                  </div>
-                  {computed.tax > 0 ? (
-                    <div className="flex items-center justify-between gap-6">
-                      <span className="text-ui-textMuted">Tax</span>
-                    <span className="font-semibold tabular-nums">{formatMoney(computed.tax, invoice.currency || "JOD")}</span>
-                    </div>
-                  ) : null}
-                  {computed.discount > 0 ? (
-                    <div className="flex items-center justify-between gap-6">
-                      <span className="text-ui-textMuted">Discount</span>
-                    <span className="font-semibold tabular-nums">− {formatMoney(computed.discount, invoice.currency || "JOD")}</span>
-                    </div>
-                  ) : null}
-                  <div className="flex items-center justify-between gap-6">
-                    <span className="text-ui-textMuted">Paid</span>
-                    <span className="font-semibold tabular-nums">{formatMoney(computed.amountPaid, invoice.currency || "JOD")}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-6">
-                    <span className="text-ui-textMuted">Remaining</span>
-                    <span className="font-semibold tabular-nums">{formatMoney(computed.remaining, invoice.currency || "JOD")}</span>
-                  </div>
-                  <div className="mt-2 h-px w-full bg-ui-border" />
-                  <div className="flex items-center justify-between gap-6 rounded-xl bg-[#0b2454] px-4 py-3 text-base text-white">
-                    <span className="font-bold">Balance Due</span>
-                    <span className="font-extrabold tabular-nums">{formatMoney(computed.remaining, invoice.currency || "JOD")}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-12 text-center">
-                <div className="text-sm font-semibold text-ui-textPrimary">Thank you for choosing Infinity Sport.</div>
-                <div className="mt-1 text-xs text-ui-textMuted">
-                  Questions? Contact {invoice.companyEmail || invoice.companyPhone || "Infinity Sport"}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const doc = useMemo(() => (invoice ? invoiceDocument(invoice) : null), [invoice]);
+  return <DocumentPage document={doc} loading={loading} error={error} missing="Invoice not found." />;
 }

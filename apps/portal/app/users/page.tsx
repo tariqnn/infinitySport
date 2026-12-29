@@ -32,11 +32,11 @@ export default function UsersPage() {
       const result = await staffUsersClient.add(form);
       const name = form.name.trim(); setForm(EMPTY);
       if (!result.needsPassword) return `${name} can sign in now with the password they already use in the Infinity app.`;
-      try { await sendFirebasePasswordReset(result.email); return `${name} was added. We emailed a link to choose a password. Ask them to check the spam folder too.`; }
+      try { if (!result.emailed) await sendFirebasePasswordReset(result.email); return `${name} was added. We emailed a link to choose a password. Ask them to check the spam folder too.`; }
       catch { await load(); throw new Error(`${name} was added, but the email could not be sent. Press “Send link” next to their name.`); }
     });
   };
-  const sendLink = (user: StaffUser) => run(user.uid, async () => { await sendFirebasePasswordReset(user.email); return `A password link was sent to ${user.email}.`; });
+  const sendLink = (user: StaffUser) => run(user.uid, async () => { if (!(await staffUsersClient.sendLink(user.uid)).emailed) await sendFirebasePasswordReset(user.email); return `A password link was sent to ${user.email}.`; });
   const change = (user: StaffUser, app: StaffApp, role: string) => {
     const access = { ...user.access }; if (role) access[app] = role as StaffRole; else delete access[app];
     if (!Object.keys(access).length) { setRemoving(user); return; }

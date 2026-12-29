@@ -1,4 +1,5 @@
 import type { auth as FirebaseAuth } from 'firebase-admin';
+import { sendPasswordEmail } from './accountEmail';
 import { loadAccess, readAccess, writeAccess, type StaffAccess, type StaffApp, type StaffRole } from './staffAccess';
 
 type Options = {
@@ -63,7 +64,18 @@ export async function handleStaffUsers(request: Request, { app, apps, auth, sess
     const existed = Boolean(user);
     if (!user) user = await auth.createUser({ email, displayName: name, emailVerified: false });
     await writeAccess(auth, user.uid, { ...existing, ...wanted });
-    return json({ ok: true, email, existed, needsPassword: !user.emailVerified });
+    const needsPassword = !user.emailVerified;
+    return json({ ok: true, email, existed, needsPassword, emailed: needsPassword && await sendPasswordEmail(auth, { name, email }) });
+  }
+
+  // Sends the password link again, only to people who already have access here.
+  if (request.method === 'PUT') {
+    const uid = String(body.uid ?? ''); if (!uid || uid.length > 128) return json({ error: 'Choose a user.' }, 400);
+    let user: FirebaseAuth.UserRecord;
+    try { user = await auth.getUser(uid); } catch { return json({ error: 'This user was not found.' }, 404); }
+    const existing = readAccess(user.customClaims);
+    if (!user.email || !apps.some(key => existing[key])) return json({ error: 'This person has no staff access. Add them first.' }, 404);
+    return json({ ok: true, emailed: await sendPasswordEmail(auth, { name: user.displayName ?? '', email: user.email }) });
   }
 
   if (request.method === 'PATCH') {

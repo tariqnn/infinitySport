@@ -13,7 +13,8 @@ async function call<T>(method: string, body?: unknown): Promise<T> {
 }
 export const staffUsersClient = {
   list: () => call<StaffUsers>('GET'),
-  add: (data: { email: string; name: string; access: StaffUser['access'] }) => call<{ email: string; needsPassword: boolean }>('POST', data),
+  add: (data: { email: string; name: string; access: StaffUser['access'] }) => call<{ email: string; needsPassword: boolean; emailed: boolean }>('POST', data),
+  sendLink: (uid: string) => call<{ emailed: boolean }>('PUT', { uid }),
   change: (uid: string, access: StaffUser['access']) => call<{ ok: true }>('PATCH', { uid, access }),
 };
 export const formatLastSignIn = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Amman', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Never';

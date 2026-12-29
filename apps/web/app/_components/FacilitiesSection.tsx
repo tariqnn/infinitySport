@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import Link from "next/link";
+import { useLanguage } from "./LanguageProvider";
+import { Photo } from "./Photo";
 import { ScrollAnimation } from "./ScrollAnimation";
 
 interface Facility {
@@ -17,6 +19,7 @@ interface FacilitiesSectionProps {
 }
 
 export function FacilitiesSection({ facilities }: FacilitiesSectionProps) {
+  const { t, tr } = useLanguage();
   const [expandedFacility, setExpandedFacility] = useState<string | null>(null);
 
   // Toggle facility expansion
@@ -35,11 +38,15 @@ export function FacilitiesSection({ facilities }: FacilitiesSectionProps) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollAnimation direction="up">
           <div className="flex flex-col gap-3 sm:gap-4 text-center mb-12">
-            <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">Facility Highlights</p>
-            <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">Our Facility & Venues</h2>
+            <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr("home_facility_highlights")}</p>
+            <h1 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">{tr("home_our_facilities")}</h1>
             <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
-              Infinity offers multiple premium spaces for training, events, and private sessions.
+              {tr("home_facilities_desc")}
             </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
+              <Link href="/contact" className="rounded-xl bg-[#003DA5] px-8 py-3 font-bold text-white shadow-button transition hover:bg-[#003DA5]/90 hover:shadow-button-hover">{t("Book a Campus Tour", "احجز جولة في الأكاديمية")}</Link>
+              <Link href="/booking" className="rounded-xl border-2 border-brand-lightBlue px-6 py-3 text-sm font-semibold text-brand-blue-primary transition hover:border-brand-blue-primary">{t("Book a Court", "احجز ملعب")}</Link>
+            </div>
           </div>
         </ScrollAnimation>
 
@@ -67,10 +74,9 @@ export function FacilitiesSection({ facilities }: FacilitiesSectionProps) {
                       {facility.imageUrl && (
                         <div className={`${isExpanded ? 'w-64 h-64 flex-shrink-0' : 'w-full mb-4 -mt-2 -mx-2 sm:-mt-4 sm:-mx-4'}`}>
                           <div className={`relative ${isExpanded ? 'h-64 w-64' : 'h-48 w-full'} overflow-hidden ${isExpanded ? 'rounded-xl' : 'rounded-t-2xl'}`}>
-                            <Image
+                            <Photo
                               src={facility.imageUrl}
                               alt={facility.name}
-                              fill
                               className="object-cover"
                               sizes={isExpanded ? "256px" : "(max-width: 768px) 100vw, 100vw"}
                             />
@@ -102,7 +108,7 @@ export function FacilitiesSection({ facilities }: FacilitiesSectionProps) {
                                 toggleFacility(facility.id);
                               }}
                             >
-                              {isExpanded ? 'Read less' : 'Read more'}
+                              {isExpanded ? t('Read less', 'عرض أقل') : t('Read more', 'اقرأ المزيد')}
                             </button>
                           )}
                           {isExpanded && facility.specs && facility.specs.length > 0 && (
@@ -126,7 +132,7 @@ export function FacilitiesSection({ facilities }: FacilitiesSectionProps) {
         ) : (
           <ScrollAnimation direction="up" delay={200}>
             <div className="text-center py-12">
-              <p className="text-lg text-gray-600">No facilities available at the moment.</p>
+              <p className="text-lg text-gray-600">{t("No facilities available at the moment.", "لا توجد مرافق حالياً.")}</p>
             </div>
           </ScrollAnimation>
         )}

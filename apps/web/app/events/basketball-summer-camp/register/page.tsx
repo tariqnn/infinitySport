@@ -3,7 +3,7 @@ import { fetchEvents } from "../../../../lib/apiClient";
 import { BasketballSummerCampRegisterClient } from "./BasketballSummerCampRegisterClient";
 
 export const metadata = {
-  title: "Basketball Summer Camp Registration | Infinity Sports",
+  title: "Basketball Summer Camp Registration",
 };
 
 export const dynamic = "force-dynamic";

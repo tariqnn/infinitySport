@@ -1,7 +1,7 @@
 import { BasketballSummerCampRegisterClient } from "../../basketball-summer-camp/register/BasketballSummerCampRegisterClient";
 
 export const metadata = {
-  title: "Warriors Assistant Coach Camp Registration | Infinity Sports",
+  title: "Warriors Assistant Coach Camp Registration",
 };
 
 export const dynamic = "force-dynamic";

@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { normalizeLanguage, tr } from '../../lib/translations';
 
 export const metadata = {
-  title: 'Book a Court - Infinity Sport',
+  title: 'Book a Court',
   description: 'Book a court at Infinity Sport. Choose your preferred court and time slot.'
 };
 

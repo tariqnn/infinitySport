@@ -615,8 +615,7 @@ export function getLandingFallback(): LandingContent {
     offers: [],
     events: [],
     announcements: [],
-    // Keep the homepage's existing presentation fallback separate from the
-    // Facilities page, which now displays database records only.
+    // Also shown on the Facilities page until venues are added in the admin.
     facilityHighlights: [
       { id: 'iba-5x5', name: 'FIBA Approved Court 5x5', description: 'Full-size basketball court meeting FIBA standards for official 5x5 play.', mediaUrl: undefined, badge: undefined },
       { id: 'fiba-3x3', name: 'FIBA Approved 3x3 Court', description: 'FIBA-approved half-court for official 3x3 basketball.', mediaUrl: undefined, badge: undefined },

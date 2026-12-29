@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
     externalDir: true,
+    // Pages that were already loaded open at once for a few minutes.
+    staleTimes: { dynamic: 180, static: 300 },
   },
   transpilePackages: ['@infinity/types', '@infinity/mock-api'],
   webpack: (config: unknown) => {

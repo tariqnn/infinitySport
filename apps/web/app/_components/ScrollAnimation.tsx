@@ -28,12 +28,12 @@ export function ScrollAnimation({
           if (entry.isIntersecting) {
             setTimeout(() => {
               setIsVisible(true);
-            }, delay);
+            }, Math.min(delay, 120));
             observer.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0.1, rootMargin: "0px 0px -50px 0px" }
+      { threshold: 0, rootMargin: "0px 0px 80px 0px" }
     );
 
     observer.observe(element);
@@ -44,17 +44,17 @@ export function ScrollAnimation({
   }, [delay]);
 
   const directionClasses = {
-    up: isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12",
-    down: isVisible ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-12",
-    left: isVisible ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-12",
-    right: isVisible ? "opacity-100 translate-x-0" : "opacity-0 translate-x-12",
+    up: isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4",
+    down: isVisible ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-4",
+    left: isVisible ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4",
+    right: isVisible ? "opacity-100 translate-x-0" : "opacity-0 translate-x-4",
     scale: isVisible ? "opacity-100 scale-100" : "opacity-0 scale-95",
   };
 
   return (
     <div
       ref={elementRef}
-      className={`transition-all duration-700 ease-out ${directionClasses[direction]} ${className}`}
+      className={`transition-all duration-300 ease-out motion-reduce:transition-none ${directionClasses[direction]} ${className}`}
     >
       {children}
     </div>

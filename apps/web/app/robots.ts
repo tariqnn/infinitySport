@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: '*',
       allow: '/'
     },
-    sitemap: 'https://infinitysports.jo/sitemap.xml'
+    sitemap: 'https://infinitysportsjo.com/sitemap.xml'
   };
 }
 

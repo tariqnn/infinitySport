@@ -2,7 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { LanguageToggle } from "./LanguageToggle";
-import { Bars3Icon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useLanguage } from "./LanguageProvider";
@@ -24,7 +24,7 @@ function LogoImage() {
       alt="Infinity Sport Logo"
       width={160}
       height={160}
-      className="h-28 w-28 sm:h-32 sm:w-32 md:h-36 md:w-36 lg:h-40 lg:w-40 object-contain flex-shrink-0"
+      className="-my-5 h-28 w-28 flex-shrink-0 object-contain sm:h-32 sm:w-32 lg:-my-8 lg:h-40 lg:w-40"
       priority
       onError={() => setFailed(true)}
     />
@@ -32,7 +32,7 @@ function LogoImage() {
 }
 
 const navLinks = [
-  { key: "nav_home", href: "/#home" },
+  { key: "nav_home", href: "/" },
   { key: "nav_facilities", href: "/facilities" },
   { key: "nav_coaches", href: "/coaches" },
   { key: "nav_programs", href: "/sports" },
@@ -53,13 +53,6 @@ export function NavbarWithLanguage() {
     <header className="sticky top-0 z-50 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)] transition-all duration-300">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 lg:px-8">
         <div className="flex items-center gap-6">
-          <button
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#003DA5] text-white shadow-button transition-all duration-300 hover:scale-105 hover:shadow-button-hover lg:hidden"
-            aria-label="Open menu"
-            onClick={() => setIsOpen((prev) => !prev)}
-          >
-            <Bars3Icon className="h-6 w-6 transition-transform duration-300" />
-          </button>
           <Link href="/" className="flex items-center transition-all duration-300 hover:scale-105" aria-label="Infinity Sport Home">
             <LogoImage />
           </Link>
@@ -71,6 +64,7 @@ export function NavbarWithLanguage() {
               <Link
                 key={link.key}
                 href={link.href}
+                prefetch
                 className={`group relative px-1 py-2 transition-all duration-300 ${
                   active 
                     ? "text-brand-black" 
@@ -87,26 +81,22 @@ export function NavbarWithLanguage() {
               </Link>
             );
           })}
-          <button 
-            aria-label="Search site" 
-            className="text-gray-700 transition-all duration-300 hover:text-brand-blue-primary hover:scale-110"
-          >
-            <MagnifyingGlassIcon className="h-5 w-5" />
-          </button>
         </nav>
         <div className="hidden items-center gap-4 lg:flex">
           <LanguageToggle />
           <Link
             href="/contact"
+            prefetch
             className="rounded-full bg-[#003DA5] px-8 py-2.5 text-sm font-bold text-white shadow-button transition-all duration-300 hover:scale-105 hover:shadow-button-hover hover:bg-[#003DA5]/90"
           >
             {tr("nav_join")}
           </Link>
         </div>
         <button
-          className="inline-flex items-center justify-center rounded-xl border border-gray-200 p-2 text-gray-600 transition hover:border-brand-blue-primary hover:text-brand-blue-primary lg:hidden"
+          className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 text-gray-700 transition hover:border-brand-blue-primary hover:text-brand-blue-primary lg:hidden"
           onClick={() => setIsOpen((prev) => !prev)}
-          aria-label="Toggle navigation"
+          aria-label="Menu / القائمة"
+          aria-expanded={isOpen}
         >
           {isOpen ? <XMarkIcon className="h-6 w-6" /> : <Bars3Icon className="h-6 w-6" />}
         </button>
@@ -121,6 +111,7 @@ export function NavbarWithLanguage() {
                 <Link
                   key={link.key}
                   href={link.href}
+                  prefetch
                   className={`rounded-xl px-4 py-3 font-medium transition ${
                     active
                       ? "bg-[#003DA5]/10 text-brand-black"

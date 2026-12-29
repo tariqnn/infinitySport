@@ -1,9 +1,9 @@
 import type { MetadataRoute } from 'next';
 
-const baseUrl = 'https://infinitysports.jo';
+const baseUrl = 'https://infinitysportsjo.com';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const routes = ['', '/sports', '/partnerships', '/events', '/contact'];
+  const routes = ['', '/sports', '/coaches', '/facilities', '/events', '/booking', '/offers', '/packages/register', '/contact'];
   return routes.map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date(),

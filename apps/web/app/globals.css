@@ -281,10 +281,6 @@ a {
   text-decoration: none;
 }
 
-* {
-  scroll-behavior: smooth;
-}
-
 :focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgba(20, 26, 255, 0.18);

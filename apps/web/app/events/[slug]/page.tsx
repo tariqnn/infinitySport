@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { fetchEventBySlug } from '../../../lib/apiClient';
+import { Photo } from '../../_components/Photo';
 import { getYouTubeEmbedUrl } from '../../../lib/youtube';
 import { EventGallery } from './EventGallery';
 import { EventRegistrationForm } from './EventRegistrationForm';
@@ -15,23 +16,27 @@ type EventPageProps = {
 function formatEventDate(startValue: string, endValue?: string) {
   const start = new Date(startValue);
   const startText = start.toLocaleDateString('en-US', {
+    timeZone: 'Asia/Amman',
     weekday: 'long',
     month: 'long',
     day: 'numeric',
     year: 'numeric',
   });
-  const startTime = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const startTime = start.toLocaleTimeString('en-US', { timeZone: 'Asia/Amman', hour: 'numeric', minute: '2-digit' });
   if (!endValue) return `${startText} · ${startTime}`;
 
   const end = new Date(endValue);
-  const sameDay = start.toDateString() === end.toDateString();
+  const day = (value: Date) => value.toLocaleDateString('en-US', { timeZone: 'Asia/Amman' });
+  const sameDay = day(start) === day(end);
   if (sameDay) {
     return `${startText} · ${startTime}–${end.toLocaleTimeString('en-US', {
+      timeZone: 'Asia/Amman',
       hour: 'numeric',
       minute: '2-digit',
     })}`;
   }
   return `${startText} · ${startTime} — ${end.toLocaleDateString('en-US', {
+    timeZone: 'Asia/Amman',
     month: 'long',
     day: 'numeric',
     year: 'numeric',
@@ -126,12 +131,9 @@ export default async function EventPage({ params }: EventPageProps) {
                 Your browser does not support this event video.
               </video>
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={imageUrl}
-                alt={event.title}
-                className="aspect-[16/9] w-full object-cover sm:aspect-[16/8] lg:aspect-[16/7]"
-              />
+              <div className="relative aspect-[16/9] w-full sm:aspect-[16/8] lg:aspect-[16/7]">
+                <Photo src={imageUrl} alt={event.title} fallback="/events.jpeg" priority sizes="(max-width: 1280px) 100vw, 1216px" className="object-cover" />
+              </div>
             )}
           </div>
         </div>

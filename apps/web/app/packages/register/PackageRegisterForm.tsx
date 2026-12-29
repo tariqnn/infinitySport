@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { fetchPackages } from '../../../lib/apiClient';
 
 const PHONE_COUNTRIES: Array<{ value: string; label: string }> = [
   { value: '+962', label: 'Jordan (+962)' },
@@ -30,11 +29,10 @@ function safeDecode(s: string | null): string {
   }
 }
 
-export function PackageRegisterForm() {
+export function PackageRegisterForm({ options }: { options: string[] }) {
   const searchParams = useSearchParams();
   const decodedPackage = safeDecode(searchParams.get('package'));
 
-  const [packagesFromApi, setPackagesFromApi] = useState<Array<{ name: string }>>([]);
   const [name, setName] = useState('');
   const [phoneCountry, setPhoneCountry] = useState('+962');
   const [phoneLocal, setPhoneLocal] = useState('');
@@ -46,14 +44,6 @@ export function PackageRegisterForm() {
 
   const phoneDigits = phoneLocal.replace(/[^\d]/g, '');
   const phone = `${phoneCountry}${phoneDigits}`;
-
-  useEffect(() => {
-    fetchPackages().then((list) => setPackagesFromApi(list.map((p) => ({ name: p.name })))).catch(() => setPackagesFromApi([]));
-  }, []);
-
-  const options = useMemo(() => {
-    return packagesFromApi.map((p) => p.name);
-  }, [packagesFromApi, decodedPackage]);
 
   const defaultPackage = options.includes(decodedPackage) ? decodedPackage : (options[0] || '');
 

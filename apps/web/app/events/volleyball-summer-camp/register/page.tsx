@@ -5,7 +5,7 @@ import { fetchEvents } from "../../../../lib/apiClient";
 import { SummerCampRegistrationForm } from "../../../_components/SummerCampRegistrationForm";
 
 export const metadata = {
-  title: "Volleyball Summer Camp Registration | Infinity Sports",
+  title: "Volleyball Summer Camp Registration",
 };
 
 export const dynamic = "force-dynamic";

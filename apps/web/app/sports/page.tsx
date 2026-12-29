@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { fetchPackages } from '../../lib/apiClient';
 
 export const metadata = {
-  title: 'Sports & Programs | Infinity Sports',
+  title: 'Sports & Programs',
 };
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;

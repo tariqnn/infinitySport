@@ -2,7 +2,7 @@ import { CoachesSection } from '../_components/CoachesSection';
 import { fetchCoaches } from '../../lib/apiClient';
 
 export const metadata = {
-  title: 'Our Coaching Team | Infinity Sports'
+  title: 'Our Coaching Team'
 };
 
 export const dynamic = 'force-dynamic';

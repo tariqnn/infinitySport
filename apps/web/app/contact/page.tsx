@@ -52,9 +52,9 @@ export default async function ContactPage() {
                 <p className="font-semibold text-brand-black">Email</p>
                 <a 
                   className="text-brand-blue-primary transition hover:text-brand-green-primary" 
-                  href={`mailto:${footer.email || 'hello@infinitysports.jo'}`}
+                  href={`mailto:${footer.email || 'infinitysportsacademyjo@gmail.com'}`}
                 >
-                  {footer.email || 'hello@infinitysports.jo'}
+                  {footer.email || 'infinitysportsacademyjo@gmail.com'}
                 </a>
               </div>
               <div>

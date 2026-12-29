@@ -41,7 +41,7 @@ function EventCard({
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-brand-lightBlue/20 bg-white shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition duration-300 hover:-translate-y-1 hover:border-brand-green-primary/60 hover:shadow-[0_16px_42px_rgba(20,26,255,0.14)]">
       <Link href={detailUrl} className="relative block h-52 overflow-hidden focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-blue-primary">
-        <Photo src={imageUrl} alt={event.title} sizes="(max-width: 768px) 100vw, 640px" className={`object-cover transition duration-500 group-hover:scale-105 ${past ? 'opacity-80' : ''}`} />
+        <Photo src={imageUrl} alt={event.title} fallback="/events.jpeg" sizes="(max-width: 768px) 100vw, 640px" className={`object-cover transition duration-500 group-hover:scale-105 ${past ? 'opacity-80' : ''}`} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
         <span className={`absolute left-4 top-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider shadow ${
           isLive ? 'bg-red-600 text-white' : 'bg-white/95 text-[#003DA5]'
@@ -57,7 +57,8 @@ function EventCard({
       </Link>
       <div className="flex flex-1 flex-col p-6">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-green-dark">
-          {new Date(event.date).toLocaleDateString(undefined, {
+          {new Date(event.date).toLocaleDateString('en-US', {
+            timeZone: 'Asia/Amman',
             month: 'long',
             day: 'numeric',
             year: 'numeric',
@@ -110,7 +111,7 @@ export function EventsContent({ eventsData }: { eventsData: EventResponse[] }) {
       <section className="relative overflow-hidden bg-slate-950 text-white">
         {featured ? (
           <>
-            <Photo src={featured.imageUrl || '/events.jpeg'} alt="" priority sizes="100vw" className="object-cover opacity-45" />
+            <Photo src={featured.imageUrl || '/events.jpeg'} alt="" fallback="/events.jpeg" priority sizes="100vw" className="object-cover opacity-45" />
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/85 to-slate-950/20" />
           </>
         ) : null}

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CompetitionRegistrationForm } from './CompetitionRegistrationForm';
 
 export const metadata = {
-  title: 'Weekend Competitions Registration | Infinity Sports',
+  title: 'Weekend Competitions Registration',
 };
 
 export default function WeekendCompetitionsRegisterPage() {

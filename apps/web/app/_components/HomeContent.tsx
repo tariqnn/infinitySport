@@ -108,7 +108,7 @@ export function HomeContent({ content }: HomeContentProps) {
             {/* Main Hero Content - Left Side */}
             <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center lg:max-w-4xl sm:gap-8">
               {/* Headline with fade-up animation */}
-              <AnimatedText className="text-3xl font-black leading-[1.1] text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.5)] sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl 2xl:text-8xl tracking-tight">
+              <AnimatedText as="h1" className="text-3xl font-black leading-[1.1] text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.5)] sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl 2xl:text-8xl tracking-tight">
                 {heroTitle}
               </AnimatedText>
               

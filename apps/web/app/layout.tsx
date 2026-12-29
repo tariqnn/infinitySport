@@ -44,13 +44,13 @@ export const metadata: Metadata = {
     title: 'Infinity Sports — Elevating Jordanian Athletes',
     description:
       'Discover Infinity Sports: high-performance coaching, elite facilities, and corporate partnerships empowering teams across Jordan.',
-    url: 'https://infinitysports.jo',
+    url: 'https://infinitysportsjo.com',
     siteName: 'Infinity Sports',
     locale: 'en_US',
     type: 'website',
     images: [
       {
-        url: 'https://images.unsplash.com/photo-1546519638-68e109498ffc',
+        url: '/hero-video-poster.jpg',
         width: 1200,
         height: 630,
         alt: 'Infinity Sports Arena'
@@ -62,9 +62,9 @@ export const metadata: Metadata = {
     title: 'Infinity Sports — High-Performance Sports Campus',
     description:
       'Train with national coaches, access world-class facilities, and activate partnerships through Infinity Sports.',
-    images: ['https://images.unsplash.com/photo-1546519638-68e109498ffc']
+    images: ['/hero-video-poster.jpg']
   },
-  metadataBase: new URL('https://infinitysports.jo')
+  metadataBase: new URL('https://infinitysportsjo.com')
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

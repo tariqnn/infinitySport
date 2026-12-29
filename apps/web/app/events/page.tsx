@@ -2,7 +2,7 @@ import { fetchEvents } from '../../lib/apiClient';
 import { EventsContent } from './EventsContent';
 
 export const metadata = {
-  title: 'Events & Tournaments | Infinity Sports'
+  title: 'Events & Tournaments'
 };
 
 export const dynamic = 'force-dynamic';

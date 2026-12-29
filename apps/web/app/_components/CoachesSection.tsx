@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useLanguage } from "./LanguageProvider";
 import { Photo } from "./Photo";
 import { ScrollAnimation } from "./ScrollAnimation";
 
@@ -19,6 +20,8 @@ interface CoachesSectionProps {
   coaches: CoachCard[];
 }
 
+const SPORT_AR: Record<string, string> = { all: "الكل", basketball: "كرة السلة", volleyball: "كرة الطائرة", padel: "البادل", boxing: "الملاكمة" };
+
 function academyBySport(sport: string): string | null {
   const normalized = sport.trim().toLowerCase();
   if (normalized === "basketball") return "Infinity Sports Basketball Academy";
@@ -36,6 +39,8 @@ function normalizeImageUrl(input: string): string {
 }
 
 export function CoachesSection({ coaches }: CoachesSectionProps) {
+  const { t } = useLanguage();
+  const sportName = (sport: string) => t(sport, SPORT_AR[sport.trim().toLowerCase()] ?? sport);
   const [selectedSport, setSelectedSport] = useState<string>("All");
   const [expandedCoach, setExpandedCoach] = useState<string | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -64,18 +69,17 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollAnimation direction="up">
           <div className="mb-12 flex flex-col gap-3 text-center sm:gap-4">
-            <p className="text-xs font-bold uppercase tracking-[0.3em] text-brand-green-dark sm:text-sm">Trainer</p>
-            <h2 className="text-3xl font-black leading-tight text-brand-black sm:text-4xl md:text-5xl">Our Coaching Team</h2>
+            <p className="text-xs font-bold uppercase tracking-[0.3em] text-brand-green-dark sm:text-sm">{t("Trainers", "المدربون")}</p>
+            <h1 className="text-3xl font-black leading-tight text-brand-black sm:text-4xl md:text-5xl">{t("Our Coaching Team", "فريق المدربين")}</h1>
           </div>
         </ScrollAnimation>
 
         <ScrollAnimation direction="up" delay={50}>
           <div className="mx-auto mb-16 max-w-4xl">
             <div className="rounded-2xl border-2 border-brand-lightBlue/20 bg-white p-8 shadow-[0_8px_32px_rgba(0,0,0,0.08)] sm:p-12">
-              <h3 className="mb-4 text-2xl font-black text-brand-black">About Our Coaches</h3>
+              <h3 className="mb-4 text-2xl font-black text-brand-black">{t("About Our Coaches", "عن مدربينا")}</h3>
               <p className="text-base leading-relaxed text-gray-600 sm:text-lg">
-                Our coaching team consists of experienced professionals who are passionate about developing young
-                athletes across multiple sports disciplines.
+                {t("Our coaching team consists of experienced professionals who are passionate about developing young athletes across multiple sports disciplines.", "يضم فريقنا مدربين محترفين من أصحاب الخبرة، شغوفين بتطوير اللاعبين الصغار في عدة رياضات.")}
               </p>
             </div>
           </div>
@@ -97,7 +101,7 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
                       : "border-2 border-brand-lightBlue/20 bg-white text-brand-black hover:border-[#003DA5]/60 hover:shadow-md"
                   }`}
                 >
-                  {sport}
+                  {sportName(sport)}
                 </button>
               ))}
             </div>
@@ -120,19 +124,19 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
                     onClick={() => toggleCoach(coach.id)}
                   >
                     <div className={`${isExpanded ? "flex flex-col gap-5 p-5 sm:flex-row sm:p-8" : "flex gap-4 p-4 sm:p-6"}`}>
-                      <div className={`${isExpanded ? "h-64 w-full sm:w-64" : "h-24 w-24 sm:h-32 sm:w-32"} flex-shrink-0 overflow-hidden rounded-xl bg-slate-100`}>
+                      <div className={`${isExpanded ? "h-64 w-full sm:w-64" : "h-24 w-24 sm:h-32 sm:w-32"} relative flex-shrink-0 overflow-hidden rounded-xl bg-slate-100`}>
                         {hasImage ? (
                           <>
                             <Photo src={normalizedImageUrl} alt={coach.name} sizes="(max-width: 640px) 50vw, 320px" className="object-cover" onError={() => setBrokenImages((prev) => ({ ...prev, [coach.id]: true }))} />
                           </>
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-                            No image
+                            {t("No photo", "بدون صورة")}
                           </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-grow">
-                        <p className="text-xs font-bold uppercase tracking-[0.35em] text-brand-green-dark">{coach.sport}</p>
+                        <p className="text-xs font-bold uppercase tracking-[0.35em] text-brand-green-dark">{sportName(coach.sport)}</p>
                         {academyBySport(coach.sport) ? (
                           <p className="mt-1 text-sm font-semibold text-brand-blue-primary">{academyBySport(coach.sport)}</p>
                         ) : null}
@@ -146,7 +150,7 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
                               toggleCoach(coach.id);
                             }}
                           >
-                            {isExpanded ? "Read less" : "Read more"}
+                            {isExpanded ? t("Read less", "عرض أقل") : t("Read more", "اقرأ المزيد")}
                           </button>
                         ) : null}
                         {isExpanded && coach.achievements && coach.achievements.length > 0 ? (
@@ -172,7 +176,7 @@ export function CoachesSection({ coaches }: CoachesSectionProps) {
         ) : (
           <ScrollAnimation direction="up" delay={200}>
             <div className="py-12 text-center">
-              <p className="text-lg text-gray-600">No coaches found yet.</p>
+              <p className="text-lg text-gray-600">{t("No coaches found yet.", "لا يوجد مدربون بعد.")}</p>
             </div>
           </ScrollAnimation>
         )}

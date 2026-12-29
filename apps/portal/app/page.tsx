@@ -1,6 +1,8 @@
 import { Card, CardBody, KPIStatCard, Badge } from './_components/ui';
 import { cookies } from 'next/headers';
-import { PORTAL_SESSION_COOKIE } from '../lib/authSession';
+import { NextRequest } from 'next/server';
+import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../lib/authSession';
+import { GET as getPortalApi } from './api/portal/[...slug]/route';
 import { QuickActions } from './_components/QuickActions';
 import {
   UserGroupIcon,
@@ -12,6 +14,7 @@ import {
 import Link from 'next/link';
 import { addDaysToDateKey } from '../../../lib/ammanTime';
 
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const DASHBOARD_TIMEZONE = process.env.PORTAL_TIMEZONE || 'Asia/Amman';
@@ -39,13 +42,15 @@ function toDayKey(value: unknown): string | null {
 async function getDashboardData() {
   try {
     const session = (await cookies()).get(PORTAL_SESSION_COOKIE)?.value;
-    if (!session) throw new Error('Portal session is missing');
-    const base = `http://127.0.0.1:${process.env.PORT || (process.env.NODE_ENV === 'production' ? '3000' : '3002')}`;
+    if (!(await verifyPortalSession(session))) throw new Error('Portal session is missing or expired');
+    // Hostinger does not expose the app on a local TCP port, so call the API
+    // handler in-process instead of fetching it over loopback.
     const load = async (path: string) => {
-      const response = await fetch(`${base}/api/portal/${path}`, {
+      const request = new NextRequest(new URL(`/api/portal/${path}`, 'http://portal.internal'), {
         headers: { cookie: `${PORTAL_SESSION_COOKIE}=${session}` },
-        cache: 'no-store',
       });
+      const slug = request.nextUrl.pathname.replace('/api/portal/', '').split('/');
+      const response = await getPortalApi(request, { params: Promise.resolve({ slug }) });
       if (!response.ok) throw new Error(`${path}: ${response.status}`);
       return response.json();
     };

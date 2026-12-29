@@ -121,7 +121,7 @@ export function PortalAssistant() {
     reply(helpText(language, isGreeting(question)));
   }
 
-  return <div className="fixed bottom-4 right-4 z-40 print:hidden">
+  return <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end print:hidden">
     {open && <section aria-label="Portal assistant" className="mb-3 flex h-[min(600px,75vh)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-ui-border bg-[#0f1826] shadow-2xl">
       <header className="flex items-center justify-between border-b border-ui-border p-4"><strong>Infinity Assistant / المساعد</strong><button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}><XMarkIcon className="h-5 w-5" /></button></header>
       <div className="flex items-center gap-3 border-b border-ui-border px-4 py-2 text-sm"><select aria-label="Language" value={language} onChange={e => setLanguage(e.target.value as 'en' | 'ar')}><option value="en">English</option><option value="ar">العربية</option></select><button type="button" onClick={() => setVoice(!voice)} aria-pressed={voice} className="flex items-center gap-1"><SpeakerWaveIcon className="h-4 w-4" />{voice ? 'Voice on' : 'Voice off'}</button></div>

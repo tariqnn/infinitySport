@@ -34,6 +34,8 @@ import { ManagePackageSessionsModal } from './_components/ManagePackageSessionsM
 import { OldRegistrationImportModal } from './_components/OldRegistrationImportModal';
 import { BulkWhatsAppModal } from './_components/BulkWhatsAppModal';
 import { ExportPlayerContactsModal } from './_components/ExportPlayerContactsModal';
+import { AddToPackageModal, type PersonDetails } from '../_components/AddToPackageModal';
+import { SUMMER_CAMPS, toPeople } from '../../lib/people';
 import { ChangeMonthsModal, type ChangeMonthsMode } from './_components/ChangeMonthsModal';
 import { addMonths, effectiveTrackingType, isWaitingToStart, type TrackingType } from '../../lib/registrationPeriod';
 import { PlayerVideoUploadModal } from './_components/PlayerVideoUploadModal';
@@ -43,15 +45,7 @@ type SortKey = 'registered' | 'remaining';
 type SortDirection = 'asc' | 'desc';
 type ActivityFilter = 'all' | 'active' | 'frozen' | 'inactive';
 
-export const BASKETBALL_SUMMER_CAMP_PACKAGE_NAME = 'Basketball Summer Camp';
-export const VOLLEYBALL_SUMMER_CAMP_PACKAGE_NAME = 'Volleyball Summer Camp';
-export const WARRIORS_ASSISTANT_COACH_CAMP_PACKAGE_NAME = 'Warriors Assistant Coach 1-Week Summer Camp';
-export const SUMMER_CAMP_PACKAGE_NAME = BASKETBALL_SUMMER_CAMP_PACKAGE_NAME;
-export const SUMMER_CAMP_PACKAGE_NAMES = [
-  BASKETBALL_SUMMER_CAMP_PACKAGE_NAME,
-  VOLLEYBALL_SUMMER_CAMP_PACKAGE_NAME,
-  WARRIORS_ASSISTANT_COACH_CAMP_PACKAGE_NAME,
-] as const;
+export const SUMMER_CAMP_PACKAGE_NAMES = SUMMER_CAMPS;
 const EMPTY_EXCLUDED_PACKAGE_NAMES: readonly string[] = [];
 const EMPTY_INCLUDED_PACKAGE_NAMES: readonly string[] = [];
 
@@ -126,6 +120,8 @@ export function RegistrationsPageClient({
   const [registerExistingPersonOpen, setRegisterExistingPersonOpen] = useState(false);
   const [addRegistrationInitialPerson, setAddRegistrationInitialPerson] = useState<InitialPerson | null>(null);
   const [personDetailsRegistration, setPersonDetailsRegistration] = useState<Registration | null>(null);
+  /** null: closed. Empty: the players are chosen in the window. */
+  const [addToPackage, setAddToPackage] = useState<PersonDetails[] | null>(null);
   const [registerPersonMultiOpen, setRegisterPersonMultiOpen] = useState(false);
   const [registerPersonMultiInitialPerson, setRegisterPersonMultiInitialPerson] = useState<InitialPerson | null>(null);
   const [bulkCreatedCount, setBulkCreatedCount] = useState<number | null>(null);
@@ -1005,6 +1001,9 @@ export function RegistrationsPageClient({
               <Button variant="secondary" onClick={() => setAddRegistrationOpen(true)} className="inline-flex items-center gap-1">
                 Add new player
               </Button>
+              <Button variant="secondary" onClick={() => setAddToPackage([])} className="inline-flex items-center gap-1">
+                Add registered player
+              </Button>
               {!hideAdminPackageTools && (
                 <Button variant="secondary" onClick={() => { setRegisterPersonMultiInitialPerson(null); setRegisterPersonMultiOpen(true); }} className="inline-flex items-center gap-1">
                   Add package(s)
@@ -1183,6 +1182,9 @@ export function RegistrationsPageClient({
                 ? <strong>{selectedCount} player{selectedCount === 1 ? '' : 's'} selected</strong>
                 : 'Select players in the list, then start their month here.'}
             </p>
+            <Button variant="secondary" disabled={selectedCount === 0} onClick={() => setAddToPackage(toPeople(selectedRows))}>
+              Add to another package
+            </Button>
             <Button variant="secondary" disabled={selectedCount === 0} onClick={() => setChangeMonthsMode('history')}>
               Move to history and set to zero
             </Button>
@@ -1674,6 +1676,15 @@ export function RegistrationsPageClient({
         }}
         onViewReceipts={(row) => setViewReceiptsRegistration(row)}
         onMarkPaid={(row) => setMarkPaidRegistration(row)}
+      />
+
+      <AddToPackageModal
+        open={addToPackage !== null}
+        people={addToPackage ?? []}
+        startPackage={addToPackage?.length ? '' : fixedPackageName || packageFilter}
+        onlyPackages={addToPackage?.length ? undefined : fixedPackageName ? [fixedPackageName] : includedPackageNames.length ? includedPackageNames : undefined}
+        onClose={() => setAddToPackage(null)}
+        onChanged={() => { load(); setTotalsVersion((version) => version + 1); }}
       />
 
       <RegisterPersonMultiPackageModal

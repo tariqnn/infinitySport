@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Input, Select, Button } from '../../_components/ui';
 import { packageRegistrationsApi, type PackageRegistrationRow } from '../../../lib/portalApi';
+import { personKey as samePersonKey } from '../../../lib/people';
 import type { InitialPerson } from './AddRegistrationModal';
 import { getPackageDefaultPrice, getPackageDefaultSessions, hasPackageDefaultPrice } from './packageDefaults';
 
@@ -13,9 +14,8 @@ function computeFinalPrice(base: number, discountType: string, discountValue: nu
   return Math.max(0, safeBase - discountValue);
 }
 
-function personKey(registration: PackageRegistrationRow): string {
-  return `${(registration.customerPhone || '').trim().toLowerCase()}`;
-}
+/** Brothers and sisters share a phone, so the name counts too. */
+const personKey = (registration: PackageRegistrationRow) => samePersonKey(registration.customerName, registration.customerPhone);
 
 function toUniquePersons(rows: PackageRegistrationRow[]): PackageRegistrationRow[] {
   const seen = new Set<string>();
@@ -245,7 +245,7 @@ export function RegisterPersonMultiPackageModal({
                           setCreateNew(false);
                         }}
                         className={`w-full px-4 py-3 text-left transition hover:bg-ui-softBg ${
-                          selectedPerson?.customerPhone === row.customerPhone ? 'bg-brand-blue-primary/10' : ''
+                          selectedPerson && samePersonKey(selectedPerson.customerName, selectedPerson.customerPhone) === personKey(row) ? 'bg-brand-blue-primary/10' : ''
                         }`}
                       >
                         <span className="font-medium text-ui-textPrimary">{row.customerName}</span>

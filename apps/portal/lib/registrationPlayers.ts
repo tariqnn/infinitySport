@@ -12,7 +12,7 @@ export function matchRegistrationPlayers<Player extends Doc>(registrationIds: st
   for (const player of players) {
     const data = player.data();
     const sync = data.portalSync && typeof data.portalSync === 'object' ? data.portalSync : {};
-    for (const id of ids([data.portalRegistrationId, sync.registrationId])) bySync.set(id, [...(bySync.get(id) ?? []), player]);
+    for (const id of ids([data.portalRegistrationId, sync.registrationId, ...(Array.isArray(sync.registrationIds) ? sync.registrationIds : [])])) bySync.set(id, [...(bySync.get(id) ?? []), player]);
   }
   const matches = new Map<string, Player>();
   for (const id of registrationIds) {

@@ -213,8 +213,8 @@ function indexTrackerPlayerSnapshot(
       coerceOptionalNumber(data.age),
     );
   const normalizedName = normalizePlayerName(data.name);
-  if (registrationId && !lookup.byRegistrationId.has(registrationId)) {
-    lookup.byRegistrationId.set(registrationId, snap);
+  for (const id of [registrationId, ...(Array.isArray(syncData.registrationIds) ? syncData.registrationIds.map(normalizeText) : [])]) {
+    if (id && !lookup.byRegistrationId.has(id)) lookup.byRegistrationId.set(id, snap);
   }
   if (childKey && !lookup.byChildKey.has(childKey)) {
     lookup.byChildKey.set(childKey, snap);
@@ -403,6 +403,12 @@ export async function syncTrackerPlayerProfile(params: {
       registrationId:
         normalizeNullableText(player.registrationId) ||
         normalizeNullableText(existingSync.registrationId),
+      // Every package of this child, so videos and notifications of an older package still find them.
+      registrationIds: Array.from(new Set([
+        ...(Array.isArray(existingSync.registrationIds) ? existingSync.registrationIds.map(normalizeText) : []),
+        normalizeText(existingSync.registrationId),
+        normalizeText(player.registrationId),
+      ].filter(Boolean))),
       syncedAt: serverTimestamp,
     },
     updatedAt: serverTimestamp,

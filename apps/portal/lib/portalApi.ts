@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from './getApiBaseUrl';
+import type { Person, Team, TeamInput } from './people';
 
 const ROUTE_BASE_URL = typeof window === 'undefined' ? getApiBaseUrl().replace(/\/$/, '') : '';
 const GET_CACHE_TTL_MS = 30_000;
@@ -97,7 +98,8 @@ async function portalFetch<T>(endpoint: string, options?: RequestInit): Promise<
         }
       }
 
-      throw new Error(`Request failed (${response.status}): ${message}`);
+      // 4xx answers are written for the person at the screen; only a real failure needs its number.
+      throw new Error(response.status < 500 && rawError ? message : `Request failed (${response.status}): ${message}`);
     }
 
     if (response.status === 204) {
@@ -151,6 +153,16 @@ export const coachesApi = {
   create: (data: unknown) => portalDbFetch<unknown>('/portal/coaches', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: unknown) => portalDbFetch<unknown>(`/portal/coaches/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: string) => portalDbFetch<void>(`/portal/coaches/${id}`, { method: 'DELETE' }),
+};
+
+/** Everybody who was ever registered, once per child. */
+export const peopleApi = { list: () => portalDbFetch<Person[]>('/portal/people') };
+
+export const teamsApi = {
+  list: () => portalDbFetch<Team[]>('/portal/teams'),
+  create: (data: TeamInput) => portalDbFetch<Team>('/portal/teams', { method: 'POST', body: JSON.stringify(data) }),
+  update: (team: Team, data: TeamInput) => portalDbFetch<Team>(`/portal/teams/${team.id}`, { method: 'PATCH', body: JSON.stringify({ ...data, updatedAt: team.updatedAt }) }),
+  delete: (id: string) => portalDbFetch<void>(`/portal/teams/${id}`, { method: 'DELETE' }),
 };
 
 export const landingCoachesApi = {
@@ -1449,6 +1461,9 @@ export async function prefetchPortalRouteData(href: string): Promise<void> {
           packageSessionCanceledApi.list(),
         ]),
       );
+      break;
+    case '/teams':
+      tasks.push(Promise.allSettled([teamsApi.list(), peopleApi.list()]));
       break;
     case '/event-teams':
       tasks.push(competitionRegistrationsApi.list('ALL', { eventOnly: true }));

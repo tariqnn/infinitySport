@@ -1,6 +1,8 @@
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { handleOperations } from "../../../../lib/operationsApi";
+import { handleTeams } from "../../../../lib/teamsApi";
+import { plainText } from "../../../../lib/people";
 import { prisma } from "../../../../lib/db";
 import { ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeKey } from "../../../../../../lib/ammanTime";
 import { getFirebaseAuth, getFirestore } from "../../../../lib/firebase-admin";
@@ -5732,161 +5734,42 @@ async function bulkCreateForPerson(request: NextRequest) {
     return jsonError("At least one package is required");
   }
 
+  const packageNames = body.registrations.map((entry) => (entry.packageName || "").trim());
+  if (packageNames.some((name) => !name)) return jsonError("Every registration must have a package name");
+  if (new Set(packageNames).size !== packageNames.length) return jsonError("Choose every package only once");
+
+  // Brothers and sisters can share a phone, so only the same name in the same package is a repeat.
+  const samePhone = await prisma.packageRegistration.findMany({
+    where: { customerPhone, packageName: { in: packageNames } },
+    select: { packageName: true, customerName: true },
+  });
+  const already = samePhone.filter((row) => plainText(row.customerName) === plainText(customerName));
+  if (already.length > 0) {
+    return jsonError(
+      `${customerName} is already registered in: ${Array.from(new Set(already.map((row) => row.packageName))).join(", ")}`,
+      409,
+    );
+  }
+
+  const created: unknown[] = [];
   try {
-    const packageNames = body.registrations
-      .map((r) => (r.packageName || "").trim())
-      .filter(Boolean);
-    if (packageNames.length !== body.registrations.length)
-      return jsonError("Every registration must have a package name");
-
-    const existing = await prisma.packageRegistration.findMany({
-      where: {
-        customerPhone,
-        packageName: { in: packageNames },
-      },
-      select: { packageName: true },
-    });
-    if (existing.length > 0) {
-      return jsonError(
-        `Person already has an active registration for: ${existing.map((row) => row.packageName).join(", ")}`,
-        409,
-      );
-    }
-
-    const created = await prisma.$transaction(async (tx) => {
-      const out: any[] = [];
-
-      for (const entry of body.registrations) {
-        const packageName = (entry.packageName || "").trim();
-        const packageDefaults = await getPackageDefaults(packageName);
-        const basePriceJod =
-          entry.basePriceJod != null
-            ? clampNonNegative(Number(entry.basePriceJod))
-            : packageDefaults.basePriceJod;
-        const defaultSessionsLeft = packageDefaults.defaultSessionsLeft;
-        const durationMonths = normalizeDurationMonths(
-          entry.durationMonths,
-          packageDefaults.durationMonths,
-        );
-        const discountType = (entry.discountType || "NONE").toUpperCase();
-        const discountValue =
-          discountType === "NONE" ? null : Number(entry.discountValue ?? 0);
-        const finalPriceJod = computeFinalPriceJod(
-          basePriceJod,
-          discountType,
-          discountValue,
-        );
-
-        const now = new Date();
-        const periodStartsAt = entry.periodStartsAt
-          ? new Date(entry.periodStartsAt)
-          : body.periodStartsAt
-            ? new Date(body.periodStartsAt)
-            : now;
-        if (Number.isNaN(periodStartsAt.getTime())) {
-          throw new Error("Invalid period start date");
-        }
-        const cycleAnchor = periodStartsAt;
-        const periodEndsAt = computeCyclePeriodEnd(
-          cycleAnchor,
-          durationMonths,
-          entry.sessionsLeft ?? defaultSessionsLeft,
-          entry.sessionsPerWeek ?? null,
-        );
-        const nextPaymentDate = entry.nextPaymentDate
-          ? parseOptionalMembershipDate(entry.nextPaymentDate)
-          : periodEndsAt;
-        if (entry.nextPaymentDate && !nextPaymentDate) {
-          throw new Error("Invalid next payment date");
-        }
-        const sessionsLeft =
-          entry.sessionsLeft == null
-            ? defaultSessionsLeft
-            : Math.max(0, Math.round(Number(entry.sessionsLeft) || 0));
-        const sessionsUsedOverride =
-          entry.sessionsUsedOverride == null
-            ? null
-            : Math.max(0, Math.round(Number(entry.sessionsUsedOverride) || 0));
-        const planLabel = normalizeText(entry.planLabel) || packageName;
-        const { billingPeriodKey, priceLockedUntil } =
-          billingPeriodFromDate(now);
-
-        const createData: Record<string, unknown> = {
-          packageName,
+    for (const entry of body.registrations) {
+      created.push(
+        await createPackageRegistration({
+          ...entry,
           customerName,
           customerPhone,
-          customerEmail: normalizeEmail(body.person.customerEmail) || null,
+          customerEmail: body.person.customerEmail ?? null,
           customerAge: body.person.customerAge ?? null,
-          isPaid: false,
-          basePriceJod,
-          discountType,
-          discountValue: discountType === "NONE" ? null : Number(discountValue),
-          discountReason:
-            discountType === "NONE"
-              ? null
-              : (entry.discountReason || "").trim() || null,
-          discountAppliedBy: discountType === "NONE" ? null : null,
-          discountAppliedAt: discountType === "NONE" ? null : now,
-          finalPriceJod,
-          billingPeriodKey,
-          priceLockedUntil,
-          durationMonths,
-          periodEndsAt,
-          cycleStartedAt: null,
-          sessionsLeft,
-          sessionsUsedOverride,
-          nextPaymentDate,
-          planLabel,
-        };
-        createData.periodStartsAt = periodStartsAt;
-
-        const row = await createPackageRegistrationCompat(
-          tx.packageRegistration,
-          {
-            data: createData,
-            include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
-          },
-        );
-
-        out.push(mapRegistrationRow(row));
-      }
-
-      return out;
-    });
-
-    await findOrCreateUserFromRegistration({
-      customerEmail: body.person.customerEmail ?? null,
-      customerName,
-      customerPhone,
-    });
-
-    await syncTrackerForRegistrationContact({
-      customerName,
-      customerEmail: body.person.customerEmail ?? null,
-      customerPhone,
-    });
-    await Promise.all(
-      created
-        .map((row) => normalizeText(row.id))
-        .filter(Boolean)
-        .map((registrationId) =>
-          syncRegistrationRealtimeById(registrationId, "ADMIN"),
-        ),
-    );
-
-    return NextResponse.json({
-      created: created.length,
-      registrations: created,
-    });
-  } catch (error: any) {
-    const code = error?.code as string | undefined;
-    if (code === "P2002") {
-      return jsonError(
-        "Duplicate registration detected. Please refresh and try again.",
-        409,
+          periodStartsAt: entry.periodStartsAt || body.periodStartsAt || null,
+          allowSharedPhone: true,
+        }),
       );
     }
-    return jsonError(getErrorMessage(error), 500);
+    return NextResponse.json({ created: created.length, registrations: created });
+  } catch (error: unknown) {
+    const saved = created.length ? ` ${created.length} of ${body.registrations.length} packages were already added.` : "";
+    return jsonError(`${getErrorMessage(error)}${saved}`, 500);
   }
 }
 
@@ -9120,6 +9003,9 @@ async function dispatchGet(request: NextRequest, params: Params) {
     return NextResponse.json(rows);
   }
 
+  const teams = await handleTeams("GET", request, params.slug);
+  if (teams) return teams;
+
   const operations = await handleOperations("GET", request, params.slug);
   if (operations) return operations;
 
@@ -9514,6 +9400,9 @@ async function dispatchPost(request: NextRequest, params: Params) {
 
     return NextResponse.json(row);
   }
+
+  const teams = await handleTeams("POST", request, params.slug);
+  if (teams) return teams;
 
   const operations = await handleOperations("POST", request, params.slug);
   if (operations) return operations;
@@ -9989,6 +9878,9 @@ async function dispatchPatch(request: NextRequest, params: Params) {
     return voidReceipt(id, request);
   }
 
+  const teams = await handleTeams("PATCH", request, params.slug);
+  if (teams) return teams;
+
   const operations = await handleOperations("PATCH", request, params.slug);
   if (operations) return operations;
 
@@ -10125,6 +10017,9 @@ async function dispatchDelete(_request: NextRequest, params: Params) {
   if (resource === "invoices") {
     return deleteInvoice(id);
   }
+
+  const teams = await handleTeams("DELETE", _request, params.slug);
+  if (teams) return teams;
 
   const operations = await handleOperations("DELETE", _request, params.slug);
   if (operations) return operations;

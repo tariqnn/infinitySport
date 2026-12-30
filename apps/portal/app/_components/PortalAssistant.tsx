@@ -105,6 +105,7 @@ export function PortalAssistant() {
   const [status, setStatus] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [phase, setPhase] = useState<Phase>('off');
+  const spokenLanguage = useRef<Lang>('en');
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const talk = useRef<VoiceTalk | null>(null);
@@ -132,10 +133,16 @@ export function PortalAssistant() {
     try { sessionStorage.setItem(STORE, JSON.stringify({ language, messages: messages.slice(-30) })); localStorage.setItem(LAST_LANGUAGE, language); } catch { /* storage is full or off */ }
   }, [language, messages]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages, doing, busy, status, open]);
+  spokenLanguage.current = language;
+  // The model is woken up while the page is being read, so it is ready before the first question.
+  useEffect(() => {
+    const timer = setTimeout(() => { void fetch(`/api/portal/assistant/voice?language=${spokenLanguage.current}`, { cache: 'no-store' }).catch(() => undefined); }, 3_000);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => {
     if (!open) return;
     box.current?.focus();
-    void fetch('/api/portal/assistant/voice', { cache: 'no-store' }).catch(() => undefined);
+    void fetch(`/api/portal/assistant/voice?language=${spokenLanguage.current}`, { cache: 'no-store' }).catch(() => undefined);
     const close = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; if (talking.current) endTalk(); else setOpen(false); };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);

@@ -21,7 +21,18 @@ const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/j
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const say = (...words) => console.log(new Date().toLocaleTimeString('en-GB'), ...words);
 
+/** Ollama reloads the model, about 20 seconds, whenever the size of its memory changes. So use the size another program already loaded it with. */
+async function fitting(options) {
+  try {
+    const { models } = await (await fetch(`${OLLAMA}/api/ps`, { signal: AbortSignal.timeout(2_000) })).json();
+    const loaded = models.find((model) => model.name === MODEL)?.context_length;
+    return loaded > options.num_ctx ? { ...options, num_ctx: loaded } : options;
+  } catch { return options; }
+}
+
 let voice = null; let count = 0;
+// Fixed sentences are said again and again. Kept in memory only, never on disk.
+const spoken = new Map();
 const waiting = new Map();
 function startVoice() {
   if (!existsSync(PYTHON)) return null;
@@ -32,11 +43,14 @@ function startVoice() {
   return child;
 }
 async function useVoice(job) {
+  const sentence = job.kind === 'speak' ? `${job.language} ${job.text}` : '';
+  if (spoken.has(sentence)) return { status: 200, answer: spoken.get(sentence) };
   voice ??= startVoice();
   if (!voice) return { status: 503, answer: '{}' };
   const id = `v${++count}`;
   const result = await Promise.race([new Promise((done) => { waiting.set(id, done); voice.stdin.write(`${JSON.stringify({ ...job, id })}\n`); }), sleep(60_000).then(() => ({ error: 'slow' }))]);
   waiting.delete(id);
+  if (sentence && !result.error) { spoken.set(sentence, JSON.stringify(result)); if (spoken.size > 60) spoken.delete(spoken.keys().next().value); }
   return { status: result.error ? 503 : 200, answer: JSON.stringify(result) };
 }
 
@@ -44,7 +58,7 @@ async function solve(body) {
   if (body?.kind === 'listen' || body?.kind === 'speak') return useVoice(body);
   if (body?.model !== MODEL) return { status: 400, answer: '{}' };
   try {
-    const response = await fetch(`${OLLAMA}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, stream: false }), signal: AbortSignal.timeout(110_000) });
+    const response = await fetch(`${OLLAMA}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, stream: false, options: await fitting(body.options ?? {}) }), signal: AbortSignal.timeout(110_000) });
     const answer = await response.text();
     let speed = '';
     try { const { prompt_eval_count: read, prompt_eval_duration: readTime, eval_count: wrote, eval_duration: writeTime } = JSON.parse(answer); speed = `, read ${read} in ${(readTime / 1e9).toFixed(1)} s, wrote ${wrote} in ${(writeTime / 1e9).toFixed(1)} s`; } catch { /* only for the log */ }

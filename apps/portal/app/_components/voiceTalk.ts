@@ -11,6 +11,12 @@ const GIVE_UP_MS = 45_000;
 const LONGEST_MS = 60_000;
 const loudness = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
 
+/** A long first sentence is cut at its first comma, so the talking starts while the rest is still being made. */
+export function quickStart(parts: string[]) {
+  const cut = (parts[0] ?? '').length > 40 ? parts[0].slice(0, 70).search(/(?<=.{12})[،,]\s/u) : -1;
+  return cut < 0 ? parts : [parts[0].slice(0, cut + 1), parts[0].slice(cut + 1).trim(), ...parts.slice(1)];
+}
+
 export class VoiceTalk {
   private context: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -171,7 +177,7 @@ export class VoiceTalk {
   async say(answer: string, language: Language, onStart?: () => void) {
     this.quiet();
     const turn = this.turn;
-    const parts = sentences(spokenText(answer, language));
+    const parts = quickStart(sentences(spokenText(answer, language)));
     if (!parts.length) return;
     this.saying = true;
     try {

@@ -51,10 +51,7 @@ def load_ears():
 def listen(ears, job):
     if ears.shares_card:
         ears.model.load_model()
-    try:
-        return understand(ears, job)
-    finally:
-        rest(ears)
+    return understand(ears, job)
 
 
 def understand(ears, job):
@@ -94,7 +91,7 @@ def speak(voice, style, job):
     return {"audio": base64.b64encode(out.getvalue()).decode()}
 
 
-def worker(jobs, load, run):
+def worker(jobs, load, run, after=None):
     tools = None
     try:
         tools = load()  # ready before the first question
@@ -108,15 +105,20 @@ def worker(jobs, load, run):
         except Exception as error:
             print(type(error).__name__, str(error)[:200], file=sys.stderr)
             answer(job["id"], error="failed")
+        finally:
+            # After the answer is on its way, so nobody waits for it.
+            if after and tools:
+                after(*tools)
 
 
 def load_voice():
-    voice = TTS(auto_download=True)
+    # Four threads speak nearly twice as fast as one per core, which only get in each other's way.
+    voice = TTS(auto_download=True, intra_op_num_threads=4, inter_op_num_threads=1)
     return voice, voice.get_voice_style(voice_name=VOICE)
 
 
 queues = {"listen": queue.Queue(), "speak": queue.Queue()}
-threading.Thread(target=worker, args=(queues["listen"], lambda: (load_ears(),), listen), daemon=True).start()
+threading.Thread(target=worker, args=(queues["listen"], lambda: (load_ears(),), listen, rest), daemon=True).start()
 threading.Thread(target=worker, args=(queues["speak"], load_voice, speak), daemon=True).start()
 for line in sys.stdin:
     job = json.loads(line)

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '../../../../lib/db';
+import { pushSafely } from '../../../../lib/phonePush';
 import { getFirestore } from '../../../../lib/firebase-admin';
 import { PORTAL_SESSION_COOKIE, verifyPortalSession } from '../../../../lib/authSession';
 import { playableVideoUrl } from '../../../../../../lib/mediaStorage';
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest) {
       references.push(ref);
       batch.create(ref, { id: ref.id, playerId: recipient.playerId, videoUrl: playable.url, description, uploadedAt: createdAt,
         section: 'uncategorized', skill: '', category: 'other', tags: ['portal-upload'], viewerIds: recipient.viewerIds,
-        portalUploadId: id, portalRegistrationId: recipient.registrationId });
+        portalUploadId: id, portalRegistrationId: recipient.registrationId, pushedBy: 'portal' });
     }
     // A timeout can occur after Firestore has committed. Verify the result to
     // avoid reporting a failure when the mobile records already exist.
@@ -174,6 +175,12 @@ export async function POST(request: NextRequest) {
         throw error;
       }
     }
+    // Same words and target as the app's own video notification.
+    await Promise.all(selected.map((recipient, i) => recipient.viewerIds.length ? pushSafely({
+      tag: references[i].id, title: `New moment for ${recipient.name.trim().split(' ')[0] || 'your player'}`,
+      body: description || 'A new training video has been uploaded.',
+      data: { route: 'videos', targetId: references[i].id, playerId: recipient.playerId }, viewerIds: recipient.viewerIds,
+    }) : 0));
     return NextResponse.json({ ok: true, recipients: selected.length, withoutViewer: selected.filter(r => !r.viewerIds.length).length, unmatched: missing.length, playsEverywhere: playable.playsEverywhere });
   } catch (error) {
     console.error('[player-videos] upload failed', error);

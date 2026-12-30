@@ -3,13 +3,14 @@ import { PORTAL_SESSION_COOKIE, readPortalSession } from '../../../../lib/authSe
 import { prisma } from '../../../../lib/db';
 import { getFirestore } from '../../../../lib/firebase-admin';
 import { matchRegistrationPlayers } from '../../../../lib/registrationPlayers';
+import { pushSafely } from '../../../../lib/phonePush';
 import { hasSameRequestOrigin } from '../../../../lib/requestOrigin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Creating an announcement is all it takes: the `onAnnouncementCreated` Cloud
-// Function sends the phone notification, and the app lists it under messages.
+// The announcement is saved first (the app lists it under messages), then the
+// portal itself sends the phone notification.
 const KINDS = ['event', 'change', 'praise'];
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const list = (value: unknown) => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
       audience: scope === 'all' ? 'all' : scope === 'group' ? target : chosen[0].name,
       coachId: '', coachName: 'Infinity Sports',
       askReply: kind === 'event' && input?.askReply === true,
-      viewerIds: result.viewerIds, createdAt: sentAt, source: 'portal',
+      viewerIds: result.viewerIds, createdAt: sentAt, source: 'portal', pushedBy: 'portal',
     });
     // Kept apart because families can read the announcement itself.
     batch.create(ref.collection('audit').doc('sent'), { by: session.email, at: sentAt });
@@ -149,8 +150,10 @@ export async function POST(request: NextRequest) {
     } catch (error: any) {
       // Pressing Send twice, or a retry after a lost answer, never sends twice.
       if (error?.code !== 6) throw error;
+      return NextResponse.json({ ok: true, families: result.families, phones: result.phones });
     }
-    return NextResponse.json({ ok: true, families: result.families, phones: result.phones });
+    const phones = await pushSafely({ tag: id, title, body, data: { route: 'announcement', targetId: id }, viewerIds: result.viewerIds });
+    return NextResponse.json({ ok: true, families: result.families, phones });
   } catch (error) {
     console.error('[notifications] send failed', error);
     return fail('It could not be sent. Try again.', 500);

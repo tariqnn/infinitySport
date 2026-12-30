@@ -119,3 +119,7 @@ export function getFirestore(): admin.firestore.Firestore {
 export function getFirebaseStorage(): admin.storage.Storage {
   return initFirebaseAdmin().storage();
 }
+
+export function getFirebaseMessaging(): admin.messaging.Messaging {
+  return initFirebaseAdmin().messaging();
+}

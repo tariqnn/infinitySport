@@ -7,6 +7,7 @@ import {
   type PackageRegistrationRow,
   type RegistrationRenewalHistoryRow,
 } from '../../../lib/portalApi';
+import { isWaitingToStart } from '../../../lib/registrationPeriod';
 import type { InitialPerson } from './AddRegistrationModal';
 
 function formatDateTime(value: string | null | undefined) {
@@ -216,11 +217,11 @@ function buildCurrentCycle(registration: PackageRegistrationRow): PlayerCycle {
     cycleNumber: registration.currentCycle ?? null,
     isCurrent: true,
     isOldMonth: false,
-    startDate: registration.periodStartsAt || registration.createdAt,
+    startDate: registration.periodStartsAt || (isWaitingToStart(registration) ? null : registration.createdAt),
     endDate: registration.periodEndsAt,
     totalJod: total,
     collectedJod: collected,
-    remainingJod: Math.max(0, total - collected),
+    remainingJod: isWaitingToStart(registration) ? 0 : Math.max(0, total - collected),
     paymentStatus: paymentStatusForRegistration(registration),
     archivedAt: null,
   };

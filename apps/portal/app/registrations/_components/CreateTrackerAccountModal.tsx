@@ -83,7 +83,7 @@ function dedupeLinkedPlayers(registrations: PackageRegistrationRow[]): LinkedPla
     name: registration.customerName,
     age: registration.customerAge ?? null,
     primaryPosition: 'Not set',
-    sessionsLeft: registration.sessionsLeft != null ? String(registration.sessionsLeft) : '',
+    sessionsLeft: registration.countedBy !== 'DAYS' && registration.sessionsLeft != null ? String(registration.sessionsLeft) : '',
     nextPaymentDate: toDateInputValue(registration.nextPaymentDate),
     planLabel: registration.planLabel || registration.packageName || '',
     sourcePackageName: registration.packageName,
@@ -170,18 +170,6 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
         return;
       }
 
-      for (const player of linkedPlayers) {
-        if (!player.sessionsLeft.trim()) {
-          setError(`Sessions left is required for ${player.name}.`);
-          setSubmitting(false);
-          return;
-        }
-        if (!player.nextPaymentDate.trim()) {
-          setError(`Next payment date is required for ${player.name}.`);
-          setSubmitting(false);
-          return;
-        }
-      }
     }
 
     try {
@@ -200,7 +188,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
                 name: player.name,
                 age: player.age,
                 primaryPosition: player.primaryPosition || 'Not set',
-                sessionsLeft: Math.max(0, parseInt(player.sessionsLeft, 10) || 0),
+                sessionsLeft: player.sessionsLeft.trim() ? Math.max(0, parseInt(player.sessionsLeft, 10) || 0) : null,
                 nextPaymentDate: player.nextPaymentDate,
                 planLabel: player.planLabel.trim() || player.sourcePackageName,
               }))
@@ -283,7 +271,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
                     <div key={player.id} className="rounded-lg border border-ui-border px-3 py-2">
                       <p className="font-medium text-ui-textPrimary">{player.name}</p>
                       <p className="text-xs text-ui-textMuted">
-                        {player.membership.sessionsLeft ?? '—'} sessions left
+                        {player.membership.sessionsLeft == null ? 'Monthly' : `${player.membership.sessionsLeft} sessions left`}
                         {' · '}
                         {player.membership.pointsBalance} points
                         {' · '}
@@ -384,7 +372,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                        Sessions left <span className="text-ui-danger">*</span>
+                        Sessions left (empty for monthly)
                       </label>
                       <input
                         type="number"
@@ -397,7 +385,7 @@ export function CreateTrackerAccountModal({ open, onClose, registrations, initia
 
                     <div>
                       <label className="mb-1 block text-sm font-medium text-ui-textPrimary">
-                        Next payment date <span className="text-ui-danger">*</span>
+                        Next payment date
                       </label>
                       <input
                         type="date"

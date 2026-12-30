@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { PrismaClient } from "@prisma/client";
+import { parseTrackingType, type TrackingType } from "./registrationPeriod";
 
 type PrismaLifecycleSource = Pick<
   PrismaClient,
@@ -10,12 +11,14 @@ const lifecycleInfraState = globalThis as unknown as {
   __portalRegistrationLifecycleReady?: boolean;
   __portalRegistrationLifecycleVersion?: number;
 };
-const REGISTRATION_LIFECYCLE_VERSION = 1;
+const REGISTRATION_LIFECYCLE_VERSION = 2;
 
 export type RegistrationProfileRow = {
   registrationId: string;
   playerCode: string;
   currentCycle: number;
+  /** The player's own way of counting. Null follows the package. */
+  trackingType: TrackingType | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -93,6 +96,10 @@ export async function ensureRegistrationLifecycleInfrastructure(
     CREATE INDEX IF NOT EXISTS "RegistrationProfile_playerCode_idx"
     ON "RegistrationProfile" ("playerCode");
   `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE "RegistrationProfile"
+    ADD COLUMN IF NOT EXISTS "trackingType" TEXT NULL;
+  `);
 
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "RegistrationRenewalHistory" (
@@ -146,6 +153,7 @@ export async function loadRegistrationProfiles(
         "registrationId",
         "playerCode",
         "currentCycle",
+        "trackingType",
         "createdAt",
         "updatedAt"
       FROM "RegistrationProfile"
@@ -156,6 +164,7 @@ export async function loadRegistrationProfiles(
     registrationId: string;
     playerCode: string;
     currentCycle: number | string;
+    trackingType: string | null;
     createdAt: Date | string;
     updatedAt: Date | string;
   }>;
@@ -167,6 +176,7 @@ export async function loadRegistrationProfiles(
         registrationId: row.registrationId,
         playerCode: row.playerCode,
         currentCycle: Math.max(1, Math.round(Number(row.currentCycle || 1))),
+        trackingType: parseTrackingType(row.trackingType),
         createdAt: serializeDateTime(row.createdAt),
         updatedAt: serializeDateTime(row.updatedAt),
       },
@@ -241,6 +251,19 @@ export async function updateRegistrationCurrentCycle(
     `,
     registrationId,
     Math.max(1, Math.round(nextCycle)),
+  );
+}
+
+export async function setRegistrationTrackingType(
+  prisma: PrismaLifecycleSource,
+  registrationId: string,
+  value: unknown,
+) {
+  await ensureRegistrationLifecycleInfrastructure(prisma);
+  await prisma.$executeRawUnsafe(
+    `UPDATE "RegistrationProfile" SET "trackingType" = $2::text, "updatedAt" = NOW() WHERE "registrationId" = $1`,
+    registrationId,
+    parseTrackingType(value),
   );
 }
 
@@ -439,7 +462,8 @@ export async function searchRegistrationIds(
   await ensureRegistrationLifecycleInfrastructure(prisma);
 
   const like = `%${term}%`;
-  const digits = normalizePhoneDigits(term);
+  // Only a number is looked up as a phone: "U12" must not match every phone with 12 in it.
+  const digits = /^[\d\s+().-]+$/.test(term) ? normalizePhoneDigits(term) : "";
   const digitsLike = digits ? `%${digits}%` : "";
   const rows = (await prisma.$queryRawUnsafe(
     `

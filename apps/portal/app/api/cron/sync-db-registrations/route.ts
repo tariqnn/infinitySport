@@ -9,6 +9,7 @@ import {
   syncRegistrationRecordToFirestore,
   updateMobileRegistrationInboxEntry,
 } from "../../../../lib/registrationRealtimeSync";
+import { addMonths, billingPeriodFromDate, effectiveTrackingType } from "../../../../lib/registrationPeriod";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -95,21 +96,6 @@ function normalizeDurationMonths(value: unknown, fallback = 1): number {
   return Math.max(1, Math.round(parsed));
 }
 
-function addCalendarMonths(date: Date, months: number): Date {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + normalizeDurationMonths(months, 1));
-  return next;
-}
-
-function billingPeriodFromDate(date: Date) {
-  const y = date.getFullYear();
-  const m = date.getMonth();
-  return {
-    billingPeriodKey: `${y}-${String(m + 1).padStart(2, "0")}`,
-    priceLockedUntil: new Date(y, m + 1, 0, 23, 59, 59, 999),
-  };
-}
-
 async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
   if (registrationSyncRun) {
     return registrationSyncRun;
@@ -172,7 +158,7 @@ async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
 
       const pkg = await prisma.package.findFirst({
         where: { name: packageName },
-        select: { currentPriceJod: true, durationMonths: true, sessionsCount: true },
+        select: { currentPriceJod: true, durationMonths: true, sessionsCount: true, trackingType: true },
       });
       const basePriceJod = Math.max(
         0,
@@ -193,10 +179,12 @@ async function runRegistrationDbSync(): Promise<RegistrationSyncRunResult> {
         entry.data.durationMonths ?? pkg?.durationMonths,
         1,
       );
-      const periodEndsAt = addCalendarMonths(periodStartsAt ?? now, durationMonths);
+      const periodEndsAt = addMonths(periodStartsAt ?? now, durationMonths);
       const { billingPeriodKey, priceLockedUntil } = billingPeriodFromDate(now);
       const sessionsLeft =
-        entry.data.sessionsLeft == null
+        effectiveTrackingType(null, pkg?.trackingType, pkg?.sessionsCount) === "DAYS"
+          ? null
+          : entry.data.sessionsLeft == null
           ? Number(pkg?.sessionsCount || 0) > 0
             ? Math.round(Number(pkg?.sessionsCount || 0))
             : null

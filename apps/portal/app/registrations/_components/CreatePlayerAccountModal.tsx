@@ -134,7 +134,7 @@ export function CreatePlayerAccountModal({ open, onClose, registration }: Props)
               <div className="rounded-lg border border-ui-border px-3 py-2">
                 <p className="font-medium text-ui-textPrimary">Membership snapshot</p>
                 <p className="mt-1 text-xs text-ui-textMuted">
-                  {result.membership.sessionsLeft ?? '—'} sessions left
+                  {result.membership.sessionsLeft == null ? 'Monthly' : `${result.membership.sessionsLeft} sessions left`}
                   {' · '}
                   {result.membership.pointsBalance} points
                   {' · '}

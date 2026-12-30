@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import type { RegistrationMembershipSummary } from './registrationMembership';
 
 export type TrackerPlayerSyncInput = {
   childKey?: string | null;
@@ -16,6 +17,8 @@ export type TrackerPlayerSyncInput = {
   collectedJod?: number | null;
   remainingJod?: number | null;
   registrationStatus?: string | null;
+  trackingType?: string | null;
+  periodEndsAt?: string | Date | admin.firestore.Timestamp | null;
 };
 
 export type TrackerSyncResult = {
@@ -72,6 +75,8 @@ export type TrackerReceiptSyncInput = {
   collectedJod?: number | null;
   remainingJod?: number | null;
   registrationStatus?: string | null;
+  trackingType?: string | null;
+  periodEndsAt?: string | Date | admin.firestore.Timestamp | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -359,6 +364,14 @@ export async function syncTrackerPlayerProfile(params: {
     membershipUpdate.registrationStatus = normalizeNullableText(player.registrationStatus);
   }
 
+  if (Object.prototype.hasOwnProperty.call(player, 'trackingType')) {
+    membershipUpdate.trackingType = normalizeNullableText(player.trackingType);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(player, 'periodEndsAt')) {
+    membershipUpdate.periodEndsAt = toTimestamp(player.periodEndsAt);
+  }
+
   const primaryPosition =
     (hasPosition ? normalizeText(player.primaryPosition) : '') ||
     normalizeText(existingData.primaryPosition) ||
@@ -463,6 +476,32 @@ export async function syncTrackerPlayerProfile(params: {
     id: playerRef.id,
     name: playerName,
     membership: membershipSummary,
+  };
+}
+
+/** What the phone app is told about one registration. The only place that decides it. */
+export function trackerPlayerFromSummary(row: RegistrationMembershipSummary): TrackerPlayerSyncInput {
+  // At zero and nothing paid yet: there is no price to ask the family for until the month starts.
+  const quiet = row.waiting && row.collectedJod === 0;
+  return {
+    childKey: buildTrackerChildKey(row.studentName, row.customerAge ?? null),
+    registrationId: row.id,
+    name: row.studentName,
+    age: row.customerAge ?? null,
+    primaryPosition: null,
+    // Never 0 for a monthly player: a low number makes phones say "sessions running low".
+    sessionsLeft: row.sessionsRemaining,
+    nextPaymentDate: row.nextPaymentDate ?? null,
+    planLabel: row.planLabel || row.packageName || null,
+    pointsBalance: row.pointsBalance,
+    isPaid: quiet ? null : row.isPaid,
+    paymentStatus: quiet ? null : row.paymentStatus,
+    finalPriceJod: row.finalPriceJod,
+    collectedJod: row.collectedJod,
+    remainingJod: quiet ? null : row.remainingJod,
+    registrationStatus: row.status,
+    trackingType: row.trackingType === 'DAYS' ? 'MONTHLY' : row.trackingType,
+    periodEndsAt: row.cycleStartedAt ? row.periodEndsAt : null,
   };
 }
 
@@ -597,6 +636,8 @@ export async function syncGuestAccessSnapshot(params: {
         planLabel: normalizeNullableText(overview.planLabel),
         paymentStatus: normalizeNullableText(overview.paymentStatus),
         registrationStatus: normalizeNullableText(overview.registrationStatus),
+        trackingType: normalizeNullableText(overview.trackingType),
+        periodEndsAt: overview.periodEndsAt ?? null,
         status: mapGuestPlayerStatus(overview.registrationStatus),
       };
     });

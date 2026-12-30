@@ -27,7 +27,7 @@ function emptyForm(): PackageFormState {
     description: '',
     durationMonths: '1',
     sessionsCount: '0',
-    trackingType: 'SESSIONS',
+    trackingType: 'DAYS',
     pricingType: 'FIXED',
     currentPriceJod: '',
     isActive: true,
@@ -50,7 +50,7 @@ function packageToForm(pkg: PackageOption): PackageFormState {
     description: pkg.description ?? '',
     durationMonths: String(Math.max(1, Number(pkg.durationMonths ?? 1) || 1)),
     sessionsCount: String(Math.max(0, Number(pkg.sessionsCount ?? 0) || 0)),
-    trackingType: pkg.trackingType || 'SESSIONS',
+    trackingType: pkg.trackingType || 'DAYS',
     pricingType: pkg.pricingType || 'FIXED',
     currentPriceJod: pkg.currentPriceJod == null ? '' : String(Math.max(0, Number(pkg.currentPriceJod) || 0)),
     isActive: pkg.isActive,
@@ -73,7 +73,7 @@ function buildVariantForm(source: PackageOption, durationMonths: number): Packag
     description: source.description ?? '',
     durationMonths: String(normalizedDuration),
     sessionsCount: String(multipliedSessions),
-    trackingType: source.trackingType || 'SESSIONS',
+    trackingType: 'DAYS',
     pricingType: source.pricingType || 'FIXED',
     currentPriceJod: multipliedPrice,
     isActive: true,
@@ -121,7 +121,7 @@ export function ManagePackageSessionsModal({
         setSelectedPackageId(preferred?.id ?? null);
         setForm(preferred ? packageToForm(preferred) : emptyForm());
       } else if (!form.sourcePackageId && preferred) {
-        setForm(buildVariantForm(preferred, 3));
+        setForm(buildVariantForm(preferred, 1));
       }
     } catch (err: any) {
       setError(err?.message || 'Failed to load packages');
@@ -143,6 +143,29 @@ export function ManagePackageSessionsModal({
     loadPackages(initialPackage?.id ?? null, 'edit');
   }, [open, packages]);
 
+  function startNewPackage() {
+    setMode('create');
+    setSelectedPackageId(null);
+    setForm(emptyForm());
+    setError(null);
+  }
+
+  const notMonthly = packageRows.filter((pkg) => pkg.trackingType !== 'DAYS');
+
+  async function makeAllMonthly() {
+    if (!window.confirm(`Count these ${notMonthly.length} packages by month?\n\n${notMonthly.map((pkg) => pkg.name).join('\n')}\n\nTheir players will show days left instead of sessions, except players with their own setting. You can change any package back later.`)) return;
+    setError(null);
+    setSaving(true);
+    try {
+      for (const pkg of notMonthly) await packagesApi.update(pkg.id, { trackingType: 'DAYS' });
+      onSaved();
+    } catch (err: any) {
+      setError(err?.message || 'Not all packages were changed. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function startCreateVariant(source?: PackageOption | null) {
     const fallbackSource = source ?? selectedPackage ?? packageRows[0] ?? null;
     if (!fallbackSource) {
@@ -153,7 +176,7 @@ export function ManagePackageSessionsModal({
     }
     setMode('create');
     setSelectedPackageId(null);
-    setForm(buildVariantForm(fallbackSource, 3));
+    setForm(buildVariantForm(fallbackSource, 1));
   }
 
   function selectPackage(pkg: PackageOption) {
@@ -222,7 +245,7 @@ export function ManagePackageSessionsModal({
         description: form.description.trim() || null,
         durationMonths: parsedDurationMonths,
         sessionsCount: parsedSessions,
-        trackingType: form.trackingType.trim().toUpperCase() || 'SESSIONS',
+        trackingType: form.trackingType,
         pricingType: form.pricingType.trim().toUpperCase() || 'FIXED',
         currentPriceJod: form.pricingType === 'MANUAL' ? null : parsedPrice,
         isActive: form.isActive,
@@ -270,7 +293,7 @@ export function ManagePackageSessionsModal({
       open={open}
       onClose={onClose}
       title="Manage Packages"
-      description="Create portal-only multi-month variants and edit package defaults in one place."
+      description="New packages are monthly. Any package can be changed to sessions, or both."
       size="xl"
     >
       <div className="space-y-4">
@@ -284,8 +307,13 @@ export function ManagePackageSessionsModal({
             <Button type="button" variant="secondary" onClick={() => loadPackages(selectedPackageId)}>
               Refresh packages
             </Button>
-            <Button type="button" onClick={() => startCreateVariant()}>
-              Create variant
+            {notMonthly.length > 0 && (
+              <Button type="button" variant="secondary" onClick={makeAllMonthly} disabled={saving || loadingPackages}>
+                Make all monthly
+              </Button>
+            )}
+            <Button type="button" onClick={startNewPackage}>
+              New package
             </Button>
           </div>
         </div>
@@ -318,7 +346,7 @@ export function ManagePackageSessionsModal({
                           <div>
                             <p className="font-medium text-ui-textPrimary">{pkg.name}</p>
                             <p className="mt-1 text-xs text-ui-textMuted">
-                              {pkg.durationMonths} month{pkg.durationMonths === 1 ? '' : 's'} · {pkg.sessionsCount} sessions
+                              {pkg.durationMonths} month{pkg.durationMonths === 1 ? '' : 's'} · {pkg.trackingType === 'DAYS' ? 'Monthly' : `${pkg.sessionsCount} sessions`}
                             </p>
                           </div>
                           <div className="text-right text-[11px] text-ui-textMuted">
@@ -338,17 +366,17 @@ export function ManagePackageSessionsModal({
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-ui-textPrimary">
-                  {mode === 'edit' ? 'Edit package' : 'Create package variant'}
+                  {mode === 'edit' ? 'Edit package' : 'New package'}
                 </p>
                 <p className="text-xs text-ui-textMuted">
                   {mode === 'edit'
-                    ? 'Changes affect future registrations. Existing registrations keep their snapped duration.'
-                    : 'Use a source package to prefill name, sessions, price, and portal-only visibility.'}
+                    ? 'Price and length apply to new registrations. "Counted by" also changes players who follow the package.'
+                    : 'Fill it in, or copy the details from another package.'}
                 </p>
               </div>
               {mode === 'edit' && selectedPackage && (
                 <Button type="button" variant="secondary" onClick={() => startCreateVariant(selectedPackage)}>
-                  Create variant from this
+                  Copy this package
                 </Button>
               )}
             </div>
@@ -357,7 +385,7 @@ export function ManagePackageSessionsModal({
               {mode === 'create' && (
                 <>
                   <Select
-                    label="Source package"
+                    label="Copy from (optional)"
                     value={form.sourcePackageId}
                     onChange={(e) => {
                       const nextSource =
@@ -369,7 +397,7 @@ export function ManagePackageSessionsModal({
                       updateForm('sourcePackageId', e.target.value);
                     }}
                   >
-                    <option value="">Select source package</option>
+                    <option value="">Start empty</option>
                     {sourceOptions.map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
                         {pkg.name}
@@ -406,6 +434,16 @@ export function ManagePackageSessionsModal({
                 onChange={(e) => updateForm('durationMonths', e.target.value)}
                 required
               />
+              <Select
+                label="Counted by"
+                value={form.trackingType}
+                onChange={(e) => updateForm('trackingType', e.target.value)}
+              >
+                <option value="DAYS">Month</option>
+                <option value="SESSIONS">Sessions</option>
+                <option value="BOTH">Month and sessions</option>
+              </Select>
+              {form.trackingType !== 'DAYS' && (
               <Input
                 label="Sessions count"
                 type="number"
@@ -414,15 +452,7 @@ export function ManagePackageSessionsModal({
                 onChange={(e) => updateForm('sessionsCount', e.target.value)}
                 required
               />
-              <Select
-                label="Tracking type"
-                value={form.trackingType}
-                onChange={(e) => updateForm('trackingType', e.target.value)}
-              >
-                <option value="SESSIONS">SESSIONS</option>
-                <option value="DAYS">DAYS</option>
-                <option value="BOTH">BOTH</option>
-              </Select>
+              )}
               <Select
                 label="Pricing type"
                 value={form.pricingType}

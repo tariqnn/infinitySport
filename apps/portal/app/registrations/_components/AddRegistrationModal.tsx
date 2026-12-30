@@ -10,6 +10,8 @@ import {
   getPackageDefaultSessions,
   hasPackageDefaultPrice,
 } from './packageDefaults';
+import { CountedBySelect } from './CountedBySelect';
+import type { TrackingType } from '../../../lib/registrationPeriod';
 
 function computeFinalPrice(base: number, discountType: string, discountValue: number): number {
   const safeBase = Math.max(0, base);
@@ -33,6 +35,7 @@ export function AddRegistrationModal({
   defaultPricesByPackage,
   defaultSessionsByPackage,
   defaultDurationMonthsByPackage,
+  countedByPackage,
   initialPerson,
 }: {
   open: boolean;
@@ -42,6 +45,7 @@ export function AddRegistrationModal({
   defaultPricesByPackage?: Record<string, number>;
   defaultSessionsByPackage?: Record<string, number>;
   defaultDurationMonthsByPackage?: Record<string, number>;
+  countedByPackage?: Record<string, TrackingType>;
   initialPerson?: InitialPerson | null;
 }) {
   const packageList = packageOptions ?? [];
@@ -52,6 +56,7 @@ export function AddRegistrationModal({
   const [customerAge, setCustomerAge] = useState('');
   const [durationMonths, setDurationMonths] = useState('1');
   const [sessionsLeft, setSessionsLeft] = useState('');
+  const [countedBy, setCountedBy] = useState<TrackingType | ''>('');
   const [sessionsPerWeek, setSessionsPerWeek] = useState('');
   const [nextPaymentDate, setNextPaymentDate] = useState('');
   const [basePriceJod, setBasePriceJod] = useState('');
@@ -63,6 +68,7 @@ export function AddRegistrationModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allowSharedPhone, setAllowSharedPhone] = useState(false);
+  const byMonth = (countedBy || countedByPackage?.[packageName] || 'DAYS') === 'DAYS';
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +78,7 @@ export function AddRegistrationModal({
     setDurationMonths('1');
     setSessionsLeft('');
     setSessionsPerWeek('');
+    setCountedBy('');
     setNextPaymentDate(addDurationMonthsToDateInput(today, 1));
     setBasePriceJod('');
     setDiscountOpen(false);
@@ -128,10 +135,10 @@ export function AddRegistrationModal({
       const parsedDuration = Math.max(1, Math.round(Number(durationMonths) || 1));
       setNextPaymentDate(addDurationMonthsToDateInput(periodStartsAt, parsedDuration));
     }
-  }, [durationMonths, open, periodStartsAt]);
+  }, [byMonth, durationMonths, open, periodStartsAt]);
 
   useEffect(() => {
-    if (!open || !periodStartsAt.trim()) return;
+    if (!open || byMonth || !periodStartsAt.trim()) return;
     const count = Math.max(0, Math.round(Number(sessionsLeft) || 0));
     const weekly = Math.max(0, Math.round(Number(sessionsPerWeek) || 0));
     if (!count || !weekly) return;
@@ -139,7 +146,7 @@ export function AddRegistrationModal({
     if (Number.isNaN(end.getTime())) return;
     end.setUTCDate(end.getUTCDate() + Math.ceil(count / weekly) * 7 - 1);
     setNextPaymentDate(`${end.getUTCFullYear()}-${String(end.getUTCMonth() + 1).padStart(2, '0')}-${String(end.getUTCDate()).padStart(2, '0')}`);
-  }, [open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
+  }, [byMonth, open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
 
   const baseNumber = basePriceJod.trim() === '' ? 0 : parseInt(basePriceJod, 10) || 0;
   const discountNumber = discountType === 'NONE' ? 0 : parseFloat(discountValue) || 0;
@@ -158,7 +165,7 @@ export function AddRegistrationModal({
       setError('Please select a package.');
       return;
     }
-    if (!sessionsLeft.trim()) {
+    if (!byMonth && !sessionsLeft.trim()) {
       setError('Sessions left is required.');
       return;
     }
@@ -171,7 +178,7 @@ export function AddRegistrationModal({
       setError('Next payment date is required.');
       return;
     }
-    const parsedSessionsPerWeek = sessionsPerWeek.trim() ? Number(sessionsPerWeek) : null;
+    const parsedSessionsPerWeek = !byMonth && sessionsPerWeek.trim() ? Number(sessionsPerWeek) : null;
     if (
       parsedSessionsPerWeek != null &&
       (!Number.isFinite(parsedSessionsPerWeek) || parsedSessionsPerWeek < 1)
@@ -198,7 +205,8 @@ export function AddRegistrationModal({
       customerEmail: customerEmail.trim() || undefined,
       customerAge: customerAge.trim() ? parseInt(customerAge, 10) : undefined,
       durationMonths: parsedDurationMonths,
-      sessionsLeft: Math.max(0, parseInt(sessionsLeft, 10) || 0),
+      trackingType: countedBy || null,
+      sessionsLeft: byMonth ? null : Math.max(0, parseInt(sessionsLeft, 10) || 0),
       sessionsPerWeek: parsedSessionsPerWeek == null ? null : Math.round(parsedSessionsPerWeek),
       nextPaymentDate: nextPaymentDate.trim(),
       basePriceJod: hasDefaultPrice && base === 0 ? undefined : base,
@@ -257,6 +265,8 @@ export function AddRegistrationModal({
           hint="Example: use 3 for a 3-month registration."
           required
         />
+        <CountedBySelect value={countedBy} onChange={setCountedBy} packageType={countedByPackage?.[packageName]} />
+        {!byMonth && (<>
         <Input
           label="Total sessions for this cycle"
           type="number"
@@ -276,6 +286,7 @@ export function AddRegistrationModal({
           placeholder="Package default"
           hint="Optional per-player override. Example: 2 if this player attends twice a week."
         />
+        </>)}
         <Input
           label="When they will start"
           type="date"

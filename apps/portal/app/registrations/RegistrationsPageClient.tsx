@@ -34,6 +34,8 @@ import { ManagePackageSessionsModal } from './_components/ManagePackageSessionsM
 import { OldRegistrationImportModal } from './_components/OldRegistrationImportModal';
 import { BulkWhatsAppModal } from './_components/BulkWhatsAppModal';
 import { ExportPlayerContactsModal } from './_components/ExportPlayerContactsModal';
+import { ChangeMonthsModal, type ChangeMonthsMode } from './_components/ChangeMonthsModal';
+import { addMonths, effectiveTrackingType, isWaitingToStart, type TrackingType } from '../../lib/registrationPeriod';
 import { PlayerVideoUploadModal } from './_components/PlayerVideoUploadModal';
 
 type Registration = PackageRegistrationRow;
@@ -138,6 +140,8 @@ export function RegistrationsPageClient({
   const [cashBookCopyError, setCashBookCopyError] = useState<string | null>(null);
   const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
   const [contactExportModalOpen, setContactExportModalOpen] = useState(false);
+  const [totalsVersion, setTotalsVersion] = useState(0);
+  const [changeMonthsMode, setChangeMonthsMode] = useState<ChangeMonthsMode | null>(null);
   const [videoUploadOpen, setVideoUploadOpen] = useState(false);
 
   /**
@@ -260,8 +264,7 @@ export function RegistrationsPageClient({
     const cycleStart = r.periodStartsAt || r.createdAt;
     if (cycleStart) {
       const d = new Date(cycleStart);
-      d.setMonth(d.getMonth() + Math.max(1, Number(r.durationMonths ?? 1) || 1));
-      return d;
+      return addMonths(d, Number(r.durationMonths ?? 1) || 1);
     }
     return null;
   }
@@ -304,6 +307,7 @@ export function RegistrationsPageClient({
    * Canceled session days do NOT decrement. Manual +1 (sessionsBonus) is added to remaining.
    */
   function getSessionsRemaining(r: Registration): { remaining: number; total: number; used: number } | null {
+    if (r.countedBy === 'DAYS' || isWaitingToStart(r)) return null;
     const schedule = getPackageSchedule(r.packageName);
     const baseSessions = getBaseSessionCount(r);
     if (!baseSessions) return null;
@@ -702,6 +706,7 @@ export function RegistrationsPageClient({
 
   function getRemainingSortValue(row: Registration) {
     if (row.isFrozen) return -1;
+    if (!isCycleStarted(row)) return 0;
     const sessions = getSessionsRemaining(row);
     if (sessions) return sessions.remaining;
     const days = getDaysRemaining(row);
@@ -745,6 +750,7 @@ export function RegistrationsPageClient({
     if (!isCycleStarted(row)) {
       return (
         <span className="text-sm text-ui-textPrimary">
+          {isWaitingToStart(row) ? <span className="block"><strong>0</strong> days</span> : null}
           <Badge variant="neutral">Not started</Badge>
           {sessions ? <span className="mt-1 block text-xs text-ui-textMuted">{sessions.total} sessions ready</span> : null}
         </span>
@@ -796,6 +802,9 @@ export function RegistrationsPageClient({
   const defaultDurationMonthsByPackage: Record<string, number> = Object.fromEntries(
     apiPackages.map((p) => [p.name, Math.max(1, Number(p.durationMonths ?? 1) || 1)]),
   );
+  const countedByPackage: Record<string, TrackingType> = Object.fromEntries(
+    apiPackages.map((p) => [p.name, effectiveTrackingType(null, p.trackingType)]),
+  );
   const editRegistrationSessionSummary = useMemo(
     () => (editRegistrationRow ? getSessionsRemaining(editRegistrationRow) : null),
     [editRegistrationRow, canceledDatesByPackage, defaultSessionsByPackage],
@@ -830,6 +839,10 @@ export function RegistrationsPageClient({
     });
   }, [rows, activityFilter, sortConfig, canceledDatesByPackage, defaultSessionsByPackage]);
   const selectedCount = selectedRegistrationIds.size;
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedRegistrationIds.has(row.id)),
+    [rows, selectedRegistrationIds],
+  );
   const allDisplayedSelected =
     displayedRows.length > 0 && displayedRows.every((row) => selectedRegistrationIds.has(row.id));
   const someDisplayedSelected =
@@ -841,6 +854,13 @@ export function RegistrationsPageClient({
 
   return (
     <div className="space-y-6">
+      <ChangeMonthsModal
+        mode={changeMonthsMode}
+        rows={selectedRows}
+        packages={apiPackages}
+        onClose={() => setChangeMonthsMode(null)}
+        onChanged={() => { load(); loadPackages(); setTotalsVersion((version) => version + 1); }}
+      />
       {videoUploadOpen && <PlayerVideoUploadModal onClose={() => setVideoUploadOpen(false)} />}
       <PageHeader
         title={title}
@@ -886,6 +906,7 @@ export function RegistrationsPageClient({
       />
 
       <RegistrationTotalsPanel
+        version={totalsVersion}
         packageName={effectivePackageFilter}
         excludePackageName={!packageIsFixed && !packageFilter ? excludedPackageNames : undefined}
         startDate={dateFilters.startDate}
@@ -1076,7 +1097,7 @@ export function RegistrationsPageClient({
                   })();
                   const collected = r.collected ?? 0;
                   const finalPrice = r.finalPriceJod ?? 0;
-                  const paymentStatus = getPaymentStatus(r);
+                  const paymentStatus = isWaitingToStart(r) && collected === 0 ? 'NOT DUE' : getPaymentStatus(r);
                   return {
                     packageName: r.packageName || '',
                     customerName: r.customerName || '',
@@ -1156,6 +1177,19 @@ export function RegistrationsPageClient({
           </div>
         </CardHeader>
         <CardBody className="p-0">
+          <div className="mx-5 mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-ui-success/30 bg-ui-success/10 px-4 py-3">
+            <p className="mr-auto text-sm text-ui-textPrimary">
+              {selectedCount
+                ? <strong>{selectedCount} player{selectedCount === 1 ? '' : 's'} selected</strong>
+                : 'Select players in the list, then start their month here.'}
+            </p>
+            <Button variant="secondary" disabled={selectedCount === 0} onClick={() => setChangeMonthsMode('history')}>
+              Move to history and set to zero
+            </Button>
+            <Button disabled={selectedCount === 0} onClick={() => setChangeMonthsMode('start')}>
+              Start one month{selectedCount ? ` (${selectedCount})` : ''}
+            </Button>
+          </div>
           {(cashBookCopyMessage || cashBookCopyError) && (
             <div
               className={`mx-5 mb-4 rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -1169,7 +1203,7 @@ export function RegistrationsPageClient({
             </div>
           )}
           <div className="max-h-[65vh] overflow-auto">
-            <table className="min-w-[1180px] w-full border-collapse text-left table-fixed" style={{ tableLayout: 'fixed' }}>
+            <table className="min-w-[1040px] w-full border-collapse text-left table-fixed" style={{ tableLayout: 'fixed' }}>
               <thead className="registrations-table-header sticky top-0 z-10 border-b border-ui-border bg-[#101c2b] shadow-md">
                 <tr>
                   <th className="w-[52px] min-w-[52px] px-4 py-3 text-center text-sm font-semibold text-ui-textPrimary whitespace-nowrap">
@@ -1184,9 +1218,9 @@ export function RegistrationsPageClient({
                       aria-label="Select all visible players"
                     />
                   </th>
-                  <th className="w-[18%] min-w-0 px-5 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Package</th>
+                  <th className="w-[16%] min-w-0 px-5 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Package</th>
                   <th className="w-[15%] min-w-0 px-5 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Player</th>
-                  <th className="w-[17%] min-w-0 px-5 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Contact</th>
+                  <th className="w-[14%] min-w-0 px-5 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Contact</th>
                   <th className="w-[5%] min-w-0 px-4 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Age</th>
                   <th className="w-[8%] min-w-0 px-4 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Price</th>
                   <th className="w-[11%] min-w-0 px-4 py-3 text-sm font-semibold text-ui-textPrimary whitespace-nowrap">Payment</th>
@@ -1229,6 +1263,7 @@ export function RegistrationsPageClient({
                   const cycleStarted = isCycleStarted(row);
                   const renewalDue = isNewCycleDue(row);
                   const paymentStatus = getPaymentStatus(row);
+                  const nothingDue = isWaitingToStart(row) && collected === 0;
                   return (
                     <tr key={row.id} className="group hover:bg-ui-subtle/70">
                       <td className="px-4 py-3 text-center">
@@ -1242,6 +1277,7 @@ export function RegistrationsPageClient({
                       </td>
                       <td className="px-5 py-3 min-w-0">
                         <span className="block truncate font-semibold text-ui-textPrimary" title={row.packageName}>{row.packageName}</span>
+                        <span className="block text-xs text-ui-textMuted">{row.countedBy === 'DAYS' ? 'Monthly' : row.countedBy === 'BOTH' ? 'Month and sessions' : 'Sessions'}</span>
                       </td>
                       <td className="px-5 py-3 min-w-0">
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1289,10 +1325,10 @@ export function RegistrationsPageClient({
                       <td className="px-4 py-3 min-w-0">
                         <div className="flex flex-col gap-0.5">
                           <Badge
-                            variant={paymentStatus === 'PAID' ? 'success' : paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}
+                            variant={paymentStatus === 'PAID' ? 'success' : paymentStatus === 'PARTIAL' ? 'warning' : nothingDue ? 'neutral' : 'danger'}
                             className="w-fit px-2.5 py-1 text-xs"
                           >
-                            {paymentStatus === 'PAID' ? 'Paid' : paymentStatus === 'PARTIAL' ? 'Partial' : 'Unpaid'}
+                            {paymentStatus === 'PAID' ? 'Paid' : paymentStatus === 'PARTIAL' ? 'Partial' : nothingDue ? 'Not due yet' : 'Unpaid'}
                           </Badge>
                           {renewalDue ? (
                             <span className="text-xs font-medium text-ui-danger">New cycle due</span>
@@ -1561,6 +1597,7 @@ export function RegistrationsPageClient({
         defaultPricesByPackage={defaultPricesByPackage}
         defaultSessionsByPackage={defaultSessionsByPackage}
         defaultDurationMonthsByPackage={defaultDurationMonthsByPackage}
+        countedByPackage={countedByPackage}
         initialPerson={addRegistrationInitialPerson}
       />
 
@@ -1597,6 +1634,7 @@ export function RegistrationsPageClient({
         defaultPricesByPackage={defaultPricesByPackage}
         defaultSessionsByPackage={defaultSessionsByPackage}
         defaultDurationMonthsByPackage={defaultDurationMonthsByPackage}
+        countedByPackage={countedByPackage}
         currentSessionSummary={editRegistrationSessionSummary}
         onSuccess={() => {
           setEditRegistrationRow(null);

@@ -90,15 +90,18 @@ export function RegistrationTotalsPanel({
   excludePackageName,
   startDate,
   endDate,
+  version,
 }: {
   packageName?: string | readonly string[];
   excludePackageName?: string | readonly string[];
   startDate?: string;
   endDate?: string;
+  /** Changes when the players change, to load the totals again. */
+  version?: number;
 }) {
   const [totals, setTotals] = useState<RegistrationTotals | null>(null);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [paymentMonth, setPaymentMonth] = useState(currentMonthKey);
 
   useEffect(() => {
@@ -114,9 +117,10 @@ export function RegistrationTotalsPanel({
       .then(setTotals)
       .catch(() => setTotals(null))
       .finally(() => setLoading(false));
-  }, [packageName, excludePackageName, startDate, endDate, paymentMonth]);
+  }, [packageName, excludePackageName, startDate, endDate, paymentMonth, version]);
 
-  if (loading) {
+  // Later loads keep the old numbers on screen, so the page does not jump.
+  if (loading && !totals) {
     return (
       <Card>
         <CardBody>
@@ -186,6 +190,7 @@ export function RegistrationTotalsPanel({
                   <Badge variant="success">Paid {totals.paidCount}</Badge>
                   <Badge variant="warning">Partial {totals.partialCount ?? 0}</Badge>
                   <Badge variant="danger">Unpaid {totals.unpaidCount}</Badge>
+                  {totals.waitingCount ? <Badge variant="neutral">Not started {totals.waitingCount}</Badge> : null}
                 </div>
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">

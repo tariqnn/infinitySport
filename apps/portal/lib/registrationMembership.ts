@@ -2,7 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import { loadPointsByRegistrationId } from "./registrationPoints";
 import { loadBookingRewardPointsByEmail } from "./bookingRewardPoints";
 import { loadGuestManualPointsByEmail } from "./guestPointAccounts";
-import { loadCurrentCycleReceiptTotals } from "./registrationLifecycle";
+import { loadCurrentCycleReceiptTotals, loadRegistrationProfiles } from "./registrationLifecycle";
+import { addMonths, effectiveTrackingType, isWaitingToStart, type TrackingType } from "./registrationPeriod";
 
 type ReceiptLike = {
   amountPaid?: number | null;
@@ -67,6 +68,9 @@ export type RegistrationMembershipSummary = {
   remainingJod: number;
   status: string;
   daysLeft: number;
+  trackingType: TrackingType;
+  /** At zero after "Move to history": nothing is owed until a new month starts. */
+  waiting: boolean;
   nextPaymentDate: string | null;
   planLabel: string | null;
   periodStartsAt: string | null;
@@ -104,12 +108,6 @@ function toIsoDateString(value: string | Date | null | undefined): string | null
   return iso ? iso.slice(0, 10) : null;
 }
 
-function addCalendarMonths(date: Date, months: number): Date {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + Math.max(1, Math.round(months || 1)));
-  return next;
-}
-
 function computePaymentStatus(
   finalPriceJod: number,
   collectedJod: number,
@@ -128,10 +126,10 @@ function computeDaysLeft(params: {
   createdAt: string | Date;
   durationMonths: number;
 }): number {
-  if (!params.cycleStartedAt) return Math.max(1, params.durationMonths) * 30;
+  if (!params.cycleStartedAt) return 0;
   const endsAt = params.periodEndsAt
     ? new Date(params.periodEndsAt)
-    : addCalendarMonths(
+    : addMonths(
         params.periodStartsAt ? new Date(params.periodStartsAt) : new Date(params.createdAt),
         params.durationMonths,
       );
@@ -166,7 +164,7 @@ export async function buildRegistrationMembershipSummaries(
   );
   const registrationIds = rows.map((row) => row.id);
 
-  const [packages, classSessionCounts, pointsByRegistrationId, currentCycleCollectedByRegistrationId, bookingRewardPointsByEmail, guestManualPointsByEmail] = await Promise.all([
+  const [packages, classSessionCounts, pointsByRegistrationId, currentCycleCollectedByRegistrationId, bookingRewardPointsByEmail, guestManualPointsByEmail, profiles] = await Promise.all([
     prisma.package
       .findMany({
         where: { name: { in: packageNames } },
@@ -210,6 +208,7 @@ export async function buildRegistrationMembershipSummaries(
       prisma,
       rows.map((row) => normalizeEmail(row.customerEmail)),
     ).catch(() => new Map<string, number>()),
+    loadRegistrationProfiles(prisma, registrationIds),
   ]);
 
   const packageMeta = new Map<string, PackageMeta>(
@@ -251,7 +250,8 @@ export async function buildRegistrationMembershipSummaries(
       collectedJod,
       Boolean(row.isPaid),
     );
-    const remainingJod = Math.max(0, finalPriceJod - collectedJod);
+    const waiting = isWaitingToStart(row);
+    const remainingJod = waiting ? 0 : Math.max(0, finalPriceJod - collectedJod);
     const meta = packageMeta.get(String(row.packageName || "").trim());
     const durationMonths = Math.max(
       1,
@@ -265,11 +265,12 @@ export async function buildRegistrationMembershipSummaries(
       durationMonths,
     });
     const displayStatus = computeDisplayStatus(row, daysLeft);
-    const trackingType = meta?.trackingType || "";
-    const isSessionTracked =
-      row.sessionsLeft != null ||
-      trackingType === "SESSIONS" ||
-      trackingType === "BOTH";
+    const trackingType = effectiveTrackingType(
+      profiles.get(row.id)?.trackingType,
+      meta?.trackingType,
+      row.sessionsLeft,
+    );
+    const isSessionTracked = trackingType !== "DAYS" && !waiting;
     const baseSessions =
       row.sessionsLeft != null
         ? Math.max(0, Math.round(toNumber(row.sessionsLeft, 0)))
@@ -311,6 +312,8 @@ export async function buildRegistrationMembershipSummaries(
       remainingJod,
       status: displayStatus,
       daysLeft,
+      trackingType,
+      waiting,
       nextPaymentDate: toIsoDateString(row.nextPaymentDate),
       planLabel: String(row.planLabel || "").trim() || null,
       periodStartsAt: toIsoString(row.periodStartsAt),

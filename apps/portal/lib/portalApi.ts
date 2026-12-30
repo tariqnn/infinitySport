@@ -810,6 +810,10 @@ export type PackageRegistrationRow = {
   frozenAt: string | null;
   freezeUntilAt: string | null;
   sessionsBonus: number;
+  /** This player's own way of counting; null follows the package. */
+  trackingType: 'DAYS' | 'SESSIONS' | 'BOTH' | null;
+  /** What is really used: the player's own way, or the package's. */
+  countedBy: 'DAYS' | 'SESSIONS' | 'BOTH';
   collected?: number; // sum of active receipts (from API when available)
   createdAt: string;
   updatedAt: string;
@@ -846,6 +850,8 @@ export type ReceiptRow = {
 
 export type RegistrationTotals = {
   totalRegistered: number;
+  /** At zero, waiting for a new month to be started. */
+  waitingCount?: number;
   paidCount: number;
   partialCount: number;
   unpaidCount: number;
@@ -915,7 +921,16 @@ export type OldRegistrationImportResult = {
   error?: string;
 };
 
+export type MonthResult = { id: string; name: string; outcome: 'done' | 'skipped' | 'failed'; reason?: string };
+export type MonthAction =
+  | { action: 'start'; startsAt: string; months: number | null }
+  | { action: 'to-history'; byMonth: boolean }
+  | { action: 'put-back' };
+
 export const packageRegistrationsApi = {
+  /** At most ten players in one call, so a long list never runs into the server's time limit. */
+  changeMonths: (ids: string[], action: MonthAction) =>
+    portalDbFetch<{ results: MonthResult[] }>('/portal/package-registrations/months', { method: 'POST', body: JSON.stringify({ ids, ...action }) }),
   list: (
     packageName?: string | readonly string[],
     startDate?: string,
@@ -946,6 +961,7 @@ export const packageRegistrationsApi = {
     sessionsLeft?: number | null;
     sessionsUsedOverride?: number | null;
     sessionsPerWeek?: number | null;
+    trackingType?: string | null;
     nextPaymentDate?: string | null;
     planLabel?: string | null;
     basePriceJod?: number;
@@ -1022,6 +1038,7 @@ export const packageRegistrationsApi = {
     sessionsLeft?: number | null;
     sessionsUsedOverride?: number | null;
     sessionsPerWeek?: number | null;
+    trackingType?: string | null;
     nextPaymentDate?: string | null;
     planLabel?: string | null;
     isPaid?: boolean;
@@ -1041,6 +1058,7 @@ export const packageRegistrationsApi = {
     durationMonths?: number | null;
     sessionsLeft?: number | null;
     sessionsPerWeek?: number | null;
+    trackingType?: string | null;
     nextPaymentDate?: string | null;
     basePriceJod?: number | null;
     amountPaid?: number | null;

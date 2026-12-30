@@ -7,6 +7,8 @@ import {
   type PackageRegistrationRow,
   type RegistrationRenewalHistoryRow,
 } from '../../../lib/portalApi';
+import { isWaitingToStart } from '../../../lib/registrationPeriod';
+import { COUNTED_BY } from './CountedBySelect';
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) return '-';
@@ -295,8 +297,9 @@ export function RegistrationDetailsModal({
 
   const collected = registration.collected ?? 0;
   const total = registration.finalPriceJod ?? 0;
-  const remaining = Math.max(0, total - collected);
-  const paymentStatus = registration.isPaid ? 'Paid' : collected > 0 ? 'Partial' : 'Unpaid';
+  const waiting = isWaitingToStart(registration);
+  const remaining = waiting ? 0 : Math.max(0, total - collected);
+  const paymentStatus = registration.isPaid ? 'Paid' : collected > 0 ? 'Partial' : waiting ? 'Not due yet' : 'Unpaid';
   const playerCode = profile?.playerCode ?? registration.playerCode ?? null;
   const currentCycle = profile?.currentCycle ?? registration.currentCycle ?? 1;
   const isSummerCamp = isSummerCampPackage(registration.packageName);
@@ -348,7 +351,7 @@ export function RegistrationDetailsModal({
           <div>
             <p className="text-ui-textMuted">Cycle start</p>
             <p className="text-ui-textPrimary">
-              {formatDate(registration.periodStartsAt || registration.createdAt)}
+              {isWaitingToStart(registration) ? 'Not started' : formatDate(registration.periodStartsAt || registration.createdAt)}
             </p>
           </div>
           <div>
@@ -359,6 +362,11 @@ export function RegistrationDetailsModal({
             <p className="text-ui-textMuted">Next payment date</p>
             <p className="text-ui-textPrimary">{formatDate(registration.nextPaymentDate)}</p>
           </div>
+          <div>
+            <p className="text-ui-textMuted">Counted by</p>
+            <p className="text-ui-textPrimary">{COUNTED_BY[registration.countedBy]}</p>
+          </div>
+          {registration.countedBy !== 'DAYS' && (<>
           <div>
             <p className="text-ui-textMuted">Total classes</p>
             <p className="text-ui-textPrimary">{registration.sessionsLeft ?? '-'}</p>
@@ -371,6 +379,7 @@ export function RegistrationDetailsModal({
             <p className="text-ui-textMuted">Classes finished</p>
             <p className="text-ui-textPrimary">{registration.sessionsUsedOverride ?? '-'}</p>
           </div>
+          </>)}
           <div>
             <p className="text-ui-textMuted">Registered on</p>
             <p className="text-ui-textPrimary">{formatDateTime(registration.createdAt)}</p>
@@ -451,7 +460,7 @@ export function RegistrationDetailsModal({
                           {isOldMonth ? 'Old month record' : `Cycle ${entry.cycleNumber}`}
                         </p>
                         <p className="text-xs text-ui-textMuted">
-                          {entry.action} on {formatDateTime(entry.createdAt)}
+                          {entry.action === 'MOVED_TO_HISTORY' ? 'Moved to history' : entry.action} on {formatDateTime(entry.createdAt)}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">

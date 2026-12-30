@@ -7,6 +7,7 @@ import { loadTrackerReceiptSyncInputsForContact } from '../../../lib/registratio
 import {
   buildTrackerChildKey,
   syncTrackerPlayerProfile,
+  trackerPlayerFromSummary,
   syncTrackerPlayerAccount,
   syncTrackerUserReceipts,
   syncTrackerUserAndPlayers,
@@ -117,13 +118,13 @@ function validateParentPlayers(players: TrackerPlayerSyncInput[]): string | null
     }
 
     const sessionsLeft = coerceOptionalNumber(player.sessionsLeft);
-    if (sessionsLeft == null || sessionsLeft < 0) {
-      return `sessionsLeft is required for ${playerName}.`;
+    if (sessionsLeft != null && sessionsLeft < 0) {
+      return `sessionsLeft must be 0 or more for ${playerName}.`;
     }
 
     const nextPaymentDate = normalizeText(player.nextPaymentDate);
-    if (!nextPaymentDate || !toIsoDate(nextPaymentDate)) {
-      return `nextPaymentDate is required for ${playerName}.`;
+    if (nextPaymentDate && !toIsoDate(nextPaymentDate)) {
+      return `nextPaymentDate is not a valid date for ${playerName}.`;
     }
   }
 
@@ -132,6 +133,12 @@ function validateParentPlayers(players: TrackerPlayerSyncInput[]): string | null
 
 function summarizeMembership(players: Awaited<ReturnType<typeof syncTrackerUserAndPlayers>>['players']) {
   return players[0]?.membership ?? null;
+}
+
+function registrationFieldsForApp(summary: Parameters<typeof trackerPlayerFromSummary>[0]) {
+  const { childKey: _key, registrationId: _id, name: _name, age: _age, primaryPosition: _position, planLabel: _plan, ...fields } =
+    trackerPlayerFromSummary(summary);
+  return fields;
 }
 
 function buildAutoPlayerEmail(playerId: string): string {
@@ -152,26 +159,6 @@ function trackerPlayerIdentityKey(player: {
   if (childKey) return `child:${childKey}`;
 
   return `name:${buildTrackerChildKey(normalizeText(player.name), coerceOptionalNumber(player.age))}`;
-}
-
-function trackerSummaryToPlayerInput(summary: Awaited<ReturnType<typeof buildRegistrationMembershipSummaries>>[number]): TrackerPlayerSyncInput {
-  return {
-    childKey: buildTrackerChildKey(summary.studentName, summary.customerAge),
-    registrationId: summary.id,
-    name: summary.studentName,
-    age: summary.customerAge,
-    primaryPosition: null,
-    sessionsLeft: summary.sessionsRemaining,
-    nextPaymentDate: summary.nextPaymentDate,
-    planLabel: summary.planLabel || summary.packageName,
-    pointsBalance: summary.pointsBalance,
-    isPaid: summary.isPaid,
-    paymentStatus: summary.paymentStatus,
-    finalPriceJod: summary.finalPriceJod,
-    collectedJod: summary.collectedJod,
-    remainingJod: summary.remainingJod,
-    registrationStatus: summary.status,
-  };
 }
 
 async function ensureTrackerPlayerForRegistration(registrationId: string) {
@@ -195,7 +182,7 @@ async function ensureTrackerPlayerForRegistration(registrationId: string) {
     throw new Error('Could not build player profile from registration.');
   }
 
-  const trackerPlayer = trackerSummaryToPlayerInput(summary);
+  const trackerPlayer = trackerPlayerFromSummary(summary);
   const syncedPlayer = await syncTrackerPlayerProfile({
     firestore: getFirestore(),
     player: trackerPlayer,
@@ -334,7 +321,7 @@ async function enrichParentPlayers(
   const merged = new Map<string, TrackerPlayerSyncInput>();
 
   for (const summary of summaries) {
-    const summaryPlayer = trackerSummaryToPlayerInput(summary);
+    const summaryPlayer = trackerPlayerFromSummary(summary);
     merged.set(trackerPlayerIdentityKey(summaryPlayer), summaryPlayer);
   }
 
@@ -356,15 +343,17 @@ async function enrichParentPlayers(
       registrationId: registrationId || summary?.id || null,
       name: normalizeText(player.name) || summary?.studentName || '',
       age: player.age ?? summary?.customerAge ?? null,
-      sessionsLeft: summary?.sessionsRemaining ?? player.sessionsLeft ?? null,
-      nextPaymentDate: summary?.nextPaymentDate ?? player.nextPaymentDate ?? null,
+      sessionsLeft: player.sessionsLeft ?? null,
+      nextPaymentDate: player.nextPaymentDate ?? null,
       planLabel: normalizeText(player.planLabel) || summary?.planLabel || summary?.packageName || null,
-      isPaid: summary?.isPaid ?? player.isPaid ?? null,
-      paymentStatus: summary?.paymentStatus ?? (normalizeText(player.paymentStatus) || null),
-      finalPriceJod: summary?.finalPriceJod ?? coerceOptionalNumber(player.finalPriceJod),
-      collectedJod: summary?.collectedJod ?? coerceOptionalNumber(player.collectedJod),
-      remainingJod: summary?.remainingJod ?? coerceOptionalNumber(player.remainingJod),
-      registrationStatus: summary?.status ?? (normalizeText(player.registrationStatus) || null),
+      isPaid: player.isPaid ?? null,
+      paymentStatus: normalizeText(player.paymentStatus) || null,
+      finalPriceJod: coerceOptionalNumber(player.finalPriceJod),
+      collectedJod: coerceOptionalNumber(player.collectedJod),
+      remainingJod: coerceOptionalNumber(player.remainingJod),
+      registrationStatus: normalizeText(player.registrationStatus) || null,
+      // The registration in the portal decides, not what the form carried.
+      ...(summary ? registrationFieldsForApp(summary) : {}),
     };
 
     merged.set(trackerPlayerIdentityKey(nextPlayer), nextPlayer);

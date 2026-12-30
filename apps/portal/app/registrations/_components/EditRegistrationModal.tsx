@@ -10,6 +10,8 @@ import {
   getPackageDefaultSessions,
   hasPackageDefaultPrice,
 } from './packageDefaults';
+import { CountedBySelect } from './CountedBySelect';
+import { isWaitingToStart, type TrackingType } from '../../../lib/registrationPeriod';
 
 function computeFinalPrice(base: number, discountType: string, discountValue: number): number {
   const safeBase = Math.max(0, base);
@@ -24,7 +26,8 @@ function toDateInputValue(value: string | null | undefined): string {
 }
 
 function getStartDateInputValue(registration: PackageRegistrationRow | null): string {
-  if (!registration) return '';
+  // At zero there is no start date yet, and saving other changes must not invent one.
+  if (!registration || isWaitingToStart(registration)) return '';
   return toDateInputValue(registration.periodStartsAt || registration.createdAt);
 }
 
@@ -52,6 +55,7 @@ export function EditRegistrationModal({
   defaultPricesByPackage,
   defaultSessionsByPackage,
   defaultDurationMonthsByPackage,
+  countedByPackage,
   currentSessionSummary,
 }: {
   open: boolean;
@@ -62,6 +66,7 @@ export function EditRegistrationModal({
   defaultPricesByPackage?: Record<string, number>;
   defaultSessionsByPackage?: Record<string, number>;
   defaultDurationMonthsByPackage?: Record<string, number>;
+  countedByPackage?: Record<string, TrackingType>;
   currentSessionSummary?: { remaining: number; total: number; used: number } | null;
 }) {
   const [packageName, setPackageName] = useState('');
@@ -87,11 +92,14 @@ export function EditRegistrationModal({
   const [discountReason, setDiscountReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [countedBy, setCountedBy] = useState<TrackingType | ''>('');
+  const byMonth = (countedBy || countedByPackage?.[packageName] || registration?.countedBy) === 'DAYS';
 
   useEffect(() => {
     if (!open || !registration) return;
 
     setPackageName(registration.packageName || '');
+    setCountedBy(registration.trackingType ?? '');
     setCustomerName(registration.customerName || '');
     setCustomerPhone(registration.customerPhone || '');
     setCustomerEmail(registration.customerEmail || '');
@@ -193,7 +201,7 @@ export function EditRegistrationModal({
   }, [defaultDurationMonthsByPackage, durationMonths, open, packageName, periodStartsAt, registration]);
 
   useEffect(() => {
-    if (!open || !periodStartsAt.trim()) return;
+    if (!open || byMonth || !periodStartsAt.trim()) return;
     const count = Math.max(0, Math.round(Number(sessionsLeft) || 0));
     const weekly = Math.max(0, Math.round(Number(sessionsPerWeek) || 0));
     if (!count || !weekly) return;
@@ -203,7 +211,7 @@ export function EditRegistrationModal({
     const nextEnd = `${end.getUTCFullYear()}-${String(end.getUTCMonth() + 1).padStart(2, '0')}-${String(end.getUTCDate()).padStart(2, '0')}`;
     setPeriodEndsAt(nextEnd);
     setNextPaymentDate(nextEnd);
-  }, [open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
+  }, [byMonth, open, periodStartsAt, sessionsLeft, sessionsPerWeek]);
 
   const packageList = useMemo(() => {
     const names = new Set(packageOptions);
@@ -261,7 +269,7 @@ export function EditRegistrationModal({
         return setError('Membership end date must be after the start date.');
       }
     }
-    if (!sessionsLeft.trim()) return setError('Total classes is required.');
+    if (!byMonth && !sessionsLeft.trim()) return setError('Total classes is required.');
     const parsedSessionsLeft = Number(sessionsLeft);
     if (!Number.isFinite(parsedSessionsLeft) || parsedSessionsLeft < 0) {
       return setError('Total classes must be 0 or greater.');
@@ -280,7 +288,7 @@ export function EditRegistrationModal({
     const nextSessionsLeft = Math.round(parsedSessionsLeft);
     const nextSessionsUsed = Math.round(parsedSessionsUsed);
     const totalWithBonus = nextSessionsLeft + (Number(registration.sessionsBonus) || 0);
-    if (nextSessionsUsed > totalWithBonus) {
+    if (!byMonth && nextSessionsUsed > totalWithBonus) {
       return setError('Classes finished cannot be more than total classes.');
     }
 
@@ -318,8 +326,9 @@ export function EditRegistrationModal({
         freezeUntilAt: isFrozen ? freezeUntilAt || null : null,
         planLabel: planLabel.trim() || null,
         durationMonths: parsedDurationMonths,
-        sessionsLeft: nextSessionsLeft,
-        sessionsUsedOverride: nextSessionsUsed,
+        trackingType: countedBy || null,
+        sessionsLeft: byMonth ? null : nextSessionsLeft,
+        sessionsUsedOverride: byMonth ? null : nextSessionsUsed,
         sessionsPerWeek:
           parsedSessionsPerWeek == null ? null : Math.round(parsedSessionsPerWeek),
         nextPaymentDate: nextPaymentDate.trim() || null,
@@ -407,6 +416,8 @@ export function EditRegistrationModal({
             ))}
           </Select>
 
+          <CountedBySelect value={countedBy} onChange={setCountedBy} packageType={countedByPackage?.[packageName]} />
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               label="Duration months"
@@ -440,7 +451,7 @@ export function EditRegistrationModal({
           </div>
         </FormSection>
 
-        <FormSection title="Classes">
+        {!byMonth && <FormSection title="Classes">
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               label="Total classes in this cycle"
@@ -475,7 +486,7 @@ export function EditRegistrationModal({
               <span className="text-ui-textMuted"> including {registration.sessionsBonus} bonus</span>
             ) : null}
           </div>
-        </FormSection>
+        </FormSection>}
 
         <FormSection title="Price and discount">
           <Input

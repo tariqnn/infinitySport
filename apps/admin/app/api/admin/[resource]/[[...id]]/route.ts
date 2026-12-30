@@ -459,7 +459,7 @@ async function handlePost(resource: string, body: JsonBody) {
         description: toOptionalString(body.description),
         descriptionBullets: descriptionBullets.length > 0 ? descriptionBullets : undefined,
         sessionsCount: Math.max(0, toInteger(body.sessionsCount, 0)),
-        trackingType: (toTrimmedString(body.trackingType) || 'SESSIONS').toUpperCase(),
+        trackingType: (toTrimmedString(body.trackingType) || 'DAYS').toUpperCase(),
         pricingType,
         currentPriceJod,
         timeSlots: hasOwn(body, 'timeSlots') ? (body.timeSlots as object) : undefined,
@@ -811,7 +811,7 @@ async function handlePatch(resource: string, id: string | null, body: JsonBody) 
       data.descriptionBullets = bullets.length > 0 ? bullets : null;
     }
     if (hasOwn(body, 'sessionsCount')) data.sessionsCount = Math.max(0, toInteger(body.sessionsCount, 0));
-    if (hasOwn(body, 'trackingType')) data.trackingType = (toTrimmedString(body.trackingType) || 'SESSIONS').toUpperCase();
+    if (hasOwn(body, 'trackingType')) data.trackingType = (toTrimmedString(body.trackingType) || 'DAYS').toUpperCase();
     if (hasOwn(body, 'pricingType')) {
       data.pricingType = (toTrimmedString(body.pricingType) || 'FIXED').toUpperCase();
     }

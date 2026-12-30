@@ -1,9 +1,10 @@
+import { addMonths } from "../../../lib/registrationPeriod";
+
 export function addDurationMonthsToDateInput(value: string, months = 1): string {
   if (!value) return "";
-  const parsed = new Date(`${value}T00:00:00`);
+  const parsed = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(parsed.getTime())) return "";
-  parsed.setMonth(parsed.getMonth() + Math.max(1, Math.round(months || 1)));
-  return parsed.toISOString().slice(0, 10);
+  return addMonths(parsed, months).toISOString().slice(0, 10);
 }
 
 export function addOneMonthToDateInput(value: string): string {

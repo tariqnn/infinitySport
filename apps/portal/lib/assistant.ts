@@ -71,8 +71,9 @@ async function read(context: Context, path: string): Promise<any> {
   return response.json();
 }
 
-type Registration = { id: string; customerName: string; customerPhone: string; packageName: string; status: string; playerCode: string | null; isPaid: boolean; isFrozen: boolean; finalPriceJod: number; collected: number; cycleStartedAt: string | null; periodEndsAt: string | null; createdAt: string };
-const owed = (row: Registration) => (row.isPaid ? 0 : Math.max(0, row.finalPriceJod - row.collected));
+type Registration = { id: string; customerName: string; customerPhone: string; packageName: string; status: string; playerCode: string | null; isPaid: boolean; isFrozen: boolean; finalPriceJod: number; collected: number; cycleStartedAt: string | null; periodStartsAt?: string | null; countedBy?: string; periodEndsAt: string | null; createdAt: string };
+const atZero = (row: Registration) => !row.cycleStartedAt && !row.periodStartsAt && !row.periodEndsAt;
+const owed = (row: Registration) => (row.isPaid || atZero(row) ? 0 : Math.max(0, row.finalPriceJod - row.collected));
 const cycleEnded = (row: Registration) => Boolean(row.status === 'ACTIVE' && !row.isFrozen && row.cycleStartedAt && row.periodEndsAt && day(row.periodEndsAt) <= today());
 const person = (row: Registration) => `${plain(row.customerName)}|${row.customerPhone.replace(/\D/g, '').slice(-9)}`;
 const payment = (row: Registration) => (row.isPaid ? 'paid' : row.collected > 0 ? 'part paid' : 'not paid');
@@ -89,7 +90,7 @@ async function findPlayers(context: Context, args: Args) {
     any: () => true,
     active: (row) => row.status === 'ACTIVE' && !row.isFrozen,
     frozen: (row) => row.isFrozen,
-    unpaid: (row) => row.status === 'ACTIVE' && !row.isFrozen && !row.isPaid,
+    unpaid: (row) => !atZero(row) && row.status === 'ACTIVE' && !row.isFrozen && !row.isPaid,
     paid: (row) => row.status === 'ACTIVE' && !row.isFrozen && row.isPaid,
     cycle_ended: cycleEnded,
     ending_soon: (row) => !row.isFrozen && Boolean(row.cycleStartedAt && row.periodEndsAt) && day(row.periodEndsAt) > today() && day(row.periodEndsAt) <= soon,
@@ -107,6 +108,7 @@ async function findPlayers(context: Context, args: Args) {
   const detail = (row: Registration) => [
     row.packageName, row.isFrozen ? 'FROZEN' : row.status === 'ACTIVE' ? 'active' : row.status,
     `${payment(row)} (price ${jod(row.finalPriceJod)}, paid ${jod(row.collected)})`,
+    row.countedBy === 'DAYS' ? 'counted by month' : 'counted by sessions',
     !row.cycleStartedAt ? 'not started yet' : cycleEnded(row) ? `cycle ENDED ${day(row.periodEndsAt)}, renewal due` : row.periodEndsAt ? `cycle ends ${day(row.periodEndsAt)}` : 'no end date',
   ].join(', ');
   context.links.push(PAGES.registrations);

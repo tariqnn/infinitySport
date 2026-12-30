@@ -15,7 +15,7 @@ import {
   syncTrackerPlayerProfile,
   syncTrackerUserReceipts,
   syncTrackerUserAndPlayers,
-  type TrackerPlayerSyncInput,
+  trackerPlayerFromSummary,
 } from "../../../../lib/trackerAccountSync";
 import {
   bookingCourtNameFromId,
@@ -63,7 +63,16 @@ import {
   stampReceiptCycle,
   stampSessionAdjustmentCycle,
   updateRegistrationCurrentCycle,
+  setRegistrationTrackingType,
 } from "../../../../lib/registrationLifecycle";
+import {
+  addMonths,
+  billingPeriodFromDate,
+  effectiveTrackingType,
+  isWaitingToStart,
+  parseTrackingType,
+} from "../../../../lib/registrationPeriod";
+import { moveToHistory, putBack, startMonth, type MonthResult } from "../../../../lib/registrationMonths";
 import { sendRegistrationWhatsAppBroadcast } from "../../../../lib/registrationWhatsApp";
 import crypto from "crypto";
 
@@ -84,6 +93,7 @@ type RegistrationInput = {
   sessionsLeft?: number | null;
   sessionsUsedOverride?: number | null;
   sessionsPerWeek?: number | null;
+  trackingType?: string | null;
   nextPaymentDate?: string | null;
   planLabel?: string | null;
   basePriceJod?: number;
@@ -169,17 +179,6 @@ function computeFinalPriceJod(
   if (discountType === "AMOUNT")
     return Math.max(0, base - Number(discountValue));
   return base;
-}
-
-function billingPeriodFromDate(date: Date): {
-  billingPeriodKey: string;
-  priceLockedUntil: Date;
-} {
-  const y = date.getFullYear();
-  const m = date.getMonth();
-  const billingPeriodKey = `${y}-${String(m + 1).padStart(2, "0")}`;
-  const priceLockedUntil = new Date(y, m + 1, 0, 23, 59, 59, 999);
-  return { billingPeriodKey, priceLockedUntil };
 }
 
 function hasUnknownArgument(error: unknown, argName: string): boolean {
@@ -606,7 +605,10 @@ async function getPackageDefaults(
         pkg.currentPriceJod != null
           ? clampNonNegative(pkg.currentPriceJod)
           : clampNonNegative(pricing?.basePriceJod ?? 0),
-      defaultSessionsLeft: pkg.sessionsCount > 0 ? pkg.sessionsCount : null,
+      defaultSessionsLeft:
+        parseTrackingType(pkg.trackingType) !== "DAYS" && pkg.sessionsCount > 0
+          ? pkg.sessionsCount
+          : null,
       durationMonths: pkg.durationMonths,
       packageConfig: pkg,
     };
@@ -617,12 +619,6 @@ async function getPackageDefaults(
     durationMonths: 1,
     packageConfig: null,
   };
-}
-
-function addCalendarMonths(date: Date, months: number): Date {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + normalizeDurationMonths(months, 1));
-  return next;
 }
 
 function computeCyclePeriodEnd(
@@ -637,7 +633,7 @@ function computeCyclePeriodEnd(
     end.setUTCDate(end.getUTCDate() + weeks * 7 - 1);
     return end;
   }
-  return addCalendarMonths(cycleAnchor, durationMonths);
+  return addMonths(cycleAnchor, normalizeDurationMonths(durationMonths, 1));
 }
 
 function getCycleAnchorDate(params: {
@@ -743,6 +739,8 @@ function mapRegistrationRow(row: any) {
     frozenAt: row.frozenAt ?? null,
     freezeUntilAt: row.freezeUntilAt ?? null,
     sessionsBonus: row.sessionsBonus ?? 0,
+    trackingType: row.trackingType ?? null,
+    countedBy: row.countedBy ?? effectiveTrackingType(row.trackingType, null, row.sessionsLeft),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -889,6 +887,7 @@ async function enrichRegistrationRowsWithProfile(rows: any[]) {
       ...row,
       playerCode: profile?.playerCode ?? null,
       currentCycle: profile?.currentCycle ?? 1,
+      trackingType: profile?.trackingType ?? null,
     };
   });
 }
@@ -910,6 +909,7 @@ async function serializeRegistrationRows(rows: any[]) {
       pointsBalance: summary?.pointsBalance ?? 0,
       collected: summary?.collectedJod ?? 0,
       isPaid: summary?.isPaid ?? row.isPaid,
+      countedBy: summary?.trackingType,
     });
   });
 }
@@ -979,28 +979,6 @@ async function syncRegistrationRealtimeById(
   }
 }
 
-function mapRegistrationSummaryToTrackerPlayer(
-  row: RegistrationMembershipSummary,
-): TrackerPlayerSyncInput {
-  return {
-    childKey: buildTrackerChildKey(row.studentName, row.customerAge ?? null),
-    registrationId: row.id,
-    name: row.studentName,
-    age: row.customerAge ?? null,
-    primaryPosition: null,
-    sessionsLeft: row.sessionsRemaining,
-    nextPaymentDate: row.nextPaymentDate ?? null,
-    planLabel: row.planLabel ?? row.packageName ?? null,
-    pointsBalance: row.pointsBalance,
-    isPaid: row.isPaid,
-    paymentStatus: row.paymentStatus,
-    finalPriceJod: row.finalPriceJod,
-    collectedJod: row.collectedJod,
-    remainingJod: row.remainingJod,
-    registrationStatus: row.status,
-  };
-}
-
 async function syncStandaloneTrackerPlayers(
   summaries: RegistrationMembershipSummary[],
 ) {
@@ -1022,7 +1000,7 @@ async function syncStandaloneTrackerPlayers(
   for (const row of latestByChild.values()) {
     const syncedPlayer = await syncTrackerPlayerProfile({
       firestore,
-      player: mapRegistrationSummaryToTrackerPlayer(row),
+      player: trackerPlayerFromSummary(row),
     });
     syncedPlayers.push(syncedPlayer);
   }
@@ -1089,7 +1067,7 @@ async function syncTrackerForRegistrationContact(input: {
     }
 
     const players = Array.from(latestByChild.values()).map(
-      mapRegistrationSummaryToTrackerPlayer,
+      trackerPlayerFromSummary,
     );
     if (players.length === 0) return;
 
@@ -4422,8 +4400,12 @@ async function createPackageRegistration(payload: RegistrationInput) {
     throw new Error("Invalid period start date");
   }
   const cycleAnchor = periodStartsAt;
-  const sessionsLeft =
-    payload.sessionsLeft == null
+  const ownTrackingType = parseTrackingType(payload.trackingType);
+  const byMonth =
+    effectiveTrackingType(ownTrackingType, packageDefaults.packageConfig?.trackingType, payload.sessionsLeft) === "DAYS";
+  const sessionsLeft = byMonth
+    ? null
+    : payload.sessionsLeft == null
       ? defaultSessionsLeft
       : Math.max(0, Math.round(Number(payload.sessionsLeft) || 0));
   const sessionsUsedOverride =
@@ -4482,6 +4464,10 @@ async function createPackageRegistration(payload: RegistrationInput) {
       include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
     },
   );
+  if (ownTrackingType) {
+    await ensureRegistrationProfile(prisma, { registrationId: row.id, customerName: row.customerName });
+    await setRegistrationTrackingType(prisma, row.id, ownTrackingType);
+  }
 
   await findOrCreateUserFromRegistration({
     customerEmail: row.customerEmail,
@@ -4722,6 +4708,8 @@ async function getRegistrationTotals(request: NextRequest) {
     include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
   });
 
+  const profiles = await loadRegistrationProfiles(prisma, regs.map((reg) => reg.id));
+  let waitingCount = 0;
   let paidCount = 0;
   let partialCount = 0;
   let unpaidCount = 0;
@@ -4769,12 +4757,13 @@ async function getRegistrationTotals(request: NextRequest) {
   > = {};
 
   for (const reg of regs) {
-    const finalPrice = Number(reg.finalPriceJod) || 0;
-    const basePrice = Number(reg.basePriceJod) || 0;
-    const collected = (reg.receipts || []).reduce(
-      (sum, rec) => sum + (rec.amountPaid || 0),
-      0,
-    );
+    // Totals show the current cycle. Money from finished cycles stays in the player's history and the monthly numbers.
+    const cycle = profiles.get(reg.id)?.currentCycle ?? 1;
+    const collected = reg.receipts.reduce((sum, rec) => (rec.cycleNumber === cycle ? sum + (rec.amountPaid || 0) : sum), 0);
+    // At zero: nothing is expected until the new month starts or something is paid for it.
+    const waiting = isWaitingToStart(reg) && collected === 0;
+    const finalPrice = waiting ? 0 : Number(reg.finalPriceJod) || 0;
+    const basePrice = waiting ? 0 : Number(reg.basePriceJod) || 0;
     const monthCollected = (reg.receipts || []).reduce((sum, rec) => {
       const receiptMonth =
         normalizePaymentPeriodKey(rec.paymentPeriodKey) ||
@@ -4813,7 +4802,8 @@ async function getRegistrationTotals(request: NextRequest) {
         collected,
         Boolean(reg.isPaid),
       );
-      if (paymentStatus === "PAID") paidCount += 1;
+      if (waiting) waitingCount += 1;
+      else if (paymentStatus === "PAID") paidCount += 1;
       else if (paymentStatus === "PARTIAL") partialCount += 1;
       else unpaidCount += 1;
     }
@@ -4828,7 +4818,7 @@ async function getRegistrationTotals(request: NextRequest) {
           frozenMonthByMethod[method] += rec.amountPaid || 0;
         }
       } else {
-        if (byMethod[method] != null) byMethod[method] += rec.amountPaid || 0;
+        if (rec.cycleNumber === cycle && byMethod[method] != null) byMethod[method] += rec.amountPaid || 0;
         if (receiptMonth === paymentMonth && monthByMethod[method] != null) {
           monthByMethod[method] += rec.amountPaid || 0;
         }
@@ -4853,6 +4843,7 @@ async function getRegistrationTotals(request: NextRequest) {
 
   return NextResponse.json({
     totalRegistered: activeRegistered,
+    waitingCount,
     paidCount,
     partialCount,
     unpaidCount,
@@ -5911,6 +5902,8 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     sessionsLeft?: number | null;
     sessionsUsedOverride?: number | null;
     sessionsPerWeek?: number | null;
+    /** "DAYS", "SESSIONS" or "BOTH" for this player only; null follows the package. */
+    trackingType?: string | null;
     nextPaymentDate?: string | null;
     planLabel?: string | null;
     isPaid?: boolean;
@@ -5929,6 +5922,11 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     where: { id },
   });
   if (!existing) return jsonError("Package registration not found", 404);
+  if (body.trackingType && !parseTrackingType(body.trackingType)) {
+    return jsonError("Count by month, by sessions, or both");
+  }
+  // A player at zero gets dates only when a month is started or typed in.
+  const keepWaiting = isWaitingToStart(existing) && !body.periodStartsAt;
 
   const updateData: any = {};
   if (body.packageName !== undefined) {
@@ -6173,6 +6171,7 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
   }
 
   if (
+    !keepWaiting &&
     (packageChanged || body.durationMonths !== undefined) &&
     body.periodStartsAt === undefined &&
     body.periodEndsAt === undefined
@@ -6217,6 +6216,7 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
   }
 
   if (
+    !keepWaiting &&
     body.periodEndsAt === undefined &&
     (body.sessionsLeft !== undefined ||
       body.sessionsPerWeek !== undefined ||
@@ -6263,7 +6263,7 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
         ? existing.frozenAt
         : new Date();
     } else {
-      if (existing.frozenAt) {
+      if (existing.frozenAt && !keepWaiting) {
         const now = new Date();
         const frozenMs = now.getTime() - existing.frozenAt.getTime();
         const currentEndBase =
@@ -6295,6 +6295,10 @@ async function updatePackageRegistration(id: string, request: NextRequest) {
     data: updateData,
     include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
   });
+  if (body.trackingType !== undefined) {
+    await ensureRegistrationProfile(prisma, { registrationId: id, customerName: row.customerName });
+    await setRegistrationTrackingType(prisma, id, body.trackingType);
+  }
 
   await findOrCreateUserFromRegistration({
     customerEmail: row.customerEmail ?? null,
@@ -6505,7 +6509,9 @@ async function reregisterPackage(id: string, request: NextRequest) {
   const periodEndsAt = computeCyclePeriodEnd(
     periodStartsAt,
     durationMonths,
-    body.sessionsLeft ?? existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
+    summary?.trackingType === "DAYS"
+      ? null
+      : body.sessionsLeft ?? existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
     body.sessionsPerWeek ?? existing.sessionsPerWeek ?? null,
   );
   const nextPaymentDate = body.nextPaymentDate
@@ -6518,8 +6524,10 @@ async function reregisterPackage(id: string, request: NextRequest) {
     body.basePriceJod != null
       ? clampNonNegative(Number(body.basePriceJod))
       : clampNonNegative(existing.finalPriceJod ?? packageDefaults.basePriceJod);
-  const sessionsLeft =
-    body.sessionsLeft == null
+  const byMonth = summary?.trackingType === "DAYS";
+  const sessionsLeft = byMonth
+    ? null
+    : body.sessionsLeft == null
       ? existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft
       : Math.max(0, Math.round(Number(body.sessionsLeft) || 0));
   const sessionsPerWeek =
@@ -6601,60 +6609,76 @@ async function startPackageRegistrationCycle(id: string, request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as {
     startedAt?: string | null;
   };
-  const existing = (await prisma.packageRegistration.findUnique({
-    where: { id },
-    include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
-  })) as any;
+  const existing = await prisma.packageRegistration.findUnique({ where: { id } });
   if (!existing) return jsonError("Registration not found", 404);
 
-  if (existing.cycleStartedAt) {
-    const [serialized] = await serializeRegistrationRows([existing]);
-    return NextResponse.json(serialized);
+  if (!existing.cycleStartedAt) {
+    const startsAt = new Date(body.startedAt || `${formatAmmanDateKey(new Date())}T00:00:00.000Z`);
+    if (Number.isNaN(startsAt.getTime())) return jsonError("Invalid start date");
+    const result = await startMonth(prisma, id, { startsAt, months: null });
+    if (result.outcome === "failed") return jsonError(result.reason ?? "The month could not be started", 500);
+    if (result.outcome === "skipped" && result.reason !== "Already counting") return jsonError(result.reason ?? "Not started");
+    await syncTrackerForRegistrationContact(existing);
+    await syncRegistrationRealtimeById(id, "ADMIN");
   }
 
-  const startedAt = body.startedAt ? new Date(body.startedAt) : new Date();
-  if (Number.isNaN(startedAt.getTime())) {
-    return jsonError("Invalid start date");
-  }
-
-  const packageDefaults = await getPackageDefaults(existing.packageName);
-  const durationMonths = normalizeDurationMonths(
-    existing.durationMonths,
-    packageDefaults.durationMonths,
-  );
-  const periodEndsAt = computeCyclePeriodEnd(
-    startedAt,
-    durationMonths,
-    existing.sessionsLeft ?? packageDefaults.defaultSessionsLeft,
-    existing.sessionsPerWeek,
-  );
-  const { billingPeriodKey, priceLockedUntil } = billingPeriodFromDate(startedAt);
-
-  const row = await updatePackageRegistrationCompat({
+  const row = await prisma.packageRegistration.findUniqueOrThrow({
     where: { id },
-    data: {
-      periodStartsAt: startedAt,
-      cycleStartedAt: startedAt,
-      periodEndsAt,
-      nextPaymentDate: periodEndsAt,
-      billingPeriodKey,
-      priceLockedUntil,
-      isFrozen: false,
-      frozenAt: null,
-      status: "ACTIVE",
-    },
     include: { receipts: { where: ACTIVE_RECEIPT_WHERE } },
   });
-
-  await syncTrackerForRegistrationContact({
-    customerName: row.customerName,
-    customerEmail: row.customerEmail,
-    customerPhone: row.customerPhone,
-  });
-  await syncRegistrationRealtimeById(row.id, "ADMIN");
-
   const [serialized] = await serializeRegistrationRows([row]);
   return NextResponse.json(serialized);
+}
+
+const MONTH_ACTIONS_MAX = 10;
+
+/** Start a month, move to history, or put back, for up to ten selected players in one request. */
+async function changeSelectedMonths(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as {
+    action?: string;
+    ids?: unknown;
+    startsAt?: string;
+    months?: number | null;
+    byMonth?: boolean;
+  };
+  const ids = Array.isArray(body.ids)
+    ? Array.from(new Set(body.ids.filter((id): id is string => typeof id === "string" && id !== "")))
+    : [];
+  if (!ids.length) return jsonError("Select at least one player");
+  if (ids.length > MONTH_ACTIONS_MAX) return jsonError(`Send at most ${MONTH_ACTIONS_MAX} players at a time`);
+
+  let run: (id: string) => Promise<MonthResult>;
+  if (body.action === "start") {
+    const key = body.startsAt || formatAmmanDateKey(new Date());
+    const startsAt = new Date(`${key}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || Number.isNaN(startsAt.getTime()) || startsAt.toISOString().slice(0, 10) !== key) {
+      return jsonError("Choose a valid start date");
+    }
+    const months = body.months == null ? null : Math.round(Number(body.months));
+    if (months != null && !(months >= 1 && months <= 24)) return jsonError("Choose between 1 and 24 months");
+    run = (id) => startMonth(prisma, id, { startsAt, months });
+  } else if (body.action === "to-history") {
+    run = (id) => moveToHistory(prisma, id, { byMonth: body.byMonth !== false });
+  } else if (body.action === "put-back") {
+    run = (id) => putBack(prisma, id);
+  } else {
+    return jsonError("Unknown action");
+  }
+
+  const results: MonthResult[] = [];
+  for (const id of ids) results.push(await run(id));
+
+  // Brothers and sisters share a contact, so each family is sent to the phone app once and in turn.
+  const changed = results.filter((result) => result.outcome === "done").map((result) => result.id);
+  const rows = await prisma.packageRegistration.findMany({
+    where: { id: { in: changed } },
+    select: { customerName: true, customerEmail: true, customerPhone: true },
+  });
+  const families = new Map(rows.map((row) => [`${normalizeEmail(row.customerEmail)}|${normalizeText(row.customerPhone)}`, row]));
+  for (const family of families.values()) await syncTrackerForRegistrationContact(family);
+  await Promise.all(changed.map((id) => syncRegistrationRealtimeById(id, "ADMIN")));
+
+  return NextResponse.json({ results });
 }
 
 async function recordOldRegistrationMonth(id: string, request: NextRequest) {
@@ -9322,6 +9346,10 @@ async function dispatchPost(request: NextRequest, params: Params) {
     return NextResponse.json({ ...row, warnings });
   }
 
+  if (resource === "package-registrations" && id === "months") {
+    return changeSelectedMonths(request);
+  }
+
   if (resource === "package-registrations" && id === "bulk") {
     return bulkCreatePackageRegistrations(request);
   }
@@ -9391,10 +9419,7 @@ async function dispatchPost(request: NextRequest, params: Params) {
               : String(body.description).trim() || null,
           durationMonths,
           sessionsCount: Math.round(sessionsCount),
-          trackingType:
-            String(body.trackingType || "SESSIONS")
-              .trim()
-              .toUpperCase() || "SESSIONS",
+          trackingType: parseTrackingType(body.trackingType) ?? "DAYS",
           pricingType:
             String(body.pricingType || "FIXED")
               .trim()
@@ -9863,10 +9888,7 @@ async function dispatchPatch(request: NextRequest, params: Params) {
       data.sessionsCount = Math.round(sessionsCount);
     }
     if (body.trackingType !== undefined)
-      data.trackingType =
-        String(body.trackingType || "SESSIONS")
-          .trim()
-          .toUpperCase() || "SESSIONS";
+      data.trackingType = parseTrackingType(body.trackingType) ?? "DAYS";
     if (body.pricingType !== undefined)
       data.pricingType =
         String(body.pricingType || "FIXED")

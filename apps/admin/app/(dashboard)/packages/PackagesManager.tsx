@@ -63,7 +63,7 @@ function ProgramForm({ row, nextOrder, pending, error, onSave }: { row?: Package
     onSave({
       sportType: text('sportType') || 'Other', name: text('name'), description: text('description') || null,
       descriptionBullets: bullets.length ? bullets : null, timeSlots: slots.length ? slots.map((label) => ({ label })) : null,
-      sessionsCount: parseInt(text('sessionsCount'), 10) || 0, trackingType: text('trackingType') || 'SESSIONS',
+      sessionsCount: parseInt(text('sessionsCount'), 10) || 0, trackingType: text('trackingType') || 'DAYS',
       pricingType: fixed ? 'FIXED' : 'MANUAL', currentPriceJod: fixed ? parseInt(text('currentPriceJod'), 10) || 0 : null,
       isActive: data.get('isActive') === 'on', showOnWebsite: data.get('showOnWebsite') === 'on', sortOrder: row?.sortOrder ?? nextOrder,
     });
@@ -80,8 +80,8 @@ function ProgramForm({ row, nextOrder, pending, error, onSave }: { row?: Package
       <Field label="Short description"><textarea name="description" dir="auto" defaultValue={row?.description ?? ''} rows={3} className="surface-input" /></Field>
       <Field label="Key details" hint="One on each line, such as age group or sibling discount."><textarea name="descriptionBullets" dir="auto" defaultValue={row?.descriptionBullets?.join('\n') ?? ''} rows={4} className="surface-input" /></Field>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Number of sessions" hint="0 if it is not counted by session."><input name="sessionsCount" type="number" min={0} defaultValue={row?.sessionsCount ?? 0} className="surface-input" /></Field>
-        <Field label="Attendance counted by" hint="Used in the staff portal."><select name="trackingType" defaultValue={row?.trackingType ?? 'SESSIONS'} className="surface-input"><option value="SESSIONS">Sessions</option><option value="DAYS">Days</option><option value="BOTH">Sessions and days</option></select></Field>
+        <Field label="Number of sessions" hint="Leave 0 for a monthly program."><input name="sessionsCount" type="number" min={0} defaultValue={row?.sessionsCount ?? 0} className="surface-input" /></Field>
+        <Field label="Counted by" hint="Used in the staff portal and the phone app."><select name="trackingType" defaultValue={row?.trackingType ?? 'DAYS'} className="surface-input"><option value="DAYS">Month</option><option value="SESSIONS">Sessions</option><option value="BOTH">Month and sessions</option></select></Field>
       </div>
       <Switch name="showOnWebsite" label="Show on the website" on={row?.showOnWebsite !== false} />
       <Switch name="isActive" label="Open for registration" hint="Turn off when the program is full or finished." on={row?.isActive !== false} />

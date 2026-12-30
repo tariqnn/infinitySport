@@ -1,14 +1,14 @@
 import type { Language } from '../../lib/language';
 import { sentences, spokenText } from '../../lib/spokenText';
+import { TurnDetector } from '../../lib/turnDetector';
 
 /** Microphone and loudspeaker of the assistant. Recordings are sent once to be written out, and kept nowhere. */
 export class VoiceProblem extends Error {
   constructor(readonly kind: 'microphone' | 'offline' | 'signin') { super(kind); }
 }
 
-const END_SILENCE_MS = 800;
 const GIVE_UP_MS = 45_000;
-const LONGEST_MS = 60_000;
+const LONGEST_MS = 40_000;
 const loudness = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
 
 /** A long first sentence is cut at its first comma, so the talking starts while the rest is still being made. */
@@ -23,6 +23,7 @@ export class VoiceTalk {
   private source: AudioBufferSourceNode | null = null;
   private turn = 0;
   private stopListening: (() => void) | null = null;
+  private endTurn: (() => void) | null = null;
   private finishSound: (() => void) | null = null;
   private ready = new Map<string, AudioBuffer>();
   playing = false;
@@ -70,7 +71,10 @@ export class VoiceTalk {
     const input = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
-    input.connect(analyser);
+    // Only the part of the sound where voices are is measured: not the thud of a ball or the hum of a fan. The recording itself stays complete.
+    const low = context.createBiquadFilter(); low.type = 'highpass'; low.frequency.value = 200;
+    const high = context.createBiquadFilter(); high.type = 'lowpass'; high.frequency.value = 3400;
+    input.connect(low).connect(high).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
     const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((item) => MediaRecorder.isTypeSupported(item));
     const record = () => {
@@ -83,11 +87,12 @@ export class VoiceTalk {
     this.interrupted = false;
     return new Promise((resolve) => {
       let current = record();
-      let floor = 0.004; let echo = 0.01; let loud = 0; let spoke = false; let quiet = 0; let answering = false;
+      const turn = new TurnDetector();
+      let echo = 0.01; let loud = 0; let answering = false;
       let started = Date.now(); let last = started;
       const again = () => { current.recorder.stop(); current = record(); };
       const finish = (keep: boolean) => {
-        clearInterval(timer); input.disconnect(); this.stopListening = null; this.heardLevel = 0;
+        clearInterval(timer); input.disconnect(); this.stopListening = null; this.endTurn = null; this.heardLevel = 0;
         const { recorder, parts } = current;
         recorder.onstop = () => resolve(keep && parts.length ? new Blob(parts, { type: (recorder.mimeType || 'audio/webm').split(';')[0] }) : null);
         if (recorder.state === 'inactive') resolve(null); else recorder.stop();
@@ -95,32 +100,36 @@ export class VoiceTalk {
       const timer = setInterval(() => {
         const now = Date.now(); const passed = Math.min(now - last, 200); last = now;
         if (!stream.active) { finish(false); return; }
-        if (this.micOff) { started = now; loud = 0; spoke = false; return; }
+        if (this.micOff) { started = now; loud = 0; turn.reset(); return; }
         analyser.getFloatTimeDomainData(samples);
         const level = loudness(samples);
         if (this.saying) {
           answering = true; started = now;
           // The loudspeaker leaks a little into the microphone, so interrupting takes a clearly louder voice for a moment.
           const learning = this.playing && now - this.startedPlaying < 500;
-          const bar = this.playing ? Math.max(0.03, echo * 3) : Math.max(0.015, floor * 4);
+          const bar = this.playing ? Math.max(0.03, echo * 3) : Math.max(0.015, turn.floor * 3);
           if (learning) echo = Math.max(echo, level); else if (level < bar) echo = echo * 0.98 + level * 0.02;
           // The short pauses inside "no no, wait" must not start the count again.
           loud = !learning && level > bar ? loud + passed : Math.max(0, loud - passed * 0.35);
-          if (loud >= 280) { this.quiet(); this.interrupted = true; spoke = true; quiet = 0; }
+          if (loud >= 280) { this.quiet(); this.interrupted = true; turn.begin(level); }
           else if (!loud && now - current.since > 1200) again();
           return;
         }
-        if (answering) { answering = false; if (!spoke) { again(); started = now; loud = 0; quiet = 0; return; } }
-        this.heardLevel = Math.min(1, level * 9);
-        const voice = level > Math.max(0.01, floor * (spoke ? 2.2 : 3));
-        if (voice) { loud += passed; quiet = 0; if (loud > 160) spoke = true; }
-        else { quiet += passed; if (!spoke) loud = Math.max(0, loud - passed); floor = floor * 0.95 + Math.min(level, 0.03) * 0.05; }
-        if (spoke && quiet >= END_SILENCE_MS) finish(true);
-        else if (now - started > (spoke ? LONGEST_MS : GIVE_UP_MS)) finish(spoke);
+        if (answering) { answering = false; if (!turn.spoke) { again(); started = now; loud = 0; turn.reset(); return; } }
+        const done = turn.hear(level, passed);
+        this.heardLevel = Math.min(1, Math.max(0, level - turn.floor) * 9);
+        if (done) finish(true);
+        else if (now - started > (turn.spoke ? LONGEST_MS : GIVE_UP_MS)) finish(turn.spoke);
+        // Waiting in a noisy room: only the last seconds before the first word are kept.
+        else if (turn.calm && now - current.since > 4000) again();
       }, 40);
       this.stopListening = () => finish(false);
+      this.endTurn = () => finish(true);
     });
   }
+
+  /** "I am done", for rooms so loud that nothing else can tell. */
+  doneSpeaking() { if (!this.saying && !this.micOff) this.endTurn?.(); }
 
   /** The words, and the language they were spoken in. `language` is only the one used so far. */
   async understand(recording: Blob, language: Language): Promise<{ text: string; language: Language }> {

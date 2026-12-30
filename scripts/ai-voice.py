@@ -4,7 +4,7 @@ Reads one JSON job per line on stdin and writes one JSON answer per line on stdo
 Sound is handled in memory only: nothing is saved, logged or sent anywhere else.
 Setup: python -m venv ~/.infinity/voice/env, then pip install supertonic faster-whisper soundfile
 """
-import base64, io, json, math, os, queue, sys, threading
+import base64, io, json, math, os, queue, re, sys, threading
 
 # The graphics card libraries come with PyTorch when that is installed.
 _cuda = os.path.join(sys.base_prefix, "Lib", "site-packages", "torch", "lib")
@@ -20,6 +20,7 @@ HINT = {
     "ar": "حكي أردني عادي في أكاديمية رياضية: شو، مين، لسا، هسا، بدك، بكرا، حجز، ملعب البادل، كرة سلة، اشتراك، فاتورة، دينار، آه، أكّده، لا، الغيه.",
     "en": "Infinity Sports academy in Amman: booking, padel court, basketball, volleyball, registration, invoice, dinars.",
 }
+BEAM = 3
 lock = threading.Lock()
 
 
@@ -75,8 +76,23 @@ def understand(ears, job):
     return {"text": best[1], "language": best[2]} if best else {"text": "", "language": job.get("language") or "ar"}
 
 
+def plain(text):
+    return re.findall(r"\w+", re.sub("[أإآ]", "ا", text.lower()))
+
+
+def echoes_hint(text, language):
+    # In a loud crowd the model sometimes writes the hint words themselves, one after the other, instead of what was said.
+    words, hint = plain(text), set(plain(HINT[language]))
+    return len(words) > 3 and (len(set(words)) < len(words) * 0.6 or len(re.findall("[،,]", text)) > 1 and sum(word in hint for word in words) >= len(words) * 0.8)
+
+
 def write_out(ears, sound, language):
-    parts, _ = ears.transcribe(sound, language=language, beam_size=3, initial_prompt=HINT[language], vad_filter=True, without_timestamps=True, condition_on_previous_text=False)
+    text, fit = transcribe(ears, sound, language, HINT[language])
+    return transcribe(ears, sound, language, None) if echoes_hint(text, language) else (text, fit)
+
+
+def transcribe(ears, sound, language, hint):
+    parts, _ = ears.transcribe(sound, language=language, beam_size=BEAM, initial_prompt=hint, vad_filter=True, without_timestamps=True, condition_on_previous_text=False)
     parts = [part for part in parts if part.no_speech_prob < 0.7]
     text = " ".join(part.text.strip() for part in parts).strip()
     if not text or (text in HINT[language] and len(text) > 25):

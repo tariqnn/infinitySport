@@ -37,6 +37,7 @@ const PAGES: Record<string, AssistantLink> = {
   classes: { href: '/classes', label: 'Classes / الحصص' },
   inventory: { href: '/inventory', label: 'Inventory / المخزون' },
   shop: { href: '/shop', label: 'Shop / المتجر' },
+  family_requests: { href: '/family-requests', label: 'Family Requests / طلبات الأهل' },
   guests: { href: '/guests', label: 'Guest Accounts / حسابات الضيوف' },
   competitions: { href: '/competitions', label: 'Competitions / البطولات' },
   teams: { href: '/teams', label: 'Teams / الفرق' },

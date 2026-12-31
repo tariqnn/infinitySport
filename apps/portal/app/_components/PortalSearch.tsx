@@ -8,7 +8,7 @@ import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 const PAGES = [
   ['Dashboard', '/', 'home'], ['Coaches', '/coaches', ''], ['Bookings', '/bookings', 'courts reservations calendar'], ['Registrations', '/registrations', 'players packages videos'],
   ['Summer Camp', '/summer-camp-registrations', ''], ['Teams', '/teams', 'squad players coach'], ['3x3 Teams', '/event-teams', 'events'], ['Competitions', '/competitions', 'events'], ['Guest Accounts', '/guests', 'points'],
-  ['Classes', '/classes', ''], ['Shop', '/shop', 'rewards'], ['Inventory', '/inventory', 'stock equipment'], ['Financials', '/financials', 'invoices cash budget money'],
+  ['Classes', '/classes', ''], ['Shop', '/shop', 'rewards'], ['Family Requests', '/family-requests', 'renewals renew rewards points hand over absent'], ['Inventory', '/inventory', 'stock equipment'], ['Financials', '/financials', 'invoices cash budget money'],
   ['Salaries', '/salaries', 'payroll'], ['Members', '/members', ''], ['Staff Tasks', '/staff', ''], ['Users & Access', '/users', 'logins passwords'],
 ] as const;
 type Row = { id: string; customerName: string; packageName: string; status: string };

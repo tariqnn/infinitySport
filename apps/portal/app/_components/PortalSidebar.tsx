@@ -19,6 +19,7 @@ import {
   SunIcon,
   KeyIcon,
   BellAlertIcon,
+  InboxArrowDownIcon,
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
 } from "@heroicons/react/24/outline";
@@ -59,6 +60,7 @@ const NAV_SECTIONS = [
     label: "Management",
     items: [
       { label: "Members", href: "/members", icon: UserGroupIcon },
+      { label: "Family Requests", href: "/family-requests", icon: InboxArrowDownIcon },
       { label: "Notifications", href: "/notifications", icon: BellAlertIcon },
       { label: "Staff Tasks", href: "/staff", icon: ClipboardDocumentListIcon },
       { label: "Users & Access", href: "/users", icon: KeyIcon },

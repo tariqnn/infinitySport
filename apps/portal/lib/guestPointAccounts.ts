@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { PrismaClient } from "@prisma/client";
+import { loadSpentByEmail } from "./pointRedemptions";
 import {
   ensureBookingRewardPointsInfrastructure,
   loadBookingRewardPointsByEmail,
@@ -104,12 +105,16 @@ export async function loadGuestManualPointsByEmail(
     normalizedEmails,
   )) as Array<{ customerEmail: string; pointsTotal: number | string }>;
 
-  return new Map(
+  const points = new Map(
     rows.map((row) => [
       normalizeEmail(row.customerEmail),
       Math.round(Number(row.pointsTotal || 0)),
     ]),
   );
+  for (const [email, spent] of await loadSpentByEmail(prisma, normalizedEmails)) {
+    points.set(email, (points.get(email) ?? 0) - spent);
+  }
+  return points;
 }
 
 export async function loadGuestTotalPointsByEmail(

@@ -14,6 +14,8 @@ export async function middleware(request: NextRequest) {
 
   // The AI helper proves itself with its own key in the route handler.
   if (pathname === "/api/ai-bridge") return NextResponse.next();
+  // Families in the phone app prove themselves with their app sign-in in the route handler.
+  if (pathname === "/api/family") return NextResponse.next();
 
   const token = request.cookies.get(PORTAL_SESSION_COOKIE)?.value;
   if (await verifyPortalSession(token)) return NextResponse.next();

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { PrismaClient } from '@prisma/client';
+import { loadSpentByRegistrationId } from './pointRedemptions';
 
 type PrismaPointSource = Pick<PrismaClient, '$executeRawUnsafe' | '$queryRawUnsafe'>;
 
@@ -49,6 +50,7 @@ export async function ensureRegistrationPointsInfrastructure(prisma: PrismaPoint
   pointsInfraState.__portalRegistrationPointsVersion = REGISTRATION_POINTS_VERSION;
 }
 
+/** Earned minus spent. It can be below zero when a player spent points of another package, so add up first. */
 export async function loadPointsByRegistrationId(
   prisma: PrismaPointSource,
   registrationIds: string[],
@@ -68,9 +70,13 @@ export async function loadPointsByRegistrationId(
     registrationIds,
   )) as Array<{ registrationId: string; pointsTotal: number | string }>;
 
-  return new Map(
+  const points = new Map(
     rows.map((row) => [row.registrationId, Math.max(0, Math.round(Number(row.pointsTotal || 0)))]),
   );
+  for (const [id, spent] of await loadSpentByRegistrationId(prisma, registrationIds)) {
+    points.set(id, (points.get(id) ?? 0) - spent);
+  }
+  return points;
 }
 
 export async function addRegistrationPointAdjustment(

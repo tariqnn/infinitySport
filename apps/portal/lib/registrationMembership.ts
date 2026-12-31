@@ -83,7 +83,7 @@ export type RegistrationMembershipSummary = {
   updatedAt: string;
 };
 
-function buildMembershipChildKey(name: string, age?: number | null): string {
+export function buildMembershipChildKey(name: string, age?: number | null): string {
   return `${String(name || "").trim().toLowerCase()}|${age ?? ""}`;
 }
 
@@ -153,6 +153,21 @@ function computeDisplayStatus(
   return "ACTIVE";
 }
 
+/** The other packages of the same children, so points show in full even when only one package was loaded. */
+async function loadOtherRegistrations(prisma: PrismaMembershipSource, rows: RegistrationLike[]) {
+  const known = new Set(rows.map((row) => row.id));
+  return (await prisma.$queryRawUnsafe(
+    `SELECT DISTINCT other."id", mine."customerName", mine."customerAge"
+     FROM "PackageRegistration" mine JOIN "PackageRegistration" other
+       ON LOWER(TRIM(other."customerName")) = LOWER(TRIM(mine."customerName"))
+      AND other."customerAge" IS NOT DISTINCT FROM mine."customerAge"
+      AND ((TRIM(COALESCE(mine."customerPhone", '')) <> '' AND other."customerPhone" = mine."customerPhone")
+        OR (TRIM(COALESCE(mine."customerEmail", '')) <> '' AND LOWER(other."customerEmail") = LOWER(mine."customerEmail")))
+     WHERE mine."id" = ANY($1::text[])`,
+    rows.map((row) => row.id),
+  ) as Array<{ id: string; customerName: string; customerAge: number | null }>).filter((row) => !known.has(row.id));
+}
+
 export async function buildRegistrationMembershipSummaries(
   prisma: PrismaMembershipSource,
   rows: RegistrationLike[],
@@ -163,6 +178,7 @@ export async function buildRegistrationMembershipSummaries(
     new Set(rows.map((row) => String(row.packageName || "").trim()).filter(Boolean)),
   );
   const registrationIds = rows.map((row) => row.id);
+  const others = await loadOtherRegistrations(prisma, rows).catch(() => []);
 
   const [packages, classSessionCounts, pointsByRegistrationId, currentCycleCollectedByRegistrationId, bookingRewardPointsByEmail, guestManualPointsByEmail, profiles] = await Promise.all([
     prisma.package
@@ -194,7 +210,7 @@ export async function buildRegistrationMembershipSummaries(
     ).catch(
       () => [] as Array<{ packageName: string; _count: { _all: number } }>,
     ),
-    loadPointsByRegistrationId(prisma, registrationIds).catch(
+    loadPointsByRegistrationId(prisma, [...registrationIds, ...others.map((row) => row.id)]).catch(
       () => new Map<string, number>(),
     ),
     loadCurrentCycleReceiptTotals(prisma, registrationIds).catch(
@@ -228,14 +244,11 @@ export async function buildRegistrationMembershipSummaries(
     ]),
   );
   const childPoints = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of [...rows, ...others]) {
     const childKey = buildMembershipChildKey(row.customerName, row.customerAge ?? null);
     childPoints.set(
       childKey,
-      Math.max(
-        0,
-        (childPoints.get(childKey) ?? 0) + (pointsByRegistrationId.get(row.id) ?? 0),
-      ),
+      (childPoints.get(childKey) ?? 0) + (pointsByRegistrationId.get(row.id) ?? 0),
     );
   }
 

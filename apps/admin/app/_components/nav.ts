@@ -1,5 +1,5 @@
 import {
-  Building2, CalendarCheck2, CalendarDays, CalendarOff, Dumbbell, ExternalLink, Gift, Home, KeyRound, Megaphone, MonitorPlay, Phone, Users,
+  Building2, CalendarCheck2, CalendarDays, CalendarOff, Dumbbell, ExternalLink, Gift, Home, KeyRound, Megaphone, Images, MonitorPlay, Phone, Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -18,6 +18,7 @@ export const NAV: { label?: string; items: NavItem[] }[] = [
     label: 'Website',
     items: [
       { href: '/hero', label: 'Main banner', hint: 'First text and video visitors see', icon: MonitorPlay },
+      { href: '/home-media', label: 'Home photos & videos', hint: 'The row of photos on the home page', icon: Images },
       { href: '/packages', label: 'Programs & prices', hint: 'Sports, schedules and prices', icon: Dumbbell, add: 'Add a program' },
       { href: '/coaches', label: 'Coaches', hint: 'Photos and profiles', icon: Users, add: 'Add a coach' },
       { href: '/events', label: 'Events', hint: 'Event pages and team entries', icon: CalendarDays, add: 'Add an event' },

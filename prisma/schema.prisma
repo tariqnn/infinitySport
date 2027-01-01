@@ -951,3 +951,10 @@ enum UserRole {
   MEMBER
   BOOKING
 }
+
+/// Small pieces of website content kept by name, such as the home page photos.
+model SiteContent {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now())
+}

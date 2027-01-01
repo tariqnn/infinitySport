@@ -4,14 +4,14 @@ import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRightIcon, PlayIcon } from "@heroicons/react/24/solid";
-import type { LandingContent } from "@infinity/types";
+import { DEFAULT_HOME_MEDIA, type LandingContent } from "@infinity/types";
 import { AnimatedText } from "./AnimatedText";
 import { HeroBackground } from "./HeroBackground";
 import { Photo } from "./Photo";
 import { ScrollAnimation } from "./ScrollAnimation";
 import { useLanguage } from "./LanguageProvider";
 import { tr } from "../../lib/translations";
-import { BookingForm } from "../booking/BookingForm";
+import { MediaStrip, NewsSection } from "./HomeMedia";
 
 interface HomeContentProps {
   content: LandingContent;
@@ -20,6 +20,9 @@ interface HomeContentProps {
 const HERO_VIDEO_FALLBACK_PATH = "/main-video.mp4"; // Fallback video path (MP4 for browser compatibility)
 
 // Coach data structure
+/** Times and prices change often, so the home page leaves them to the programs and booking pages. */
+const HAS_TIME_OR_PRICE = /\d\s*(?:am|pm|jod|jd|د\.أ|دينار)|\d{1,2}:\d{2}/i;
+
 export function HomeContent({ content }: HomeContentProps) {
   const { language } = useLanguage();
   const hero = content.hero;
@@ -52,6 +55,7 @@ export function HomeContent({ content }: HomeContentProps) {
   const featuredEventImage = upcomingEvents[0]?.imageUrl || '/events.jpeg';
   const valueProps = content.highlights;
   const announcements = content.announcements?.filter((announcement) => announcement.isActive !== false) ?? [];
+  const volleyballPartner = content.volleyballPartner?.trim();
   const footer = content.footer;
 
   const [contactForm, setContactForm] = useState({ name: "", email: "", message: "" });
@@ -147,18 +151,14 @@ export function HomeContent({ content }: HomeContentProps) {
                   {announcements.slice(0, 2).map((announcement) => (
                     <Link
                       key={announcement.id}
-                      href={announcement.link || "/contact"}
+                      href={`/news/${encodeURIComponent(announcement.id)}`}
                       className="inline-flex w-full items-center justify-between rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-xs text-white backdrop-blur-sm transition hover:border-white/40 sm:min-w-[220px] sm:flex-1 sm:text-sm"
                     >
                       <div className="max-w-xs flex-1 pr-2">
                         <p className="font-semibold truncate">{announcement.title}</p>
                         <p className="text-white/80 text-[10px] sm:text-xs line-clamp-1">{announcement.message}</p>
                       </div>
-                      {announcement.isPinned ? (
-                        <span className="flex-shrink-0 rounded-full bg-[#61FF45]/20 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.2em] text-[#61FF45] sm:px-3 sm:text-[10px]">
-                          {tr(language, 'home_pinned')}
-                        </span>
-                      ) : null}
+                      <ArrowRightIcon className="h-4 w-4 flex-shrink-0 rtl:rotate-180" />
                     </Link>
                   ))}
                 </div>
@@ -169,6 +169,9 @@ export function HomeContent({ content }: HomeContentProps) {
           </div>
         </div>
       </section>
+
+      <NewsSection items={announcements.slice(0, 6)} />
+      <MediaStrip items={content.homeMedia ?? DEFAULT_HOME_MEDIA} />
 
       {/* Who We Are Section */}
       <section id="who-we-are" className="bg-white py-12 sm:py-16 md:py-20 lg:py-24">
@@ -255,13 +258,12 @@ export function HomeContent({ content }: HomeContentProps) {
               <div className="flex flex-col gap-3 sm:gap-4 text-center cursor-pointer group">
                 <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr(language, 'home_packages')}</p>
                 <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl group-hover:text-brand-green-primary transition-colors">{tr(language, 'home_volleyball')}</h2>
-                <p className="text-base font-semibold text-brand-green-primary">Powered by Spikers Academy</p>
+                {volleyballPartner ? <p className="text-base font-semibold text-brand-green-primary">{tr(language, 'home_powered_by')} {volleyballPartner}</p> : null}
                 <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
                   {tr(language, 'home_volleyball_desc')}
                 </p>
-                <p className="text-sm text-gray-500">Sun, Tue, Sat 7–9 PM</p>
                 <div className="mt-6 flex items-center justify-center gap-2 text-brand-green-primary font-semibold group-hover:gap-4 transition-all">
-                  <span>View Details</span>
+                  <span>{tr(language, 'home_details')}</span>
                   <ArrowRightIcon className="w-5 h-5" />
                 </div>
               </div>
@@ -296,13 +298,7 @@ export function HomeContent({ content }: HomeContentProps) {
                     ) : null}
                   </div>
                   <h3 className="mt-3 text-xl font-black text-brand-black">{program.title}</h3>
-                  <p className="mt-2 text-sm text-gray-600 line-clamp-3 leading-relaxed">{program.description}</p>
-                  {program.schedule && (
-                    <p className="mt-2 text-xs font-semibold text-brand-blue-primary">{program.schedule}</p>
-                  )}
-                  {program.priceLabel && (
-                    <p className="mt-1 text-sm font-bold text-brand-green-primary">{program.priceLabel}</p>
-                  )}
+                  {HAS_TIME_OR_PRICE.test(program.description ?? "") ? null : <p className="mt-2 text-sm text-gray-600 line-clamp-3 leading-relaxed">{program.description}</p>}
                   <Link
                     href={program.link || "/sports"}
                     className="group/link mt-4 inline-flex items-center gap-2 text-sm font-bold text-brand-blue-primary transition-colors duration-300 hover:text-brand-green-primary"
@@ -319,23 +315,19 @@ export function HomeContent({ content }: HomeContentProps) {
 
       {/* (removed) Membership / Limited-time offers section */}
 
-      {/* Booking Section – full form with court, date, duration (1h / 1.5h / 2h), time */}
-      <section id="booking" className="bg-gray-50 py-12 sm:py-16 md:py-20 lg:py-24">
+      {/* Times and prices are on the booking page. */}
+      <section id="booking" className="bg-gray-50 py-12 sm:py-16 md:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <ScrollAnimation direction="up">
-            <div className="flex flex-col gap-3 sm:gap-4 text-center mb-12">
-              <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">Reservations</p>
+            <div className="flex flex-col items-center gap-4 text-center">
               <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_book_session')}</h2>
-              <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
-                Reserve your court, training session, or facility space today.
-              </p>
+              <p className="max-w-2xl text-base text-gray-600 leading-relaxed sm:text-lg">{tr(language, 'home_booking_lead')}</p>
+              <Link href="/booking" className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[#003DA5] px-10 text-base font-black text-white hover:bg-[#002f80] sm:w-auto">
+                {tr(language, 'home_book_court')}
+                <ArrowRightIcon className="h-5 w-5 rtl:rotate-180" />
+              </Link>
             </div>
           </ScrollAnimation>
-          <div className="max-w-3xl mx-auto">
-            <div className="rounded-2xl border-2 border-brand-lightBlue/20 bg-white p-8 shadow-[0_8px_32px_rgba(0,0,0,0.08)] sm:p-12">
-              <BookingForm />
-            </div>
-          </div>
         </div>
       </section>
 

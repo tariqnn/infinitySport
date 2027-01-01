@@ -137,7 +137,30 @@ function toEventContentType(value: unknown): 'GALLERY' | 'VIDEO' | 'LIVE' {
   return value === 'LIVE' ? 'LIVE' : value === 'VIDEO' ? 'VIDEO' : 'GALLERY';
 }
 
+/** Same as the migration, so the first save works before it has run. */
+async function readyHomePage() {
+  await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "SiteContent" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+}
+
+/** Only files from the website itself or a secure address. */
+function toHomeMedia(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 40).flatMap((entry) => {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const url = toTrimmedString(row.url);
+    if (!url || !(url.startsWith('https://') || /^\/[\w-]/.test(url))) return [];
+    const title = toTrimmedString(row.title)?.slice(0, 120);
+    return [{ url, ...(title ? { title, showTitle: toBoolean(row.showTitle) } : {}) }];
+  });
+}
+
 async function handleGet(resource: string, id: string | null, request: NextRequest) {
+  if (resource === 'home-page') {
+    await readyHomePage();
+    const rows = await prisma.$queryRaw<{ value: unknown }[]>`SELECT "value" FROM "SiteContent" WHERE "key" = 'home'`;
+    return NextResponse.json(rows[0]?.value ?? {});
+  }
+
   if (resource === 'hero') {
     const hero = await prisma.heroSection.findFirst({ orderBy: { updatedAt: 'desc' } });
     return NextResponse.json(hero);
@@ -475,6 +498,13 @@ async function handlePost(resource: string, body: JsonBody) {
 }
 
 async function handlePatch(resource: string, id: string | null, body: JsonBody) {
+  if (resource === 'home-page') {
+    const value = JSON.stringify({ media: toHomeMedia(body.media), volleyballPartner: toStringOrEmpty(body.volleyballPartner).slice(0, 60) });
+    await readyHomePage();
+    await prisma.$executeRaw`INSERT INTO "SiteContent" ("key", "value", "updatedAt") VALUES ('home', ${value}::jsonb, NOW()) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = NOW()`;
+    return NextResponse.json(JSON.parse(value));
+  }
+
   if (resource === 'hero') {
     const existing = await prisma.heroSection.findFirst({ orderBy: { updatedAt: 'desc' } });
     const data: JsonBody = {};

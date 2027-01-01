@@ -146,6 +146,18 @@ class ApiClient {
     });
   }
 
+  // Home page photos, videos and the volleyball partner
+  async getHomePage() {
+    return this.request('/api/admin/home-page');
+  }
+
+  async updateHomePage(data: any) {
+    return this.request('/api/admin/home-page', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  }
+
   // Programs
   async getPrograms() {
     return this.request('/api/admin/programs');

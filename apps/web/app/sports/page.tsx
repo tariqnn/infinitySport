@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { fetchPackages } from '../../lib/apiClient';
+import { fetchPackages, fetchVolleyballPartner } from '../../lib/apiClient';
 
 export const metadata = {
   title: 'Sports & Programs',
@@ -19,7 +19,7 @@ const SPORT_META: Record<string, {
   iconSvg: React.ReactNode;
 }> = {
   VOLLEYBALL: {
-    tagline: 'Powered by Spikers Academy',
+    tagline: '',
     accent: '#141AFF',
     accentSecondary: '#6BA5E8',
     iconSvg: (
@@ -117,7 +117,7 @@ function getTimeSlots(program: PackageItem): string[] {
 }
 
 export default async function SportsPage() {
-  const programsData = await fetchPackages();
+  const [programsData, partner] = await Promise.all([fetchPackages(), fetchVolleyballPartner()]);
 
   const groups = new Map<string, PackageItem[]>();
   for (const program of programsData) {
@@ -257,8 +257,8 @@ export default async function SportsPage() {
                         <h2 className="text-4xl font-black uppercase tracking-wide text-white sm:text-5xl">
                           {displaySport(sport)}
                         </h2>
-                        {meta.tagline && (
-                          <p className="mt-2 text-sm font-medium tracking-wide text-white/40">{meta.tagline}</p>
+                        {(meta.tagline || (sport === 'VOLLEYBALL' && partner)) && (
+                          <p className="mt-2 text-sm font-medium tracking-wide text-white/70">{meta.tagline || `Powered by ${partner}`}</p>
                         )}
                       </div>
 

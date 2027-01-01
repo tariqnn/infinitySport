@@ -25,7 +25,6 @@ const SPORT_AR: Record<string, string> = { all: "الكل", basketball: "كرة 
 function academyBySport(sport: string): string | null {
   const normalized = sport.trim().toLowerCase();
   if (normalized === "basketball") return "Infinity Sports Basketball Academy";
-  if (normalized === "volleyball") return "Powered by Spikers Academy";
   return null;
 }
 

@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type {
   LandingAnnouncement,
+  HomeMediaItem,
   LandingContent,
   LandingEvent,
   LandingFacilityHighlight,
@@ -216,7 +217,7 @@ export type PackageResponse = {
 
 const FALLBACK_PACKAGES: PackageResponse[] = [];
 
-type CacheKey = 'packages' | 'coaches' | 'landingContent';
+type CacheKey = 'packages' | 'coaches' | 'landingContent' | 'homePage';
 type CacheStore = {
   fresh: Partial<Record<CacheKey, { value: unknown; expiresAt: number }>>;
   stale: Partial<Record<CacheKey, { value: unknown; expiresAt: number }>>;
@@ -700,6 +701,31 @@ function mapFacilityToLanding(f: FacilityResponse): LandingFacilityHighlight {
   };
 }
 
+/** Chosen on the admin's "Home photos & videos" page. Read on its own: before the first save there is no table, and the rest of the page must not fail with it. */
+async function fetchHomePage(): Promise<Pick<LandingContent, 'homeMedia' | 'volleyballPartner'>> {
+  const fresh = getFreshCache<Pick<LandingContent, 'homeMedia' | 'volleyballPartner'>>('homePage');
+  if (fresh) return fresh;
+  try {
+    const rows = await getNeonSql()`SELECT "value" FROM "SiteContent" WHERE "key" = 'home'`;
+    const value = (rows[0]?.value ?? {}) as { media?: unknown; volleyballPartner?: unknown };
+    const result = {
+      homeMedia: Array.isArray(value.media)
+        ? (value.media as HomeMediaItem[]).filter((item) => typeof item?.url === 'string' && item.url)
+        : undefined,
+      volleyballPartner: typeof value.volleyballPartner === 'string' ? value.volleyballPartner : undefined,
+    };
+    writeCache('homePage', result);
+    return result;
+  } catch {
+    return getStaleCache<Pick<LandingContent, 'homeMedia' | 'volleyballPartner'>>('homePage') ?? {};
+  }
+}
+
+/** The name beside volleyball, or nothing. */
+export async function fetchVolleyballPartner(): Promise<string> {
+  return canUseDb() ? (await fetchHomePage()).volleyballPartner?.trim() ?? '' : '';
+}
+
 async function _fetchLandingContent(): Promise<LandingContent> {
   const fresh = getFreshCache<LandingContent>('landingContent');
   if (fresh) return fresh;
@@ -711,6 +737,7 @@ async function _fetchLandingContent(): Promise<LandingContent> {
   try {
     const fallback = getLandingFallback();
     const sql = getNeonSql();
+    const homePage = fetchHomePage();
 
     // Single HTTP request to Neon — no native binaries, no pg module needed
     const rows = await sql`
@@ -789,6 +816,7 @@ async function _fetchLandingContent(): Promise<LandingContent> {
     const annData = Array.isArray(data.announcements) ? data.announcements as Record<string, unknown>[] : [];
     const announcements = annData.map((row): LandingAnnouncement => ({
       id: row.id as string, title: row.title as string, message: row.body as string, isPinned: row.isPinned as boolean,
+      imageUrl: (row.imageUrl as string) || undefined,
     }));
 
     // Map facilities
@@ -819,6 +847,7 @@ async function _fetchLandingContent(): Promise<LandingContent> {
       announcements,
       facilityHighlights,
       footer: footer || fallback.footer,
+      ...(await homePage),
       updatedAt: new Date().toISOString(),
       updatedBy: 'System',
     };

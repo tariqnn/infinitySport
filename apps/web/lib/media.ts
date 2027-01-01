@@ -13,6 +13,11 @@ export function videoSources(url: string, phone: boolean): string[] {
   return [url.replace(`${UPLOADS}video/upload/`, small).replace(/\.\w+$/, '.mp4'), url];
 }
 
+export const isVideo = (url: string) => /\.(mp4|webm|ogg|mov|m4v)(?:[?#]|$)/i.test(url) || uploaded(url, 'video');
+
+/** The first moment of an uploaded video, as a picture. */
+export const videoStill = (url: string) => uploaded(url, 'video') ? url.replace(`${UPLOADS}video/upload/`, `${UPLOADS}video/upload/so_0,c_limit,w_900,q_auto/`).replace(/\.\w+$/, '.jpg') : undefined;
+
 /** The picture shown until the video plays: the one chosen in the admin, or the first moment of the video. */
 export function heroPicture(image: string | undefined, video: string): string {
   const chosen = image?.trim();

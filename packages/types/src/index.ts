@@ -222,6 +222,7 @@ export const landingAnnouncementSchema = z.object({
   titleAr: z.string().optional(),
   message: z.string(),
   messageAr: z.string().optional(),
+  /** A picture or a video. */
   imageUrl: z.string().url().optional(),
   isPinned: z.boolean().optional(),
   isActive: z.boolean().optional(),
@@ -252,6 +253,24 @@ export const landingFooterSchema = z.object({
 });
 export type LandingFooter = z.infer<typeof landingFooterSchema>;
 
+export const homeMediaItemSchema = z.object({
+  /** A picture or a video. */
+  url: z.string(),
+  title: z.string().optional(),
+  /** Write the title over the picture. */
+  showTitle: z.boolean().optional(),
+});
+export type HomeMediaItem = z.infer<typeof homeMediaItemSchema>;
+
+/** Shown on the home page until the admin saves its own choice. */
+export const DEFAULT_HOME_MEDIA: HomeMediaItem[] = [
+  { url: '/home-where-it-starts.jpg', title: 'Where it starts. U14 boys basketball' },
+  { url: '/home-learn-it.jpg', title: 'Learn it. Every move starts with the coach.' },
+  { url: '/home-lock-in.jpg', title: "Lock in. Eyes up, mind on the next rep." },
+  { url: '/home-rep-it.jpg', title: "Rep it. Again and again, until it's natural." },
+  { url: '/home-own-it.jpg', title: "Own it. Then it's yours for good." },
+];
+
 export const landingContentSchema = z.object({
   hero: landingHeroSchema,
   highlights: z.array(landingHighlightSchema),
@@ -261,6 +280,8 @@ export const landingContentSchema = z.object({
   announcements: z.array(landingAnnouncementSchema),
   facilityHighlights: z.array(landingFacilityHighlightSchema),
   footer: landingFooterSchema,
+  homeMedia: z.array(homeMediaItemSchema).optional(),
+  volleyballPartner: z.string().optional(),
   updatedAt: z.string(),
   updatedBy: z.string(),
 });

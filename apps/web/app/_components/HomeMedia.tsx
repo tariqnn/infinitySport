@@ -44,9 +44,12 @@ export function Clip({ src, label, className = "object-cover" }: { src: string; 
 }
 
 /** News with its picture or video. Each card opens its own page. */
-export function NewsSection({ items }: { items: LandingAnnouncement[] }) {
+export function NewsSection({ items: all }: { items: LandingAnnouncement[] }) {
   const { language } = useLanguage();
-  if (!items.length) return null;
+  const [missing, setMissing] = useState<string[]>([]);
+  if (!all.length) return null;
+  // A file that is gone leaves the card with its words only.
+  const items = all.map((item) => (item.imageUrl && missing.includes(item.imageUrl) ? { ...item, imageUrl: undefined } : item));
   return (
     <section id="news" className="bg-white py-12 sm:py-16 md:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -56,7 +59,7 @@ export function NewsSection({ items }: { items: LandingAnnouncement[] }) {
             <li key={item.id} className={`${item.imageUrl ? "" : "self-start "}flex flex-col overflow-hidden rounded-2xl bg-[#003DA5] text-white shadow-[0_8px_32px_rgba(0,0,0,0.12)]`}>
               {item.imageUrl ? (
                 <div className={`relative w-full bg-slate-900 ${items.length === 1 ? "aspect-[4/5] sm:aspect-video" : "aspect-[4/5]"}`}>
-                  {isVideo(item.imageUrl) ? <Clip src={item.imageUrl} label={item.title} /> : <Photo src={item.imageUrl} alt={item.title} sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 420px" className="object-cover" />}
+                  {isVideo(item.imageUrl) ? <Clip src={item.imageUrl} label={item.title} /> : <Photo src={item.imageUrl} alt={item.title} sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 420px" className="object-cover" onError={() => setMissing((now) => [...now, item.imageUrl!])} />}
                 </div>
               ) : null}
               <Link href={`/news/${encodeURIComponent(item.id)}`} className="group flex flex-1 flex-col p-6 sm:p-7">
@@ -69,6 +72,17 @@ export function NewsSection({ items }: { items: LandingAnnouncement[] }) {
         </ul>
       </div>
     </section>
+  );
+}
+
+/** The picture or video at the side of one piece of news. */
+export function NewsPicture({ src, title }: { src: string; title: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  return (
+    <div className="relative mx-auto aspect-[4/5] w-full max-w-[520px] overflow-hidden rounded-2xl bg-slate-900">
+      {isVideo(src) ? <Clip src={src} label={title} className="object-contain" /> : <Photo src={src} alt={title} priority sizes="(max-width: 1024px) 100vw, 520px" className="object-contain" onError={() => setMissing(true)} />}
+    </div>
   );
 }
 

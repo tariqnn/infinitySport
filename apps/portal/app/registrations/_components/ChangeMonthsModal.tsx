@@ -9,6 +9,7 @@ import {
   type MonthResult,
   type PackageOption,
   type PackageRegistrationRow,
+  type RunningMonth,
 } from '../../../lib/portalApi';
 import { isWaitingToStart } from '../../../lib/registrationPeriod';
 import { addDurationMonthsToDateInput } from './packageDefaults';
@@ -30,16 +31,26 @@ function players(count: number) {
   return `${count} player${count === 1 ? '' : 's'}`;
 }
 
+const RUNNING_CHOICES: Array<{ value: RunningMonth; title: string; text: string }> = [
+  { value: 'move', title: 'Move them to this date, keep their payment', text: 'For someone who already paid but did not come. Paid stays paid.' },
+  { value: 'new', title: 'Start a new month for them', text: 'The old month goes to their history and the new one is not paid yet.' },
+  { value: 'skip', title: 'Leave them as they are', text: 'They keep their old dates.' },
+];
+
+function shortDate(value: string | null) {
+  return value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'no date';
+}
+
 function hasEnded(row: PackageRegistrationRow) {
   return row.status !== 'ACTIVE' || (row.periodEndsAt != null && new Date(row.periodEndsAt).getTime() <= Date.now());
 }
 
 /** Keeps a copy of the numbers on this computer before anything is moved. */
-function saveCopy(rows: PackageRegistrationRow[]) {
+function saveCopy(rows: PackageRegistrationRow[], what: 'history' | 'start') {
   const url = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `players-before-history-${todayInput()}.json`;
+  link.download = `players-before-${what}-${todayInput()}.json`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
@@ -61,6 +72,7 @@ export function ChangeMonthsModal({
   const [months, setMonths] = useState('1');
   const [packagesByMonth, setPackagesByMonth] = useState(true);
   const [leaveFrozen, setLeaveFrozen] = useState(false);
+  const [runningChoice, setRunningChoice] = useState<RunningMonth | null>(null);
   const [checked, setChecked] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [results, setResults] = useState<MonthResult[] | null>(null);
@@ -72,6 +84,7 @@ export function ChangeMonthsModal({
     setMonths('1');
     setPackagesByMonth(true);
     setLeaveFrozen(false);
+    setRunningChoice(null);
     setChecked(false);
     setProgress(null);
     setResults(null);
@@ -92,9 +105,13 @@ export function ChangeMonthsModal({
     return packages.filter((pkg) => used.has(pkg.name) && pkg.trackingType !== 'DAYS');
   }, [packages, rows]);
 
+  const sameStart = groups.running.filter((row) => row.cycleStartedAt?.slice(0, 10) === startsAt);
+  const otherStart = groups.running.filter((row) => row.cycleStartedAt?.slice(0, 10) !== startsAt);
+  const changeRunning = otherStart.length > 0 && (runningChoice === 'move' || runningChoice === 'new');
+
   const busy = progress !== null && !results;
   const targets = mode === 'start'
-    ? groups.toStart
+    ? [...groups.toStart, ...(changeRunning ? otherStart : [])]
     : groups.toHistory.filter((row) => !(leaveFrozen && row.isFrozen));
 
   async function run(list: PackageRegistrationRow[], action: MonthAction) {
@@ -104,11 +121,12 @@ export function ChangeMonthsModal({
     const all: MonthResult[] = [];
     try {
       if (action.action === 'to-history') {
-        saveCopy(list);
+        saveCopy(list, 'history');
         if (packagesByMonth) {
           for (const pkg of oldPackages) await packagesApi.update(pkg.id, { trackingType: 'DAYS' });
         }
       }
+      if (action.action === 'start' && changeRunning) saveCopy(list, 'start');
       for (let index = 0; index < list.length; index += BATCH) {
         const batch = list.slice(index, index + BATCH);
         const answer = await packageRegistrationsApi.changeMonths(batch.map((row) => row.id), action);
@@ -172,11 +190,29 @@ export function ChangeMonthsModal({
                   </Select>
                 </div>
                 <ul className="space-y-1 rounded-lg border border-ui-border p-3">
-                  <li><strong>{groups.toStart.length}</strong> will start{startsAt && months !== 'own' ? `, from ${niceDate(startsAt)} to ${niceDate(addDurationMonthsToDateInput(startsAt, Number(months)))}` : ''}</li>
-                  {groups.running.length > 0 && <li className="text-ui-textMuted">{groups.running.length} already counting, left as they are</li>}
+                  <li><strong>{targets.length}</strong> will start{startsAt && months !== 'own' ? `, from ${niceDate(startsAt)} to ${niceDate(addDurationMonthsToDateInput(startsAt, Number(months)))}` : ''}</li>
+                  {sameStart.length > 0 && <li className="text-ui-textMuted">{sameStart.length} already started on this date</li>}
                   {groups.frozen.length > 0 && <li className="text-ui-textMuted">{groups.frozen.length} frozen, unfreeze them first</li>}
                   {groups.cancelled > 0 && <li className="text-ui-textMuted">{groups.cancelled} cancelled, skipped</li>}
                 </ul>
+                {otherStart.length > 0 && (
+                  <fieldset className="rounded-lg border border-ui-warning p-3" disabled={busy}>
+                    <legend className="px-1 font-semibold">{players(otherStart.length)} still {otherStart.length === 1 ? 'has' : 'have'} days left from the old month. What should happen?</legend>
+                    <ul className="mb-3 max-h-32 space-y-1 overflow-y-auto text-ui-textMuted">
+                      {otherStart.map((row) => (
+                        <li key={row.id}>{row.customerName}: {shortDate(row.cycleStartedAt)} to {shortDate(row.periodEndsAt)}</li>
+                      ))}
+                    </ul>
+                    <div className="space-y-2">
+                      {RUNNING_CHOICES.map((choice) => (
+                        <label key={choice.value} className="flex items-start gap-2">
+                          <input type="radio" name="running-month" className="mt-1" checked={runningChoice === choice.value} onChange={() => setRunningChoice(choice.value)} />
+                          <span><span className="font-semibold">{choice.title}</span><span className="block text-ui-textMuted">{choice.text}</span></span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
                 <p className="text-ui-textMuted">Players whose month finished get a new unpaid month, and the old one goes to their history.</p>
               </>
             ) : (
@@ -228,7 +264,7 @@ export function ChangeMonthsModal({
               <div className="flex gap-2">
                 <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
                 {mode === 'start' ? (
-                  <Button type="button" isLoading={busy} disabled={busy || !startsAt || targets.length === 0} onClick={() => run(targets, { action: 'start', startsAt, months: months === 'own' ? null : Number(months) })}>
+                  <Button type="button" isLoading={busy} disabled={busy || !startsAt || targets.length === 0 || (otherStart.length > 0 && !runningChoice)} onClick={() => run(targets, { action: 'start', startsAt, months: months === 'own' ? null : Number(months), running: runningChoice ?? 'skip' })}>
                     Start {lengthText} for {targets.length}
                   </Button>
                 ) : (

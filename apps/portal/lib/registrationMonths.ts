@@ -62,13 +62,24 @@ async function archive(tx: Tx, row: Row, cycle: { playerCode: string; currentCyc
   await updateRegistrationCurrentCycle(tx, row.id, cycle.currentCycle + 1);
 }
 
-/** Starts the countdown. A finished month is archived first; a running one is left alone. */
-export function startMonth(prisma: PrismaClient, id: string, options: { startsAt: Date; months: number | null }) {
+/**
+ * What to do with a player whose month is still running:
+ * skip = leave it, move = change its dates and keep what was paid, new = archive it and open a new unpaid month.
+ */
+export type RunningMonth = "skip" | "move" | "new";
+
+/** Starts the countdown. A finished month is archived first; a running one follows options.running. */
+export function startMonth(prisma: PrismaClient, id: string, options: { startsAt: Date; months: number | null; running?: RunningMonth }) {
   return change(prisma, id, async (tx, row, cycle) => {
     if (row.status === "CANCELLED") return "Cancelled";
     if (row.isFrozen) return "Frozen: unfreeze first";
     const ended = row.status !== "ACTIVE" || (row.periodEndsAt != null && row.periodEndsAt.getTime() <= Date.now());
-    if (row.cycleStartedAt && !ended) return "Already counting";
+    const isRunning = Boolean(row.cycleStartedAt) && !ended;
+    if (isRunning && (options.running ?? "skip") === "skip") return "Already counting";
+    // Running the same change twice must not open a second month.
+    if (isRunning && row.cycleStartedAt?.toISOString().slice(0, 10) === options.startsAt.toISOString().slice(0, 10)) {
+      return "Already starts on this date";
+    }
 
     const pkg = await tx.package.findFirst({ where: { name: row.packageName }, select: { trackingType: true, durationMonths: true } });
     const byMonth = effectiveTrackingType(cycle.trackingType, pkg?.trackingType, row.sessionsLeft) === "DAYS";
@@ -77,7 +88,7 @@ export function startMonth(prisma: PrismaClient, id: string, options: { startsAt
     if (!byMonth && options.months == null && row.sessionsLeft && row.sessionsPerWeek) {
       endsAt = new Date(options.startsAt.getTime() + (Math.ceil(row.sessionsLeft / row.sessionsPerWeek) * 7 - 1) * DAY);
     }
-    const renewing = Boolean(row.cycleStartedAt);
+    const renewing = Boolean(row.cycleStartedAt) && !(isRunning && options.running === "move");
     if (renewing) await archive(tx, row, cycle, "REREGISTERED");
     await tx.packageRegistration.update({
       where: { id },

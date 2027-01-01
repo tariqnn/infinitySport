@@ -934,8 +934,10 @@ export type OldRegistrationImportResult = {
 };
 
 export type MonthResult = { id: string; name: string; outcome: 'done' | 'skipped' | 'failed'; reason?: string };
+/** For players whose month is still running: leave it, change its dates and keep the payment, or open a new unpaid month. */
+export type RunningMonth = 'skip' | 'move' | 'new';
 export type MonthAction =
-  | { action: 'start'; startsAt: string; months: number | null }
+  | { action: 'start'; startsAt: string; months: number | null; running?: RunningMonth }
   | { action: 'to-history'; byMonth: boolean }
   | { action: 'put-back' };
 

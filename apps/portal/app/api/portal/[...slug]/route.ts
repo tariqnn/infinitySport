@@ -6523,6 +6523,7 @@ async function changeSelectedMonths(request: NextRequest) {
     startsAt?: string;
     months?: number | null;
     byMonth?: boolean;
+    running?: string;
   };
   const ids = Array.isArray(body.ids)
     ? Array.from(new Set(body.ids.filter((id): id is string => typeof id === "string" && id !== "")))
@@ -6539,7 +6540,9 @@ async function changeSelectedMonths(request: NextRequest) {
     }
     const months = body.months == null ? null : Math.round(Number(body.months));
     if (months != null && !(months >= 1 && months <= 24)) return jsonError("Choose between 1 and 24 months");
-    run = (id) => startMonth(prisma, id, { startsAt, months });
+    const running = body.running ?? "skip";
+    if (running !== "skip" && running !== "move" && running !== "new") return jsonError("Choose what to do with running months");
+    run = (id) => startMonth(prisma, id, { startsAt, months, running });
   } else if (body.action === "to-history") {
     run = (id) => moveToHistory(prisma, id, { byMonth: body.byMonth !== false });
   } else if (body.action === "put-back") {

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { fetchOffers } from '../../lib/apiClient';
+import { serverLanguage } from '../../lib/serverLanguage';
+import { Page, PageHero } from '../_components/site/PageHero';
 
 export const metadata = {
   title: 'Offers & Memberships'
@@ -35,54 +37,27 @@ export default async function OffersPage() {
     link: offer.link || '/contact',
   })).filter((offer) => offer.isActive);
 
-  return (
-    <div className="bg-white py-24">
-      <div className="mx-auto max-w-4xl px-6 text-center lg:px-0">
-        <p className="text-sm uppercase tracking-[0.3em] text-brand-green-dark">Memberships</p>
-        <h1 className="mt-4 text-5xl font-bold text-brand-black">Pick the plan that fuels you</h1>
-        <p className="mt-4 text-lg text-gray-600">
-          Each offer includes onboarding, assessment, and dynamic programming tailored to your goals.
-        </p>
-      </div>
+  const { t } = await serverLanguage();
 
-      <div className="mx-auto mt-16 grid max-w-7xl gap-6 px-6 md:grid-cols-3 lg:px-8">
+  return (
+    <Page>
+      <PageHero small title={t('Pick the plan that fuels you', 'اختر الاشتراك الذي يناسبك')} lead={t('Each offer includes onboarding, assessment, and programming tailored to your goals.', 'يشمل كل اشتراك جلسة تعريف وتقييمًا وبرنامجًا يناسب أهدافك.')} />
+      <section className="ip-paper" style={{ paddingTop: '5vh' }}>
         {offers.length > 0 ? (
-          offers.map((offer) => (
-            <div
-              key={offer.id}
-              className={`flex flex-col rounded-card border border-brand-lightBlue/20 bg-white p-6 shadow-card transition duration-500 hover:-translate-y-2 hover:border-brand-green-primary/50 hover:shadow-card-hover ${offer.isFeatured ? 'ring-2 ring-brand-green-primary/30' : ''}`}
-            >
-              <div className="flex items-center justify-between text-sm">
-                {offer.badge ? (
-                  <span className="rounded-full bg-brand-lightBlue/20 px-3 py-1 text-xs font-semibold uppercase tracking-[0.35em] text-brand-blue-primary">{offer.badge}</span>
-                ) : (
-                  <span className="rounded-full bg-brand-lightBlue/20 px-3 py-1 text-xs font-semibold uppercase tracking-[0.35em] text-brand-blue-primary">Offer</span>
-                )}
-                <span className="text-xl font-bold text-brand-black">{offer.price}</span>
-              </div>
-              <h2 className="mt-5 text-2xl font-bold text-brand-black">{offer.title}</h2>
-              <p className="mt-2 text-sm text-gray-600">{offer.description}</p>
-              <ul className="mt-6 space-y-2 text-sm text-gray-600">
-                {offer.perks.map((perk: string) => (
-                  <li key={perk} className="flex items-center gap-2">
-                    <span className="block h-1.5 w-1.5 rounded-full bg-brand-green-primary" />
-                    {perk}
-                  </li>
-                ))}
-              </ul>
-              <Link href={offer.link || "/contact"} className="mt-auto rounded-full bg-[#003DA5] px-6 py-3 text-center text-sm font-bold text-white shadow-button transition hover:shadow-button-hover hover:bg-[#003DA5]/90">
-                Book a call
-              </Link>
-            </div>
-          ))
-        ) : (
-          <div className="col-span-3 text-center py-12">
-            <p className="text-gray-500">No offers available at the moment. Please check back soon.</p>
+          <div className="ip-grid">
+            {offers.map((offer) => (
+              <article key={offer.id}>
+                <h2 dir="auto">{offer.title}</h2>
+                <strong className="ip-price" style={{ marginTop: '1rem' }}>{offer.price}</strong>
+                {offer.badge ? <p dir="auto"><b>{offer.badge}</b></p> : null}
+                <p dir="auto">{offer.description}</p>
+                <ul>{offer.perks.map((perk) => <li key={perk} dir="auto">{perk}</li>)}</ul>
+                <Link href={offer.link} className="ih-button ih-button-dark">{t('Book a call', 'احجز مكالمة')}</Link>
+              </article>
+            ))}
           </div>
-        )}
-      </div>
-    </div>
+        ) : <p className="ip-note">{t('No offers available at the moment. Please check back soon.', 'لا توجد عروض حاليًا. عد قريبًا.')}</p>}
+      </section>
+    </Page>
   );
 }
-
-

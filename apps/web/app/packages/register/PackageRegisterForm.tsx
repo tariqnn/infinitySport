@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useLanguage } from '../../_components/LanguageProvider';
 
 const PHONE_COUNTRIES: Array<{ value: string; label: string }> = [
   { value: '+962', label: 'Jordan (+962)' },
@@ -30,6 +31,7 @@ function safeDecode(s: string | null): string {
 }
 
 export function PackageRegisterForm({ options }: { options: string[] }) {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const decodedPackage = safeDecode(searchParams.get('package'));
 
@@ -42,7 +44,7 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [error, setError] = useState('');
 
-  const phoneDigits = phoneLocal.replace(/[^\d]/g, '');
+  const phoneDigits = phoneLocal.replace(/^[^1-9]+|\D/g, '');
   const phone = `${phoneCountry}${phoneDigits}`;
 
   const defaultPackage = options.includes(decodedPackage) ? decodedPackage : (options[0] || '');
@@ -102,18 +104,14 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
 
   if (status === 'success') {
     return (
-      <div className="rounded-card border border-brand-lightBlue/20 bg-white p-8 shadow-card max-w-md mx-auto text-center">
-        <h2 className="text-xl font-bold text-brand-black mb-2">Registration submitted</h2>
-        <p className="text-gray-600 mb-6">
-          Thank you. We will contact you shortly to confirm your registration.
-        </p>
+      <div className="ip-card">
+        <h2 className="mb-3 text-2xl">{t("Registration submitted", "تم إرسال التسجيل")}</h2>
+        <p className="text-gray-600 mb-6">{t("Thank you. We will contact you shortly to confirm your registration.", "شكرًا لك. سنتواصل معك قريبًا لتأكيد التسجيل.")}        </p>
         <button
           type="button"
           onClick={() => { setStatus('idle'); setError(''); }}
-          className="rounded-lg bg-[#003DA5] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#003DA5]/90"
-        >
-          Register another
-        </button>
+          className="ih-button ih-button-dark"
+        >{t("Register another", "تسجيل شخص آخر")}        </button>
       </div>
     );
   }
@@ -123,18 +121,16 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
       onSubmit={handleSubmit}
       className="rounded-card border border-brand-lightBlue/20 bg-white p-8 shadow-card max-w-md mx-auto space-y-5"
     >
-      <h2 className="text-xl font-bold text-brand-black">Register for a package</h2>
-      <p className="text-sm text-gray-600">Fill in your details. We will contact you to confirm.</p>
-
       <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-1">Package *</label>
+        <label htmlFor="reg-package" className="block text-sm font-semibold text-gray-700 mb-1">{t("Package *", "البرنامج *")}</label>
         <select
+          id="reg-package"
           value={packageName || defaultPackage}
           onChange={(e) => setPackageName(e.target.value)}
           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
           required
         >
-          {options.length === 0 ? <option value="">No programs available</option> : null}
+          {options.length === 0 ? <option value="">{t("No programs available", "لا توجد برامج حاليًا")}</option> : null}
           {options.map((o) => (
             <option key={o} value={o}>{o}</option>
           ))}
@@ -142,19 +138,20 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
       </div>
 
       <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-1">Name *</label>
+        <label htmlFor="reg-name" className="block text-sm font-semibold text-gray-700 mb-1">{t("Name *", "الاسم *")}</label>
         <input
           type="text"
+          id="reg-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
-          placeholder="Your full name"
+          placeholder={t("Your full name", "الاسم الكامل")} autoComplete="name"
           required
         />
       </div>
 
       <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-1">Phone *</label>
+        <label htmlFor="reg-phone" className="block text-sm font-semibold text-gray-700 mb-1">{t("Phone *", "الهاتف *")}</label>
         <div className="flex gap-2">
           <select
             aria-label="Country code"
@@ -171,6 +168,7 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
           <input
             type="tel"
             inputMode="numeric"
+            id="reg-phone"
             value={phoneLocal}
             onChange={(e) => setPhoneLocal(e.target.value)}
             className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
@@ -181,9 +179,10 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
       </div>
 
       <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-1">Email *</label>
+        <label htmlFor="reg-email" className="block text-sm font-semibold text-gray-700 mb-1">{t("Email *", "البريد الإلكتروني *")}</label>
         <input
           type="email"
+          id="reg-email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
@@ -194,9 +193,10 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
       </div>
 
       <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-1">Age (optional)</label>
+        <label htmlFor="reg-age" className="block text-sm font-semibold text-gray-700 mb-1">{t("Age (optional)", "العمر (اختياري)")}</label>
         <input
           type="number"
+          id="reg-age"
           value={age}
           onChange={(e) => setAge(e.target.value)}
           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-green-primary focus:outline-none focus:ring-1 focus:ring-brand-green-primary"
@@ -206,14 +206,14 @@ export function PackageRegisterForm({ options }: { options: string[] }) {
         />
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="ip-say">{error}</p>}
 
       <button
         type="submit"
         disabled={status === 'submitting'}
         className="w-full rounded-lg bg-[#003DA5] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#003DA5]/90 disabled:opacity-70"
       >
-        {status === 'submitting' ? 'Submitting...' : 'Submit'}
+        {status === 'submitting' ? t('Sending…', 'جارٍ الإرسال…') : t('Send registration', 'أرسل التسجيل')}
       </button>
     </form>
   );

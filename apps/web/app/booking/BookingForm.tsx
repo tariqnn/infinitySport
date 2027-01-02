@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { isValidPhoneNumber } from '../../lib/phoneValidation';
 import { useLanguage } from '../_components/LanguageProvider';
 import { tr } from '../../lib/translations';
+import { CourtArt } from '../_components/site/CourtArt';
 import { addDaysToDateKey, ammanWeekdayKey, formatAmmanDateKey, formatAmmanTimeKey } from '../../../../lib/ammanTime';
 
 type CourtType = 'Basketball AC' | 'Basketball 3x3' | 'Padel' | 'Volleyball';
@@ -141,7 +142,7 @@ export function BookingForm() {
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [submitMessage, setSubmitMessage] = useState('');
 
-  const phoneDigits = phoneLocal.replace(/[^\d]/g, '');
+  const phoneDigits = phoneLocal.replace(/^[^1-9]+|\D/g, '');
   const phone = `${phoneCountry}${phoneDigits}`;
 
   useEffect(() => {
@@ -317,169 +318,112 @@ export function BookingForm() {
     }
   };
 
+  const court = COURTS.find((one) => one.id === selectedCourt);
+  const slots = getTimeSlotsForDuration();
+  const t = (en: string, ar: string) => (language === 'ar' ? ar : en);
+  const length = DURATION_OPTIONS.find((one) => one.value === selectedDuration);
+
   return (
-    <div className="rounded-2xl border border-brand-lightBlue/20 bg-white p-8 shadow-card">
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Court Selection */}
-        <div>
-          <label htmlFor="court" className="block text-sm font-semibold text-brand-black mb-3">
-            {tr(language, 'booking_select_court')} <span className="text-red-500">*</span>
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {COURTS.map((court) => (
-              <button
-                key={court.id}
-                type="button"
-                onClick={() => setSelectedCourt(court.id)}
-                className={`rounded-xl border-2 p-4 text-left transition-all ${
-                  selectedCourt === court.id
-                    ? 'border-brand-blue-primary bg-brand-blue-primary/5 shadow-md'
-                    : 'border-gray-200 hover:border-brand-blue-primary/50 hover:bg-gray-50'
-                }`}
-              >
-                <div className="font-bold text-brand-black">{court.name}</div>
-                <div className="mt-1 text-sm text-gray-600">{court.type}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Date Selection */}
-        <div>
-          <label htmlFor="date" className="block text-sm font-semibold text-brand-black mb-2">
-            {tr(language, 'booking_select_date')} <span className="text-red-500">*</span>
-          </label>
-          <input
-            id="date"
-            type="date"
-            min={today}
-            max={maxDateStr}
-            value={selectedDate}
-            onChange={(e) => {
-              setSelectedDate(e.target.value);
-              setSelectedTime('');
-            }}
-            required
-            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-brand-black focus:border-brand-blue-primary focus:outline-none focus:ring-2 focus:ring-brand-blue-primary/20 transition"
-          />
-        </div>
-
-        {/* Duration – 1h, 1.5h, 2h (ensure visible in production) */}
-        <div id="booking-duration" className="block" role="group" aria-labelledby="booking-duration-label">
-          <label id="booking-duration-label" className="block text-sm font-semibold text-brand-black mb-2">
-            {tr(language, 'booking_duration')} <span className="text-red-500">*</span>
-          </label>
-          <div className="flex flex-wrap gap-3">
-            {DURATION_OPTIONS.map((opt) => (
-              <button
-                key={`duration-${String(opt.value)}`}
-                type="button"
-                onClick={() => {
-                  setSelectedDuration(opt.value);
-                  setSelectedTime('');
-                }}
-                className={`rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-all ${
-                  selectedDuration === opt.value
-                    ? 'border-brand-blue-primary bg-brand-blue-primary text-white'
-                    : 'border-gray-200 text-brand-black hover:border-brand-blue-primary/50 hover:bg-brand-blue-primary/5'
-                }`}
-              >
-                {(typeof tr === 'function' ? tr(language, opt.labelKey) : null) || opt.fallback}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Time Slot Selection */}
-        {selectedDate && (
-          <div>
-            <label htmlFor="time" className="block text-sm font-semibold text-brand-black mb-2">
-              {tr(language, 'booking_select_time')} <span className="text-red-500">*</span>
-            </label>
-            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6 md:grid-cols-8">
-              {getTimeSlotsForDuration().map((time) => {
-                const full = selectedCourt
-                  ? isRangeBlockedOrBooked(
-                      { date: selectedDate, startTime: time, durationHours: selectedDuration, courtId: selectedCourt, courts: COURTS },
-                      blocked,
-                      booked
-                    )
-                  : false;
-
-                return (
-                  <button
-                    key={time}
-                    type="button"
-                    onClick={() => {
-                      if (full) return;
-                      setSelectedTime(time);
-                    }}
-                    disabled={full || !selectedCourt || availabilityStatus !== 'ready'}
-                    title={!selectedCourt ? tr(language, 'booking_select_court_first') : availabilityStatus !== 'ready' ? availabilityMessage || 'Checking availability…' : full ? tr(language, 'booking_always_full_tooltip') : ''}
-                    className={`rounded-lg border-2 px-3 py-2 text-sm font-medium transition-all ${
-                      !selectedCourt
-                        ? 'border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed'
-                        : full
-                          ? 'border-red-300 bg-red-50 text-red-700 cursor-not-allowed'
-                          : selectedTime === time
-                            ? 'border-brand-blue-primary bg-brand-blue-primary text-white'
-                            : 'border-gray-200 text-brand-black hover:border-brand-blue-primary/50 hover:bg-brand-blue-primary/5'
-                    }`}
-                  >
-                    {formatSlotLabel(time, language)}
-                  </button>
-                );
-              })}
+    <div className="ip-form ip-form-wide" style={{ maxWidth: 'none' }}>
+      <div className="ip-book">
+        <form onSubmit={handleSubmit}>
+          <div role="group" aria-labelledby="booking-court-label">
+            <label id="booking-court-label">{tr(language, 'booking_select_court')}</label>
+            <div className="ip-pick">
+              {COURTS.map((one) => (
+                <button key={one.id} type="button" aria-pressed={selectedCourt === one.id} onClick={() => setSelectedCourt(one.id)}>
+                  <CourtArt court={{ id: one.id, name: one.type }} />
+                  {one.name}
+                </button>
+              ))}
             </div>
-            {selectedCourt && availabilityStatus === 'loading' && (
-              <p role="status" className="mt-3 text-sm text-gray-500">Checking live availability…</p>
-            )}
-            {selectedCourt && availabilityStatus === 'error' && (
-              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityMessage}</p>
-            )}
-            {getTimeSlotsForDuration().length === 0 && (
-              availabilityStatus === 'ready' ? <p className="mt-2 text-sm text-gray-500">{tr(language, 'booking_no_slots_today')}</p> : null
-            )}
           </div>
-        )}
 
-        {/* Name Input */}
-        <div>
-          <label htmlFor="name" className="block text-sm font-semibold text-brand-black mb-2">
-            {tr(language, 'booking_full_name')} <span className="text-red-500">*</span>
-          </label>
-          <input
-            id="name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={tr(language, 'booking_placeholder_name')}
-            required
-            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-brand-black placeholder:text-gray-400 focus:border-brand-blue-primary focus:outline-none focus:ring-2 focus:ring-brand-blue-primary/20 transition"
-          />
-        </div>
+          <div>
+            <label htmlFor="date">{tr(language, 'booking_select_date')}</label>
+            <input
+              id="date"
+              type="date"
+              min={today}
+              max={maxDateStr}
+              value={selectedDate}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setSelectedTime('');
+              }}
+              required
+              className="w-full"
+            />
+          </div>
 
-        {/* Email Input */}
-        <div>
-          <label htmlFor="email" className="block text-sm font-semibold text-brand-black mb-2">
-            {tr(language, 'booking_email')} <span className="text-red-500">*</span>
-          </label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={tr(language, 'booking_placeholder_email')}
-            required
-            className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-brand-black placeholder:text-gray-400 focus:border-brand-blue-primary focus:outline-none focus:ring-2 focus:ring-brand-blue-primary/20 transition"
-          />
-        </div>
+          <div id="booking-duration" role="group" aria-labelledby="booking-duration-label">
+            <label id="booking-duration-label">{tr(language, 'booking_duration')}</label>
+            <div className="ip-slots">
+              {DURATION_OPTIONS.map((opt) => (
+                <button
+                  key={`duration-${String(opt.value)}`}
+                  type="button"
+                  aria-pressed={selectedDuration === opt.value}
+                  onClick={() => {
+                    setSelectedDuration(opt.value);
+                    setSelectedTime('');
+                  }}
+                >
+                  {tr(language, opt.labelKey) || opt.fallback}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        {/* Phone Input */}
-        <div>
-          <label htmlFor="phoneLocal" className="block text-sm font-semibold text-brand-black mb-2">
-            {tr(language, 'booking_phone')} <span className="text-red-500">*</span>
-          </label>
+          {selectedDate && (
+            <div role="group" aria-labelledby="booking-time-label">
+              <label id="booking-time-label">{tr(language, 'booking_select_time')}</label>
+              <div className="ip-slots">
+                {slots.map((time) => {
+                  const full = selectedCourt
+                    ? isRangeBlockedOrBooked(
+                        { date: selectedDate, startTime: time, durationHours: selectedDuration, courtId: selectedCourt, courts: COURTS },
+                        blocked,
+                        booked
+                      )
+                    : false;
+                  return (
+                    <button
+                      key={time}
+                      type="button"
+                      data-full={full}
+                      aria-pressed={selectedTime === time}
+                      onClick={() => {
+                        if (full) return;
+                        setSelectedTime(time);
+                      }}
+                      disabled={full || !selectedCourt || availabilityStatus !== 'ready'}
+                      title={!selectedCourt ? tr(language, 'booking_select_court_first') : availabilityStatus !== 'ready' ? availabilityMessage || t('Checking availability…', 'جارٍ التحقق من الأوقات…') : full ? tr(language, 'booking_always_full_tooltip') : ''}
+                    >
+                      {formatSlotLabel(time, language)}
+                    </button>
+                  );
+                })}
+              </div>
+              {!selectedCourt ? <p className="ip-hint">{tr(language, 'booking_select_court_first')}</p> : null}
+              {selectedCourt && availabilityStatus === 'loading' ? <p role="status" className="ip-hint">{t('Checking live availability…', 'جارٍ التحقق من الأوقات المتاحة…')}</p> : null}
+              {selectedCourt && availabilityStatus === 'error' ? <p role="alert" className="ip-say" style={{ marginTop: '1rem' }}>{availabilityMessage}</p> : null}
+              {slots.length === 0 && availabilityStatus === 'ready' ? <p className="ip-hint">{tr(language, 'booking_no_slots_today')}</p> : null}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="name">{tr(language, 'booking_full_name')}</label>
+            <input id="name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr(language, 'booking_placeholder_name')} required className="w-full" />
+          </div>
+
+          <div>
+            <label htmlFor="email">{tr(language, 'booking_email')}</label>
+            <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr(language, 'booking_placeholder_email')} required className="w-full" />
+          </div>
+
+          <div>
+            <label htmlFor="phoneLocal">{tr(language, 'booking_phone')}</label>
           <div className="flex gap-2">
             <select
               aria-label="Country code"
@@ -509,14 +453,14 @@ export function BookingForm() {
                 const value = e.target.value;
                 setPhoneLocal(value);
                 if (phoneError) setPhoneError('');
-                const digits = value.replace(/[^\d]/g, '');
+                const digits = value.replace(/^[^1-9]+|\D/g, '');
                 if (digits) {
                   const validation = isValidPhoneNumber(`${phoneCountry}${digits}`);
                   setPhoneError(validation.valid ? '' : (validation.error || tr(language, 'booking_invalid_phone')));
                 }
               }}
               onBlur={(e) => {
-                const digits = e.target.value.replace(/[^\d]/g, '');
+                const digits = e.target.value.replace(/^[^1-9]+|\D/g, '');
                 if (digits) {
                   const validation = isValidPhoneNumber(`${phoneCountry}${digits}`);
                   setPhoneError(validation.valid ? '' : (validation.error || tr(language, 'booking_invalid_phone')));
@@ -531,26 +475,11 @@ export function BookingForm() {
               }`}
             />
           </div>
-          {phoneError && (
-            <p className="mt-1.5 text-sm text-red-600">{phoneError}</p>
-          )}
-        </div>
-
-        {/* Status Message */}
-        {submitStatus !== 'idle' && (
-          <div
-            className={`rounded-xl px-4 py-3 text-sm ${
-              submitStatus === 'success'
-                ? 'bg-green-50 text-green-700 border border-green-200'
-                : 'bg-red-50 text-red-700 border border-red-200'
-            }`}
-          >
-            {submitMessage}
+            {phoneError ? <p role="alert" className="ip-hint" style={{ color: '#9a1024' }}>{phoneError}</p> : null}
           </div>
-        )}
 
-        {/* Submit Button */}
-        <div className="flex justify-end pt-4">
+          {submitStatus !== 'idle' ? <p role="status" className="ip-say" data-good={submitStatus === 'success'}>{submitMessage}</p> : null}
+
           <button
             type="submit"
             disabled={
@@ -569,17 +498,21 @@ export function BookingForm() {
                 booked
               )
             }
-            className="rounded-full bg-[#003DA5] px-8 py-3 text-sm font-bold text-white shadow-button transition hover:shadow-button-hover hover:bg-[#003DA5]/90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSubmitting ? tr(language, 'booking_submitting') : tr(language, 'booking_submit')}
           </button>
-        </div>
-      </form>
+        </form>
+
+        <aside className="ip-ticket" aria-live="polite">
+          <CourtArt key={selectedCourt} court={court ? { id: court.id, name: court.type } : { id: 'basketball', name: 'Basketball AC' }} />
+          <dl>
+            <div><dt>{t('Court', 'الملعب')}</dt><dd>{court?.name ?? '–'}</dd></div>
+            <div><dt>{t('Date', 'التاريخ')}</dt><dd>{selectedDate ? new Date(`${selectedDate}T12:00:00Z`).toLocaleDateString(language === 'ar' ? 'ar-JO' : 'en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long' }) : '–'}</dd></div>
+            <div><dt>{t('Time', 'الوقت')}</dt><dd>{selectedTime ? formatSlotLabel(selectedTime, language) : '–'}</dd></div>
+            <div><dt>{t('Length', 'المدة')}</dt><dd>{length ? tr(language, length.labelKey) || length.fallback : '–'}</dd></div>
+          </dl>
+        </aside>
+      </div>
     </div>
   );
 }
-
-
-
-
-

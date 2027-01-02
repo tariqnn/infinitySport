@@ -1,9 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { FormEvent } from "react";
 import Link from "next/link";
-import { Archivo } from "next/font/google";
 import { ArrowRightIcon } from "@heroicons/react/24/solid";
 import { DEFAULT_HOME_MEDIA, type LandingContent } from "@infinity/types";
 import { isVideo } from "../../lib/media";
@@ -11,16 +9,15 @@ import { tr } from "../../lib/translations";
 import { Clip } from "./HomeMedia";
 import { useLanguage } from "./LanguageProvider";
 import { Photo } from "./Photo";
+import { ContactForm } from "./home/ContactForm";
 import { Courts } from "./home/Courts";
 import { Phones } from "./home/Phones";
 import { Ribbon } from "./home/Ribbon";
 import { useProgress, useReveal } from "./home/useProgress";
 import { words } from "./home/words";
-import "./home/home.css";
 
-const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-wide", display: "swap" });
-/** The academy's own film without its title cards, so three parts of it can run side by side. */
-const HERO_VIDEO_FALLBACK_PATH = "/home-app-film.mp4";
+/** The academy's own film without its title cards. The wide one is three parts of it side by side. */
+const FILM = "/home-app-film.mp4", FILM_WIDE = "/home-app-film-wide.mp4";
 /** Times and prices change often, so the home page leaves them to the programs and booking pages. */
 const HAS_TIME_OR_PRICE = /\d\s*(?:am|pm|jod|jd|د\.أ|دينار)|\d{1,2}:\d{2}/i;
 const isGymnastics = (value?: string) => (value || "").toLowerCase().includes("gymnast");
@@ -32,13 +29,21 @@ export function HomeContent({ content }: { content: LandingContent }) {
   const hero = useRef<HTMLElement>(null);
   const session = useRef<HTMLElement>(null);
   const flight = useRef(0);
-  const rest = useRef(0);
-  useProgress(hero, (p) => { flight.current = Math.min(1, p / 0.62); });
+  const film = useRef<HTMLDivElement>(null);
+  useProgress(hero, (p) => {
+    flight.current = Math.min(1, p / 0.62);
+    const box = film.current, player = box?.querySelector("video");
+    box?.classList.toggle("on", p > 0.33);
+    box?.classList.toggle("full", p > 0.82);
+    // The film runs only while somebody can see it.
+    if (!player) return;
+    if (p > 0.3 && p < 1) { if (player.paused) player.play().catch(() => undefined); } else if (!player.paused) player.pause();
+  });
   useProgress(session);
   useReveal(root);
 
   const top = content.hero;
-  const video = top.backgroundVideoUrl?.trim() || (top.backgroundImageUrl?.trim() ? "" : HERO_VIDEO_FALLBACK_PATH);
+  const video = top.backgroundVideoUrl?.trim() || (top.backgroundImageUrl?.trim() ? "" : FILM);
   const programs = content.programs.filter((one) => one.isActive !== false && !isGymnastics(one.sportType) && !isGymnastics(one.title)).slice(0, 6);
   const facilities = content.facilityHighlights.filter((one) => !isGymnastics(one.id) && !isGymnastics(one.name));
   const events = content.events.filter((one) => one.isActive !== false && new Date(one.endAt ?? one.date).getTime() > Date.now()).slice(0, 3);
@@ -49,11 +54,16 @@ export function HomeContent({ content }: { content: LandingContent }) {
   const media = content.homeMedia ?? DEFAULT_HOME_MEDIA;
 
   return (
-    <div ref={root} className={`ih ${archivo.variable}`}>
+    <div ref={root} className="ih">
       <section ref={hero} id="home" className="ih-hero">
         <div className="ih-stage">
-          <div className="ih-film" aria-hidden="true">
-            {video ? [0.0, 1.2, 2.4].map((from) => <video key={from} src={video} autoPlay muted loop playsInline poster="/hero-video-poster.jpg" data-from={from} onLoadedMetadata={(event) => { event.currentTarget.currentTime = from % (event.currentTarget.duration || 1); }} />) : <Photo src={top.backgroundImageUrl!} alt="" sizes="100vw" className="object-cover" />}
+          <div ref={film} className="ih-film" aria-hidden="true">
+            {video ? (
+              <video key={video} muted loop playsInline preload="auto" poster="/hero-video-poster.jpg" className="absolute inset-0">
+                {video === FILM ? <source src={FILM_WIDE} media="(min-width: 861px)" /> : null}
+                <source src={video} />
+              </video>
+            ) : <Photo src={top.backgroundImageUrl!} alt="" sizes="100vw" className="object-cover" />}
             <p>{t.film}</p>
           </div>
           <Ribbon progress={flight} />
@@ -156,7 +166,7 @@ export function HomeContent({ content }: { content: LandingContent }) {
       ) : null}
 
       <section id="contact" className="ih-contact">
-        <div className="ih-contact-loop"><Ribbon progress={rest} calm /></div>
+        <div className="ih-contact-loop"><Ribbon calm /></div>
         <div className="ih-contact-words ih-up">
           <h2 className="ih-title">{t.talk}</h2>
           <p>{t.talkLead}</p>
@@ -165,40 +175,5 @@ export function HomeContent({ content }: { content: LandingContent }) {
         <ContactForm />
       </section>
     </div>
-  );
-}
-
-function ContactForm() {
-  const { language } = useLanguage();
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [state, setState] = useState<"idle" | "sending" | "success" | "error">("idle");
-  const [note, setNote] = useState("");
-  const send = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (state === "sending") return;
-    setState("sending");
-    setNote("");
-    try {
-      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-      if (!response.ok) throw new Error("Failed to submit form");
-      const result = await response.json();
-      setState("success");
-      setNote(`${tr(language, "home_contact_success")} ${result.submission.recipient}.`);
-      setForm({ name: "", email: "", message: "" });
-    } catch (error) {
-      console.error("Contact request error", error);
-      setState("error");
-      setNote(tr(language, "home_contact_error"));
-    }
-  };
-  const field = (key: keyof typeof form) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm((now) => ({ ...now, [key]: event.target.value })), required: true });
-  return (
-    <form onSubmit={send} className="ih-form ih-up">
-      <label>{tr(language, "home_contact_name")}<input type="text" autoComplete="name" {...field("name")} /></label>
-      <label>{tr(language, "home_contact_email")}<input type="email" autoComplete="email" {...field("email")} /></label>
-      <label>{tr(language, "home_contact_message")}<textarea rows={4} {...field("message")} /></label>
-      <button type="submit" className="ih-button" disabled={state === "sending"}>{state === "sending" ? tr(language, "home_contact_sending") : tr(language, "home_contact_send")}<ArrowRightIcon /></button>
-      <p role="status">{note}</p>
-    </form>
   );
 }

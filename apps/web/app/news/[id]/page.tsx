@@ -25,20 +25,18 @@ export default async function NewsPage({ params }: Props) {
   if (!item) notFound();
   const language = normalizeLanguage((await cookies()).get('infinity-language')?.value);
   return (
-    <article className="bg-white pb-20 pt-28 sm:pt-32">
-      <div className={`mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 lg:items-center lg:gap-14 lg:px-8 ${item.imageUrl ? 'lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : ''}`}>
-        {item.imageUrl ? (
-          <NewsPicture src={item.imageUrl} title={item.title} />
-        ) : null}
+    <div className="ih ip">
+      <article className="ip-news">
+        {item.imageUrl ? <NewsPicture src={item.imageUrl} title={item.title} /> : null}
         <div>
-          <h1 dir="auto" className="text-4xl font-black leading-tight text-brand-black sm:text-5xl">{item.title}</h1>
-          <p dir="auto" className="mt-6 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-gray-700">{item.message}</p>
-          <div className="mt-10 flex flex-col gap-3 sm:flex-row">
-            <Link href="/contact" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#003DA5] px-8 font-bold text-white hover:bg-[#002f80]">{tr(language, 'news_contact')}</Link>
-            <Link href="/" className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-[#003DA5] px-8 font-bold text-[#003DA5] hover:bg-[#003DA5]/5">{tr(language, 'news_back')}</Link>
+          <h1 dir="auto" className="ih-title">{item.title}</h1>
+          <p dir="auto" className="ip-lead" style={{ whiteSpace: 'pre-line' }}>{item.message}</p>
+          <div className="ih-actions">
+            <Link href="/contact" className="ih-button">{tr(language, 'news_contact')}</Link>
+            <Link href="/" className="ih-button ih-button-line">{tr(language, 'news_back')}</Link>
           </div>
         </div>
-      </div>
-    </article>
+      </article>
+    </div>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google';
+import './_components/home/home.css';
+import './_components/site/site.css';
+import { Archivo, Plus_Jakarta_Sans } from 'next/font/google';
 import { Cairo } from 'next/font/google';
 import { cookies } from 'next/headers';
 import { LanguageProvider } from './_components/LanguageProvider';
@@ -16,13 +18,8 @@ const jakarta = Plus_Jakarta_Sans({
   fallback: ['system-ui', 'arial'],
 });
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
-  variable: '--font-display',
-  display: 'swap',
-  preload: true,
-  fallback: ['system-ui', 'arial'],
-});
+/** The wide letters of every title. */
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-wide', display: 'swap' });
 
 const cairo = Cairo({
   subsets: ['arabic'],
@@ -74,10 +71,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang={lang} dir={dir} suppressHydrationWarning>
-      <body className={`${jakarta.variable} ${spaceGrotesk.variable} ${cairo.variable} bg-white text-brand-black antialiased`}>
+      <body className={`${jakarta.variable} ${archivo.variable} ${cairo.variable} antialiased`}>
         <LanguageProvider initialLanguage={lang}>
           <NavbarWithLanguage />
-          <div className="h-1 bg-[#003DA5]"></div>
           <main className="flex-1">{children}</main>
           <SiteFooter />
         </LanguageProvider>

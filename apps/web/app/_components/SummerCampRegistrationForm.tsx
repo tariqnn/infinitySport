@@ -189,7 +189,7 @@ export function SummerCampRegistrationForm({
     campOptions && campOptions.length > 0 ? campOptions : [getSummerCampOption(packageName)];
   const isShortCamp = selectedCamp.variant === "short";
   const age = useMemo(() => calculateAge(form.dateOfBirth), [form.dateOfBirth]);
-  const parentPhoneDigits = form.phoneLocal.replace(/[^\d]/g, "");
+  const parentPhoneDigits = form.phoneLocal.replace(/^[^1-9]+|\D/g, "");
   const parentPhone = `${form.phoneCountry}${parentPhoneDigits}`;
 
   const updateField =
@@ -205,10 +205,10 @@ export function SummerCampRegistrationForm({
         if ((field === "phoneCountry" || field === "phoneLocal") && current.sameEmergencyPhone) {
           const nextCountry = field === "phoneCountry" ? String(value) : current.phoneCountry;
           const nextLocal = field === "phoneLocal" ? String(value) : current.phoneLocal;
-          next.emergencyPhone = `${nextCountry}${nextLocal.replace(/[^\d]/g, "")}`;
+          next.emergencyPhone = `${nextCountry}${nextLocal.replace(/^[^1-9]+|\D/g, "")}`;
         }
         if (field === "sameEmergencyPhone") {
-          next.emergencyPhone = value ? `${current.phoneCountry}${current.phoneLocal.replace(/[^\d]/g, "")}` : "";
+          next.emergencyPhone = value ? `${current.phoneCountry}${current.phoneLocal.replace(/^[^1-9]+|\D/g, "")}` : "";
         }
         return next;
       });

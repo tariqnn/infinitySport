@@ -112,19 +112,19 @@ export function AccountAction() {
     });
   };
 
-  const input = "h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-[#1d4ed8] focus:ring-4 focus:ring-[#1d4ed8]/15";
-  const primary = "flex min-h-12 w-full items-center justify-center rounded-xl bg-[#0b1733] px-5 py-3 text-base font-bold text-white transition hover:bg-[#14306b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] disabled:opacity-60";
+  const input = "h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-[#141aff] focus:ring-4 focus:ring-[#141aff]/15";
+  const primary = "flex min-h-12 w-full items-center justify-center rounded-xl bg-[#141aff] px-5 py-3 text-base font-bold text-white transition hover:bg-[#050a2b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#141aff] disabled:opacity-60";
   const heading = (title: string, text: ReactNode) => <>
-    <h1 className="text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">{title}</h1>
+    <h1 className="text-2xl [font-family:var(--font-wide),var(--font-ar)] [font-stretch:118%] font-extrabold leading-tight text-slate-900 sm:text-3xl">{title}</h1>
     <p className="mt-3 text-base leading-7 text-slate-600">{text}</p>
   </>;
   const address = <bdi className="break-all font-semibold text-slate-900">{email}</bdi>;
 
   return (
-    <div className="fixed inset-0 z-[1000] overflow-y-auto bg-[#e9eef6]" style={language === "ar" ? { fontFamily: "var(--font-ar), sans-serif" } : undefined}>
+    <div className="fixed inset-0 z-[1000] overflow-y-auto bg-[#050a2b]" style={language === "ar" ? { fontFamily: "var(--font-ar), sans-serif" } : undefined}>
       <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-4 py-8">
         <section className="overflow-hidden rounded-3xl bg-white shadow-[0_24px_70px_rgba(11,23,51,.16)]">
-          <div className="h-2 bg-gradient-to-r from-[#0b1733] via-[#1d4ed8] to-[#1aa597]" />
+          <div className="h-2 bg-gradient-to-r from-[#141aff] via-[#4dd4c4] to-[#60d066]" />
           <div className="p-6 sm:p-9">
             <div className="mb-8 flex items-center justify-between gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -147,7 +147,7 @@ export function AccountAction() {
                     <label htmlFor="new-password" className="mb-2 block text-sm font-semibold text-slate-800">{t("New password", "كلمة المرور الجديدة")}</label>
                     <div className="relative">
                       <input id="new-password" name="new-password" type={visible ? "text" : "password"} dir="ltr" autoComplete="new-password" required value={password} aria-describedby="password-hint" onChange={(event) => setPassword(event.target.value)} className={`${input} pe-20 ${language === "ar" ? "text-right" : ""}`} />
-                      <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)} className="absolute inset-y-0 end-0 px-4 text-sm font-semibold text-[#1d4ed8]">{visible ? t("Hide", "إخفاء") : t("Show", "إظهار")}</button>
+                      <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)} className="absolute inset-y-0 end-0 px-4 text-sm font-semibold text-[#141aff]">{visible ? t("Hide", "إخفاء") : t("Show", "إظهار")}</button>
                     </div>
                     <p id="password-hint" className="mt-2 text-sm text-slate-500">{t(`At least ${MIN_LENGTH} characters.`, `${MIN_LENGTH} أحرف على الأقل.`)}</p>
                   </div>
@@ -186,7 +186,7 @@ export function AccountAction() {
             </div>
           </div>
         </section>
-        <p className="mt-6 text-center text-sm text-slate-600">Infinity Sports · <bdi dir="ltr">+962 7 9624 4059</bdi></p>
+        <p className="mt-6 text-center text-sm text-slate-200">Infinity Sports · <bdi dir="ltr">+962 7 9624 4059</bdi></p>
       </div>
     </div>
   );

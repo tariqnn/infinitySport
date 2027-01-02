@@ -45,7 +45,7 @@ export function CompetitionRegistrationForm() {
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const phoneDigits = phoneLocal.replace(/[^\d]/g, '');
+  const phoneDigits = phoneLocal.replace(/^[^1-9]+|\D/g, '');
   const customerPhone = `${phoneCountry}${phoneDigits}`;
 
   const selected = useMemo(

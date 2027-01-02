@@ -56,7 +56,7 @@ export function EventRegistrationForm({
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const customerPhone = useMemo(
-    () => `${phoneCountry}${phoneLocal.replace(/[^\d]/g, '')}`,
+    () => `${phoneCountry}${phoneLocal.replace(/^[^1-9]+|\D/g, '')}`,
     [phoneCountry, phoneLocal],
   );
 

@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { Badge, Button, Card, Section } from '@infinity/ui';
 import { getIntroContent } from '@infinity/mock-api';
+import { Page, PageHero } from '../_components/site/PageHero';
 
 export const metadata = {
   title: 'Partnerships & Sponsorships'
@@ -55,89 +55,39 @@ export default async function PartnershipsPage() {
   const intro = await getIntroContent();
 
   return (
-    <div className="space-y-0">
-      <Section
-        eyebrow="Partnerships"
-        title="Invest in Jordan’s next generation of athletes"
-        description="Infinity Sports partners with market leaders to accelerate athlete development, community impact, and innovative sports experiences."
-      >
-        <div className="grid gap-6 md:grid-cols-3">
-          {benefits.map((benefit) => (
-            <Card key={benefit.title} title={benefit.title} description={benefit.description}>
-              <Badge color="accent">High impact</Badge>
-            </Card>
-          ))}
-        </div>
-      </Section>
-
-      <Section
-        eyebrow="Opportunities"
-        title="Co-create with Infinity Sports"
-        description="Our partnerships team co-designs campaigns, branded events, and scholarship pathways aligned with your objectives."
-        background="light"
-      >
-        <div className="grid gap-6 md:grid-cols-3">
+    <Page>
+      <PageHero title="Invest in Jordan’s next generation of athletes" lead="Infinity Sports partners with market leaders to accelerate athlete development, community impact, and innovative sports experiences.">
+        <Link href="/contact" className="ih-button">Submit partnership brief</Link>
+      </PageHero>
+      <section className="ip-paper" style={{ paddingTop: '5vh' }}>
+        <div className="ip-grid">{benefits.map((benefit) => <article key={benefit.title}><h3>{benefit.title}</h3><p>{benefit.description}</p></article>)}</div>
+      </section>
+      <section className="ip-night">
+        <h2 className="ih-title">Co-create with Infinity Sports</h2>
+        <p className="ip-note">Our partnerships team co-designs campaigns, branded events, and scholarship pathways aligned with your objectives.</p>
+        <div className="ip-grid">
           {partnerTiers.map((tier) => (
-            <Card
-              key={tier.tier}
-              className="bg-gradient-to-br from-midnight-900 via-midnight-800 to-primary-900"
-              title={tier.tier}
-              description={tier.investment}
-              action={
-                <Button asChild variant="ghost">
-                  <Link href="/contact">Schedule strategy call</Link>
-                </Button>
-              }
-            >
-              <ul className="mt-4 space-y-3 text-sm text-slate-200">
-                {tier.points.map((point) => (
-                  <li key={point} className="flex items-start gap-2">
-                    <span className="mt-1 inline-block h-2 w-2 rounded-full bg-primary-400" />
-                    {point}
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            <article key={tier.tier}>
+              <h3>{tier.tier}</h3>
+              <p><b>{tier.investment}</b></p>
+              <ul>{tier.points.map((point) => <li key={point}>{point}</li>)}</ul>
+              <Link href="/contact" className="ih-button ih-button-line">Schedule strategy call</Link>
+            </article>
           ))}
         </div>
-      </Section>
-
-      <Section
-        eyebrow="Highlights"
-        title="Recent partner collaborations"
-        description="Our partners accelerate athlete success and community growth."
-      >
-        <div className="grid gap-6 md:grid-cols-3">
-          {intro.highlights.map((highlight) => (
-            <Card key={highlight.title} title={highlight.title} description={highlight.description}>
-              <p className="mt-4 text-sm text-slate-200">
-                Campaign impact reports delivered monthly with measurable ROI.
-              </p>
-            </Card>
-          ))}
+      </section>
+      <section className="ip-paper">
+        <h2 className="ih-title">Recent partner collaborations</h2>
+        <div className="ip-grid">{intro.highlights.map((highlight) => <article key={highlight.title}><h3>{highlight.title}</h3><p>{highlight.description}</p></article>)}</div>
+      </section>
+      <section className="ip-ask">
+        <h2 className="ih-title">Partner with Infinity Sports</h2>
+        <p>Share your objectives and our partnerships team will prepare a tailored roadmap within 72 hours.</p>
+        <div className="ih-actions">
+          <Link href="/contact" className="ih-button">Submit partnership brief</Link>
+          <a href="mailto:partners@infinitysports.jo" className="ih-button ih-button-line">partners@infinitysports.jo</a>
         </div>
-      </Section>
-
-      <Section
-        eyebrow="Connect"
-        title="Partner with Infinity Sports"
-        description="Share your objectives and our partnerships team will prepare a tailored roadmap within 72 hours."
-      >
-        <div className="flex flex-col items-center gap-4 rounded-3xl border border-white/10 bg-white/5 p-10 text-center text-white shadow-card backdrop-blur">
-          <p className="text-lg text-slate-200">
-            Book a discovery session to explore branding, scholarship, and product activation opportunities across our programs.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Button asChild>
-              <Link href="/contact">Submit partnership brief</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <a href="mailto:partners@infinitysports.jo">partners@infinitysports.jo</a>
-            </Button>
-          </div>
-        </div>
-      </Section>
-    </div>
+      </section>
+    </Page>
   );
 }
-

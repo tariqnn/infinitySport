@@ -1,6 +1,10 @@
+import { cookies } from 'next/headers';
 import { fetchLandingContent } from '../../lib/apiClient';
+import { normalizeLanguage } from '../../lib/translations';
+import { ContactForm } from '../_components/home/ContactForm';
+import { MAP_LINK } from '../_components/SiteFooter';
+import { Page, PageHero } from '../_components/site/PageHero';
 import Map from './Map';
-import { ContactFormWrapper } from './ContactFormWrapper';
 
 export const metadata = {
   title: 'Contact'
@@ -9,72 +13,25 @@ export const metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function ContactPage() {
-  const content = await fetchLandingContent();
-  const footer = content.footer;
-
+  const { footer } = await fetchLandingContent();
+  const arabic = normalizeLanguage((await cookies()).get('infinity-language')?.value) === 'ar';
+  const t = (en: string, ar: string) => (arabic ? ar : en);
+  const phone = footer.phone || '07 9624 4059', email = footer.email || 'infinitysportsacademyjo@gmail.com';
   return (
-    <div className="bg-white py-24">
-      {/* Header Section */}
-      <div className="mx-auto max-w-4xl px-6 text-center lg:px-0">
-        <p className="text-sm uppercase tracking-[0.3em] text-brand-green-dark">Contact</p>
-        <h1 className="mt-4 text-5xl font-bold text-brand-black">Let&apos;s shape your Infinity Sports experience</h1>
-        <p className="mt-4 text-lg text-gray-600">
-          Tell us more about your team, corporate goals, or partnership idea. Our team responds within one business day.
-        </p>
-      </div>
-
-      {/* Content Grid */}
-      <div className="mx-auto mt-16 grid max-w-7xl gap-8 px-6 lg:grid-cols-2 lg:px-8">
-        {/* Contact Form Card */}
-        <div className="rounded-card border border-brand-lightBlue/20 bg-white p-6 shadow-card transition duration-500 hover:-translate-y-2 hover:border-brand-green-primary/50 hover:shadow-card-hover">
-          <h2 className="mb-6 text-2xl font-bold text-brand-black">Send a message</h2>
-          <ContactFormWrapper />
+    <Page>
+      <PageHero small title={t('Come and see it', 'تعال وشاهد بنفسك')} lead={t('Tell us who plays and we will find the right group. Teams, companies and partners are welcome too.', 'أخبرنا من سيلعب وسنجد المجموعة المناسبة. نرحب أيضًا بالفرق والشركات والشركاء.')} />
+      <section className="ip-paper ip-contact">
+        <ContactForm askPhone />
+        <div>
+          <dl className="ip-reach">
+            <div><dt>{t('Phone', 'الهاتف')}</dt><dd><a className="ip-call" href={`tel:${phone.replace(/\s+/g, '').replace(/^07/, '+9627')}`} dir="ltr">{phone}</a></dd></div>
+            <div><dt>{t('Email', 'البريد الإلكتروني')}</dt><dd><a href={`mailto:${email}`}>{email}</a></dd></div>
+            <div><dt>{t('Hours', 'ساعات العمل')}</dt><dd>{t('Sunday – Thursday, 7:00 AM – 10:00 PM', 'الأحد – الخميس، 7:00 صباحًا – 10:00 مساءً')}</dd></div>
+            <div><dt>{t('Visit us', 'زورونا')}</dt><dd><a href={MAP_LINK} target="_blank" rel="noopener noreferrer">{footer.address || 'Shemisani, Princess Alia College'}</a></dd></div>
+          </dl>
+          <div className="ip-map"><Map /></div>
         </div>
-
-        {/* Right Column */}
-        <div className="space-y-6">
-          {/* Visit Campus Card */}
-          <div className="rounded-card border border-brand-lightBlue/20 bg-white p-6 shadow-card transition duration-500 hover:-translate-y-2 hover:border-brand-green-primary/50 hover:shadow-card-hover">
-            <h2 className="mb-4 text-2xl font-bold text-brand-black">Visit our campus</h2>
-            <p className="mb-4 text-sm text-gray-600">
-              {footer.address || 'Infinity Sports Campus, Airport Road, Amman — minutes from Queen Alia International Airport.'}
-            </p>
-            <div className="mt-4 h-80 overflow-hidden rounded-xl">
-              <Map />
-            </div>
-          </div>
-
-          {/* Get in Touch Card */}
-          <div className="rounded-card border border-brand-lightBlue/20 bg-white p-6 shadow-card transition duration-500 hover:-translate-y-2 hover:border-brand-green-primary/50 hover:shadow-card-hover">
-            <h2 className="mb-4 text-2xl font-bold text-brand-black">Get in touch</h2>
-            <div className="space-y-4 text-sm text-gray-600">
-              <div>
-                <p className="font-semibold text-brand-black">Email</p>
-                <a 
-                  className="text-brand-blue-primary transition hover:text-brand-green-primary" 
-                  href={`mailto:${footer.email || 'infinitysportsacademyjo@gmail.com'}`}
-                >
-                  {footer.email || 'infinitysportsacademyjo@gmail.com'}
-                </a>
-              </div>
-              <div>
-                <p className="font-semibold text-brand-black">Phone</p>
-                <a 
-                  className="text-brand-blue-primary transition hover:text-brand-green-primary" 
-                  href={`tel:${footer.phone?.replace(/\s+/g, '') || '+962790002200'}`}
-                >
-                  {footer.phone || '+962 7 9000 2200'}
-                </a>
-              </div>
-              <div>
-                <p className="font-semibold text-brand-black">Hours</p>
-                <p className="text-gray-600">Sunday – Thursday · 7:00 AM – 10:00 PM</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      </section>
+    </Page>
   );
 }
-

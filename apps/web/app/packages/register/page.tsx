@@ -1,6 +1,8 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { fetchPackages } from '../../../lib/apiClient';
+import { serverLanguage } from '../../../lib/serverLanguage';
+import { Page, PageHero } from '../../_components/site/PageHero';
 import { PackageRegisterForm } from './PackageRegisterForm';
 
 export const metadata = {
@@ -11,23 +13,19 @@ export const dynamic = 'force-dynamic';
 
 export default async function PackageRegisterPage() {
   const options = [...new Set((await fetchPackages()).map((item) => item.name))];
+  const { t } = await serverLanguage();
   return (
-    <div className="bg-white py-24">
-      <div className="mx-auto max-w-2xl px-6 text-center">
-        <p className="text-sm uppercase tracking-[0.3em] text-brand-green-dark">Packages</p>
-        <h1 className="mt-4 text-4xl font-bold text-brand-black">Register now</h1>
-        <p className="mt-2 text-gray-600">
-          Choose a program and leave your details. We will contact you to confirm.
-        </p>
-        <Link href="/sports" className="mt-4 inline-block text-sm font-semibold text-brand-blue-primary hover:text-brand-green-primary">
-          ← Back to Sports & packages
-        </Link>
-      </div>
-      <div className="mt-12 mx-auto max-w-lg px-6">
-        <Suspense fallback={<div className="rounded-card border border-brand-lightBlue/20 bg-white p-8 shadow-card max-w-md mx-auto h-80 animate-pulse bg-gray-50" />}>
-          <PackageRegisterForm options={options} />
-        </Suspense>
-      </div>
-    </div>
+    <Page>
+      <PageHero small title={t('Register now', 'سجّل الآن')} lead={t('Choose a program and leave your details. We will contact you to confirm.', 'اختر البرنامج واترك بياناتك، وسنتواصل معك للتأكيد.')}>
+        <Link href="/sports" className="ih-button ih-button-line">{t('All programs', 'كل البرامج')}</Link>
+      </PageHero>
+      <section className="ip-paper">
+        <div className="ip-form ip-form-wide" style={{ maxWidth: '44rem' }}>
+          <Suspense fallback={<div className="ip-card" style={{ height: 420 }} />}>
+            <PackageRegisterForm options={options} />
+          </Suspense>
+        </div>
+      </section>
+    </Page>
   );
 }

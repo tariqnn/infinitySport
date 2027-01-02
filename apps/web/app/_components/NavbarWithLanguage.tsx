@@ -8,31 +8,6 @@ import { PrefetchKind } from "next/dist/client/components/router-reducer/router-
 import { useEffect, useState } from "react";
 import { useLanguage } from "./LanguageProvider";
 
-const LOGO_SRC = "/infinity-logo.png";
-
-function LogoImage({ light = false }: { light?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <span className="flex h-28 w-28 items-center justify-center rounded-lg bg-[#003DA5] px-2 text-center text-sm font-bold text-white sm:h-32 sm:w-32 md:h-36 md:w-36 lg:h-40 lg:w-40">
-        Infinity Sport
-      </span>
-    );
-  }
-  if (light) return <Image src="/infinity-logo-white.png" alt="Infinity Sport Logo" width={404} height={220} className="ih-logo" priority onError={() => setFailed(true)} />;
-  return (
-    <Image
-      src={LOGO_SRC}
-      alt="Infinity Sport Logo"
-      width={160}
-      height={160}
-      className="-my-5 h-28 w-28 flex-shrink-0 object-contain sm:h-32 sm:w-32 lg:-my-8 lg:h-40 lg:w-40"
-      priority
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
 const navLinks = [
   { key: "nav_home", href: "/" },
   { key: "nav_facilities", href: "/facilities" },
@@ -65,107 +40,42 @@ export function NavbarWithLanguage() {
     return () => { window.clearTimeout(timer); window.removeEventListener("load", start); };
   }, [router]);
 
-  // Clear over the opening, solid once the page moves on.
+  // Clear over the opening, solid once the page moves on. The home page has a long opening.
   const [solid, setSolid] = useState(false);
   useEffect(() => {
-    const read = () => setSolid(window.scrollY > window.innerHeight * 2.1);
+    const read = () => setSolid(window.scrollY > (pathname === "/" ? window.innerHeight * 2.1 : 40));
     read();
     window.addEventListener("scroll", read, { passive: true });
     return () => window.removeEventListener("scroll", read);
-  }, []);
+  }, [pathname]);
 
-  const isActive = (href: string) => {
-    if (href === "/#home" || href === "/") return pathname === "/";
-    return pathname.startsWith(href.replace("/#", "/"));
-  };
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const links = navLinks.map((link) => (
+    <Link key={link.key} href={link.href} prefetch aria-current={isActive(link.href) ? "page" : undefined} onClick={() => setIsOpen(false)}>{tr(link.key)}</Link>
+  ));
 
   return (
-    <header className={`${pathname === "/" ? `ih-nav ${solid ? "ih-nav-solid " : ""}` : ""}sticky top-0 z-50 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)] transition-all duration-300`}>
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 lg:px-8">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center transition-all duration-300 hover:scale-105" aria-label="Infinity Sport Home">
-            <LogoImage light={pathname === "/"} />
-          </Link>
-        </div>
-        <nav className="hidden items-center gap-8 text-sm font-bold lg:flex">
-          {navLinks.map((link) => {
-            const active = isActive(link.href);
-            return (
-              <Link
-                key={link.key}
-                href={link.href}
-                prefetch
-                className={`group relative px-1 py-2 transition-all duration-300 ${
-                  active 
-                    ? "text-brand-black" 
-                    : "text-gray-700 hover:text-brand-blue-primary"
-                }`}
-              >
-                <span className="relative z-10">{tr(link.key)}</span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-1 bg-[#003DA5] rounded-full" />
-                )}
-                {!active && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-brand-blue-primary transition-all duration-300 ease-out group-hover:scale-x-100 rounded-full" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="hidden items-center gap-4 lg:flex">
+    <header className={`site-nav ${solid || isOpen ? "site-nav-solid" : ""}`}>
+      <div className="site-nav-row">
+        <Link href="/" aria-label="Infinity Sport Home" onClick={() => setIsOpen(false)}>
+          <Image src="/infinity-logo-white.png" alt="Infinity Sport Logo" width={404} height={220} sizes="120px" priority />
+        </Link>
+        <nav>{links}</nav>
+        <div className="site-nav-end">
           <LanguageToggle />
-          <Link
-            href="/contact"
-            prefetch
-            className="rounded-full bg-[#003DA5] px-8 py-2.5 text-sm font-bold text-white shadow-button transition-all duration-300 hover:scale-105 hover:shadow-button-hover hover:bg-[#003DA5]/90"
-          >
-            {tr("nav_join")}
-          </Link>
+          <Link href="/contact" prefetch>{tr("nav_join")}</Link>
         </div>
-        <button
-          className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-gray-200 text-gray-700 transition hover:border-brand-blue-primary hover:text-brand-blue-primary lg:hidden"
-          onClick={() => setIsOpen((prev) => !prev)}
-          aria-label="Menu / القائمة"
-          aria-expanded={isOpen}
-        >
-          {isOpen ? <XMarkIcon className="h-6 w-6" /> : <Bars3Icon className="h-6 w-6" />}
+        <button type="button" onClick={() => setIsOpen((open) => !open)} aria-label="Menu / القائمة" aria-expanded={isOpen}>
+          {isOpen ? <XMarkIcon /> : <Bars3Icon />}
         </button>
       </div>
-
-      {isOpen && (
-        <div className="lg:hidden border-t border-gray-200 bg-white px-4 pb-6 pt-4">
-          <nav className="flex flex-col space-y-2">
-            {navLinks.map((link) => {
-              const active = isActive(link.href);
-              return (
-                <Link
-                  key={link.key}
-                  href={link.href}
-                  prefetch
-                  className={`rounded-xl px-4 py-3 font-medium transition ${
-                    active
-                      ? "bg-[#003DA5]/10 text-brand-black"
-                      : "text-gray-600 hover:bg-brand-blue-primary/10 hover:text-brand-blue-primary"
-                  }`}
-                  onClick={() => setIsOpen(false)}
-                >
-                  {tr(link.key)}
-                </Link>
-              );
-            })}
-            <div className="mt-4 border-t border-gray-200 pt-4">
-              <LanguageToggle />
-            </div>
-            <Link
-              href="/contact"
-              className="mt-4 rounded-full bg-[#003DA5] px-6 py-3 text-center text-sm font-semibold text-white shadow-button transition hover:shadow-button-hover hover:bg-[#003DA5]/90"
-              onClick={() => setIsOpen(false)}
-            >
-              {tr("nav_join")}
-            </Link>
-          </nav>
+      {isOpen ? (
+        <div className="site-nav-sheet">
+          <nav>{links}</nav>
+          <LanguageToggle />
+          <Link href="/contact" className="site-nav-join" onClick={() => setIsOpen(false)}>{tr("nav_join")}</Link>
         </div>
-      )}
+      ) : null}
     </header>
   );
 }

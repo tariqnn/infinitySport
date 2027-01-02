@@ -10,7 +10,7 @@ import { useLanguage } from "./LanguageProvider";
 
 const LOGO_SRC = "/infinity-logo.png";
 
-function LogoImage() {
+function LogoImage({ light = false }: { light?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
@@ -19,6 +19,7 @@ function LogoImage() {
       </span>
     );
   }
+  if (light) return <Image src="/infinity-logo-white.png" alt="Infinity Sport Logo" width={404} height={220} className="ih-logo" priority onError={() => setFailed(true)} />;
   return (
     <Image
       src={LOGO_SRC}
@@ -64,17 +65,26 @@ export function NavbarWithLanguage() {
     return () => { window.clearTimeout(timer); window.removeEventListener("load", start); };
   }, [router]);
 
+  // Clear over the opening, solid once the page moves on.
+  const [solid, setSolid] = useState(false);
+  useEffect(() => {
+    const read = () => setSolid(window.scrollY > window.innerHeight * 2.1);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+
   const isActive = (href: string) => {
     if (href === "/#home" || href === "/") return pathname === "/";
     return pathname.startsWith(href.replace("/#", "/"));
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)] transition-all duration-300">
+    <header className={`${pathname === "/" ? `ih-nav ${solid ? "ih-nav-solid " : ""}` : ""}sticky top-0 z-50 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)] transition-all duration-300`}>
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 lg:px-8">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center transition-all duration-300 hover:scale-105" aria-label="Infinity Sport Home">
-            <LogoImage />
+            <LogoImage light={pathname === "/"} />
           </Link>
         </div>
         <nav className="hidden items-center gap-8 text-sm font-bold lg:flex">

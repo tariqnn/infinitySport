@@ -1,553 +1,204 @@
 "use client";
 
-import { useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
+import { useRef, useState } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, PlayIcon } from "@heroicons/react/24/solid";
+import { Archivo } from "next/font/google";
+import { ArrowRightIcon } from "@heroicons/react/24/solid";
 import { DEFAULT_HOME_MEDIA, type LandingContent } from "@infinity/types";
-import { AnimatedText } from "./AnimatedText";
-import { HeroBackground } from "./HeroBackground";
-import { Photo } from "./Photo";
-import { ScrollAnimation } from "./ScrollAnimation";
-import { useLanguage } from "./LanguageProvider";
+import { isVideo } from "../../lib/media";
 import { tr } from "../../lib/translations";
-import { MediaStrip, NewsSection } from "./HomeMedia";
+import { Clip } from "./HomeMedia";
+import { useLanguage } from "./LanguageProvider";
+import { Photo } from "./Photo";
+import { Courts } from "./home/Courts";
+import { Phones } from "./home/Phones";
+import { Ribbon } from "./home/Ribbon";
+import { useProgress, useReveal } from "./home/useProgress";
+import { words } from "./home/words";
+import "./home/home.css";
 
-interface HomeContentProps {
-  content: LandingContent;
-}
-
-const HERO_VIDEO_FALLBACK_PATH = "/main-video.mp4"; // Fallback video path (MP4 for browser compatibility)
-
-// Coach data structure
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-wide", display: "swap" });
+/** The academy's own film without its title cards, so three parts of it can run side by side. */
+const HERO_VIDEO_FALLBACK_PATH = "/home-app-film.mp4";
 /** Times and prices change often, so the home page leaves them to the programs and booking pages. */
 const HAS_TIME_OR_PRICE = /\d\s*(?:am|pm|jod|jd|د\.أ|دينار)|\d{1,2}:\d{2}/i;
+const isGymnastics = (value?: string) => (value || "").toLowerCase().includes("gymnast");
 
-export function HomeContent({ content }: HomeContentProps) {
+export function HomeContent({ content }: { content: LandingContent }) {
   const { language } = useLanguage();
-  const hero = content.hero;
-  const heroTitle = hero.title?.trim() || "Infinity Sport – Learn, Adapt, Evolve";
-  const heroSubtitle =
-    hero.subtitle?.trim() ||
-    "Infinity features a modern sports facility designed for both leisure and competitive environments. It's a place where athletes and parents can watch kids learn, adapt, and evolve into modern-day players. Learn, adapt, and evolve with cutting-edge innovation focused on youth development and high-performance training.";
-  // A chosen picture without a video means: show the picture.
-  const heroVideoPath = hero.backgroundVideoUrl?.trim() || (hero.backgroundImageUrl?.trim() ? "" : HERO_VIDEO_FALLBACK_PATH);
-  const primaryCta = {
-    href: hero.primaryCtaLink || "/sports",
-    label: hero.primaryCtaLabel || "Explore Programs"
-  };
-  const secondaryCta = hero.secondaryCtaLabel
-    ? {
-        href: hero.secondaryCtaLink || "/contact",
-        label: hero.secondaryCtaLabel
-      }
-    : { href: "/contact", label: "Book a Tour" };
+  const t = words(language);
+  const root = useRef<HTMLDivElement>(null);
+  const hero = useRef<HTMLElement>(null);
+  const session = useRef<HTMLElement>(null);
+  const flight = useRef(0);
+  const rest = useRef(0);
+  useProgress(hero, (p) => { flight.current = Math.min(1, p / 0.62); });
+  useProgress(session);
+  useReveal(root);
 
-  const isGymnastics = (value: string | undefined) =>
-    (value || "").trim().toLowerCase().includes("gymnast");
-  const sportHighlights = content.programs
-    .filter((program) => !isGymnastics(program.sportType) && !isGymnastics(program.title))
-    .slice(0, 4);
-  const facilityHighlights = content.facilityHighlights.filter(
-    (facility) => !isGymnastics(facility.id) && !isGymnastics(facility.name) && !isGymnastics(facility.description)
-  );
-  const upcomingEvents = content.events.filter((event) => event.isActive !== false).slice(0, 3);
-  const featuredEventImage = upcomingEvents[0]?.imageUrl || '/events.jpeg';
-  const valueProps = content.highlights;
-  const announcements = content.announcements?.filter((announcement) => announcement.isActive !== false) ?? [];
-  const volleyballPartner = content.volleyballPartner?.trim();
-  const footer = content.footer;
-
-  const [contactForm, setContactForm] = useState({ name: "", email: "", message: "" });
-  const [contactStatus, setContactStatus] = useState<"idle" | "success" | "error">("idle");
-  const [contactFeedback, setContactFeedback] = useState("");
-  const [contactSubmitting, setContactSubmitting] = useState(false);
-
-  const handleContactChange = (field: "name" | "email" | "message") => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setContactForm((prev) => ({ ...prev, [field]: event.target.value }));
-    if (contactStatus !== "idle") {
-      setContactStatus("idle");
-      setContactFeedback("");
-    }
-  };
-
-  const handleContactSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (contactSubmitting) return;
-    setContactSubmitting(true);
-    try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(contactForm)
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to submit form");
-      }
-
-      const result = await response.json();
-      setContactStatus("success");
-      setContactFeedback(`${tr(language, 'home_contact_success')} ${result.submission.recipient}.`);
-      setContactForm({ name: "", email: "", message: "" });
-    } catch (error) {
-      console.error("Contact request error", error);
-      setContactStatus("error");
-      setContactFeedback(tr(language, 'home_contact_error'));
-    } finally {
-      setContactSubmitting(false);
-    }
-  };
+  const top = content.hero;
+  const video = top.backgroundVideoUrl?.trim() || (top.backgroundImageUrl?.trim() ? "" : HERO_VIDEO_FALLBACK_PATH);
+  const programs = content.programs.filter((one) => one.isActive !== false && !isGymnastics(one.sportType) && !isGymnastics(one.title)).slice(0, 6);
+  const facilities = content.facilityHighlights.filter((one) => !isGymnastics(one.id) && !isGymnastics(one.name));
+  const events = content.events.filter((one) => one.isActive !== false && new Date(one.endAt ?? one.date).getTime() > Date.now()).slice(0, 3);
+  const news = (content.announcements ?? []).filter((one) => one.isActive !== false).slice(0, 6);
+  // A file that is gone leaves the card with its words only.
+  const [missing, setMissing] = useState<string[]>([]);
+  const pictureOf = (url?: string) => (url && !missing.includes(url) ? url : undefined);
+  const media = content.homeMedia ?? DEFAULT_HOME_MEDIA;
 
   return (
-    <div className="relative min-h-screen bg-white">
-      {/* CINEMATIC HERO SECTION - Premium Redesign */}
-      <section id="home" className="relative isolate min-h-screen overflow-hidden">
-        <HeroBackground image={hero.backgroundImageUrl} video={heroVideoPath} />
-
-        {/* Hero Content Container */}
-        <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 pb-12 pt-24 sm:px-6 lg:px-8 lg:pt-32">
-          <div className="flex flex-1 flex-col items-center justify-center text-center lg:gap-12">
-            
-            {/* Main Hero Content - Left Side */}
-            <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center lg:max-w-4xl sm:gap-8">
-              {/* Headline with fade-up animation */}
-              <AnimatedText as="h1" className="text-3xl font-black leading-[1.1] text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.5)] sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl 2xl:text-8xl tracking-tight">
-                {heroTitle}
-              </AnimatedText>
-              
-              {/* Tagline */}
-              <AnimatedText delay={100} className="text-sm text-white/90 max-w-2xl leading-relaxed font-semibold uppercase tracking-[0.2em] sm:text-base md:text-lg">
-                {tr(language, 'home_tagline')}
-              </AnimatedText>
-              
-              {/* Subheading */}
-              <AnimatedText delay={150} className="text-base text-white/95 max-w-3xl leading-relaxed font-medium sm:text-lg md:text-xl lg:text-2xl">
-                {heroSubtitle}
-              </AnimatedText>
-              
-              {/* CTA Buttons */}
-              <AnimatedText delay={300} className="flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-                <Link
-                  href={primaryCta.href}
-                  className="group inline-flex w-full items-center justify-center rounded-full bg-[#003DA5] px-6 py-3.5 text-sm font-black text-white shadow-[0_8px_24px_rgba(0,61,165,0.4)] transition-all duration-300 hover:scale-105 hover:shadow-[0_12px_32px_rgba(0,61,165,0.6)] hover:bg-[#003DA5]/90 sm:w-auto sm:px-8 sm:py-4 sm:text-base md:px-10 md:py-5"
-                >
-                  {primaryCta.label || tr(language, 'home_explore_programs')}
-                  <ArrowRightIcon className="ml-2 h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-300 group-hover:translate-x-1" />
-                </Link>
-                <Link
-                  href={secondaryCta.href}
-                  className="group inline-flex w-full items-center justify-center gap-2 rounded-full border-2 border-[#003DA5] bg-transparent px-6 py-3.5 text-sm font-bold text-white backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:bg-[#003DA5]/20 hover:border-[#003DA5] hover:shadow-[0_0_20px_rgba(0,61,165,0.5)] sm:w-auto sm:gap-3 sm:px-8 sm:py-4 sm:text-base md:px-10 md:py-5"
-                >
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-12 sm:h-10 sm:w-10">
-                    <PlayIcon className="h-4 w-4 sm:h-5 sm:w-5" />
-                  </span>
-                  {secondaryCta.label || tr(language, 'home_book_tour')}
-                </Link>
-              </AnimatedText>
-
-              {announcements.length ? (
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center">
-                  {announcements.slice(0, 2).map((announcement) => (
-                    <Link
-                      key={announcement.id}
-                      href={`/news/${encodeURIComponent(announcement.id)}`}
-                      className="inline-flex w-full items-center justify-between rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-xs text-white backdrop-blur-sm transition hover:border-white/40 sm:min-w-[220px] sm:flex-1 sm:text-sm"
-                    >
-                      <div className="max-w-xs flex-1 pr-2">
-                        <p className="font-semibold truncate">{announcement.title}</p>
-                        <p className="text-white/80 text-[10px] sm:text-xs line-clamp-1">{announcement.message}</p>
-                      </div>
-                      <ArrowRightIcon className="h-4 w-4 flex-shrink-0 rtl:rotate-180" />
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
+    <div ref={root} className={`ih ${archivo.variable}`}>
+      <section ref={hero} id="home" className="ih-hero">
+        <div className="ih-stage">
+          <div className="ih-film" aria-hidden="true">
+            {video ? [0.0, 1.2, 2.4].map((from) => <video key={from} src={video} autoPlay muted loop playsInline poster="/hero-video-poster.jpg" data-from={from} onLoadedMetadata={(event) => { event.currentTarget.currentTime = from % (event.currentTarget.duration || 1); }} />) : <Photo src={top.backgroundImageUrl!} alt="" sizes="100vw" className="object-cover" />}
+            <p>{t.film}</p>
+          </div>
+          <Ribbon progress={flight} />
+          <h1 className="ih-big">
+            {t.big.map((word, i) => <span key={word} className={`ih-word ih-word-${i}`}><i style={{ animationDelay: `${0.25 + i * 0.16}s` }}>{word}</i></span>)}
+          </h1>
+          <div className="ih-lead">
+            <p>{top.title?.trim() ? <b dir="auto">{top.title}</b> : null}<span dir="auto">{top.subtitle?.trim() || tr(language, "home_tagline")}</span></p>
+            <div className="ih-actions">
+              <Link href={top.primaryCtaLink || "/sports"} className="ih-button">{top.primaryCtaLabel || tr(language, "home_explore_programs")}<ArrowRightIcon /></Link>
+              <a href="#app" className="ih-button ih-button-line">{t.getApp}</a>
             </div>
-
-            {/* (removed) Glassmorphism Cards */}
           </div>
         </div>
       </section>
 
-      <NewsSection items={announcements.slice(0, 6)} />
-      <MediaStrip items={content.homeMedia ?? DEFAULT_HOME_MEDIA} />
-
-      {/* Who We Are Section */}
-      <section id="who-we-are" className="bg-white py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <ScrollAnimation direction="up">
-            <div className="flex flex-col gap-3 sm:gap-4 text-center mb-12">
-              <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr(language, 'home_about_us')}</p>
-              <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_who_we_are')}</h2>
-            </div>
-          </ScrollAnimation>
-          <div className="max-w-4xl mx-auto">
-            <ScrollAnimation direction="up" delay={100}>
-              <div className="rounded-2xl border-2 border-brand-lightBlue/20 bg-white p-8 shadow-[0_8px_32px_rgba(0,0,0,0.08)] sm:p-12">
-                <p className="text-base text-gray-600 leading-relaxed sm:text-lg md:text-xl">
-                  {tr(language, 'home_about_desc')}
-                </p>
-                <p className="mt-6 text-base text-gray-600 leading-relaxed sm:text-lg md:text-xl">
-                  {tr(language, 'home_about_desc2')}
-                </p>
-              </div>
-            </ScrollAnimation>
+      {media.length ? (
+        <section ref={session} id="gallery" className="ih-session" style={{ "--n": media.length } as React.CSSProperties}>
+          <div className="ih-session-view">
+            <h2 className="ih-title">{t.session}</h2>
+            <ul className="ih-track">
+              {media.map((item, i) => (
+                <li key={`${item.url}-${i}`} style={{ "--i": i } as React.CSSProperties}>
+                  {isVideo(item.url) ? <Clip src={item.url} label={item.title || "Infinity Sports"} /> : <Photo src={item.url} alt={item.title || "Infinity Sports"} sizes="(max-width: 640px) 78vw, 480px" className="object-cover" />}
+                  {item.showTitle && item.title ? <p dir="auto">{item.title}</p> : null}
+                </li>
+              ))}
+            </ul>
+            <span className="ih-bar" aria-hidden="true"><i /></span>
           </div>
+        </section>
+      ) : null}
+
+      <section id="who-we-are" className="ih-who">
+        <h2 className="ih-title ih-up">{tr(language, "home_who_we_are")}</h2>
+        <div>
+          <p className="ih-up">{tr(language, "home_about_desc")}</p>
+          <p className="ih-up">{tr(language, "home_about_desc2")}</p>
         </div>
+        {content.highlights.length ? (
+          <ul id="services">
+            {content.highlights.map((value) => <li key={value.id || value.title} className="ih-up"><Link href="/offerings"><b dir="auto">{value.title}</b><span dir="auto">{value.description}</span></Link></li>)}
+          </ul>
+        ) : null}
       </section>
 
-      {/* Premium Facilities Section */}
-      <section id="facilities" className="bg-white py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <Link href="/facilities" className="block cursor-pointer group">
-            <ScrollAnimation direction="up">
-              <div className="flex flex-col gap-3 text-center sm:gap-4">
-                <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr(language, 'home_facility_highlights')}</p>
-                <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl group-hover:text-brand-green-primary transition-colors">{tr(language, 'home_our_facilities')}</h2>
-                <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
-                  {tr(language, 'home_facilities_desc')}
-                </p>
-                {facilityHighlights.length > 0 ? (
-                  <ul className="mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                    {facilityHighlights.map((f) => (
-                      <li key={f.id} className="rounded-full border border-brand-lightBlue/40 bg-white px-4 py-2 text-sm font-semibold text-brand-black shadow-sm transition-all group-hover:border-brand-green-primary/50">
-                        {f.name}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="mt-6 flex items-center justify-center gap-2 text-brand-green-primary font-semibold group-hover:gap-4 transition-all">
-                  <span>{tr(language, 'home_view_all_facilities')}</span>
-                  <ArrowRightIcon className="w-5 h-5" />
-                </div>
-              </div>
-            </ScrollAnimation>
-          </Link>
-        </div>
-      </section>
+      <Courts partner={content.volleyballPartner?.trim() ? `${tr(language, "home_powered_by")} ${content.volleyballPartner.trim()}` : ""} facilities={facilities} title={t.courts} book={t.book} />
 
-
-      {/* Basketball Programs & Pricing Section */}
-      <section id="basketball-programs" className="bg-white py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <Link href="/sports" className="block">
-            <ScrollAnimation direction="up">
-              <div className="flex flex-col gap-3 sm:gap-4 text-center cursor-pointer group">
-                <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr(language, 'home_programs')}</p>
-                <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl group-hover:text-brand-green-primary transition-colors">{tr(language, 'home_basketball_programs')}</h2>
-                <p className="text-base font-semibold text-brand-green-primary">Infinity Sports Basketball Academy</p>
-                <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
-                  {tr(language, 'home_programs_desc')}
-                </p>
-                <div className="mt-6 flex items-center justify-center gap-2 text-brand-green-primary font-semibold group-hover:gap-4 transition-all">
-                  <span>{tr(language, 'home_view_all_programs')}</span>
-                  <ArrowRightIcon className="w-5 h-5" />
-                </div>
-              </div>
-            </ScrollAnimation>
-          </Link>
-        </div>
-      </section>
-
-      {/* Volleyball Section */}
-      <section id="volleyball" className="bg-gray-50 py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <Link href="/sports#volleyball" className="block">
-            <ScrollAnimation direction="up">
-              <div className="flex flex-col gap-3 sm:gap-4 text-center cursor-pointer group">
-                <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">{tr(language, 'home_packages')}</p>
-                <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl group-hover:text-brand-green-primary transition-colors">{tr(language, 'home_volleyball')}</h2>
-                {volleyballPartner ? <p className="text-base font-semibold text-brand-green-primary">{tr(language, 'home_powered_by')} {volleyballPartner}</p> : null}
-                <p className="max-w-2xl mx-auto text-base text-gray-600 leading-relaxed sm:text-lg">
-                  {tr(language, 'home_volleyball_desc')}
-                </p>
-                <div className="mt-6 flex items-center justify-center gap-2 text-brand-green-primary font-semibold group-hover:gap-4 transition-all">
-                  <span>{tr(language, 'home_details')}</span>
-                  <ArrowRightIcon className="w-5 h-5" />
-                </div>
-              </div>
-            </ScrollAnimation>
-          </Link>
-        </div>
-      </section>
-
-      {/* Premium Games Section with Gradient Background */}
-      <section id="games" className="relative bg-[#003DA5] py-12 sm:py-16 md:py-20 lg:py-24 overflow-hidden">
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <ScrollAnimation direction="up">
-            <div className="flex flex-col gap-3 sm:gap-4 text-center mx-auto">
-              <h2 className="text-3xl font-black text-white leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_game_ready')}</h2>
-              <p className="max-w-2xl mx-auto text-base text-white/95 leading-relaxed sm:text-lg">
-                {tr(language, 'home_game_ready_desc')}
-              </p>
-            </div>
-          </ScrollAnimation>
-          <div className="mt-8 grid gap-4 sm:mt-12 sm:gap-6 md:grid-cols-2 lg:mt-16 lg:grid-cols-4">
-            {sportHighlights.map((program, index) => (
-              <ScrollAnimation key={program.id} direction="up" delay={index * 100}>
-                <div className="group rounded-2xl border-2 border-white/30 bg-white/95 p-4 shadow-[0_8px_32px_rgba(0,0,0,0.15)] backdrop-blur-sm transition-all duration-500 hover:-translate-y-3 hover:border-brand-blue-primary/60 hover:shadow-[0_16px_48px_rgba(20,26,255,0.3)] hover:scale-105 sm:p-6">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs uppercase tracking-[0.35em] text-brand-green-dark font-bold">
-                      {(program.sportType || "Program").replace(/\b\w/g, (c) => c.toUpperCase())}
-                    </p>
-                    {program.badge ? (
-                      <span className="rounded-full bg-white/30 px-3 py-1 text-[11px] font-semibold text-brand-blue-primary">
-                        {program.badge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className="mt-3 text-xl font-black text-brand-black">{program.title}</h3>
-                  {HAS_TIME_OR_PRICE.test(program.description ?? "") ? null : <p className="mt-2 text-sm text-gray-600 line-clamp-3 leading-relaxed">{program.description}</p>}
-                  <Link
-                    href={program.link || "/sports"}
-                    className="group/link mt-4 inline-flex items-center gap-2 text-sm font-bold text-brand-blue-primary transition-colors duration-300 hover:text-brand-green-primary"
-                  >
-                    {tr(language, 'home_explore_program')}
-                    <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover/link:translate-x-1" />
-                  </Link>
-                </div>
-              </ScrollAnimation>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* (removed) Membership / Limited-time offers section */}
-
-      {/* Times and prices are on the booking page. */}
-      <section id="booking" className="bg-gray-50 py-12 sm:py-16 md:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <ScrollAnimation direction="up">
-            <div className="flex flex-col items-center gap-4 text-center">
-              <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_book_session')}</h2>
-              <p className="max-w-2xl text-base text-gray-600 leading-relaxed sm:text-lg">{tr(language, 'home_booking_lead')}</p>
-              <Link href="/booking" className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[#003DA5] px-10 text-base font-black text-white hover:bg-[#002f80] sm:w-auto">
-                {tr(language, 'home_book_court')}
-                <ArrowRightIcon className="h-5 w-5 rtl:rotate-180" />
+      <section id="programs" className="ih-programs">
+        <h2 className="ih-title ih-up">{t.programs}</h2>
+        <ul>
+          {programs.map((program, i) => (
+            <li key={program.id} className="ih-up" style={{ transitionDelay: `${i * 70}ms` }}>
+              <Link href={program.link || "/sports"}>
+                <b dir="auto">{program.title}</b>
+                <span dir="auto">{HAS_TIME_OR_PRICE.test(program.description ?? "") ? "" : program.description}</span>
+                <ArrowRightIcon />
               </Link>
-            </div>
-          </ScrollAnimation>
-        </div>
+            </li>
+          ))}
+        </ul>
+        <Link href="/sports" className="ih-button ih-button-dark ih-up">{t.allPrograms}<ArrowRightIcon /></Link>
       </section>
 
-      {/* Premium What We Offer Section */}
-      <section id="services" className="bg-gray-50 py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <ScrollAnimation direction="up">
-            <div className="flex flex-col items-center gap-3 text-center sm:gap-4">
-              <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">What we offer</p>
-              <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">Beyond training sessions</h2>
-            </div>
-          </ScrollAnimation>
-          <div className="mt-8 grid gap-6 sm:mt-12 sm:gap-8 md:grid-cols-2 lg:mt-16 lg:grid-cols-3">
-            {valueProps.map((value, idx) => (
-              <ScrollAnimation key={value.id || value.title} direction="up" delay={idx * 100}>
-                <div className="rounded-2xl border-2 border-brand-lightBlue/20 bg-white p-6 shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-500 hover:-translate-y-3 hover:border-brand-green-primary/60 hover:shadow-[0_16px_48px_rgba(20,26,255,0.2)] hover:scale-105 sm:p-8">
-                  <p className="text-xs uppercase tracking-[0.35em] text-brand-green-dark font-bold">
-                    {value.icon || "Highlight"}
-                  </p>
-                  <h3 className="text-2xl font-black text-brand-black">{value.title}</h3>
-                  <p className="mt-4 text-sm text-gray-600 leading-relaxed">{value.description}</p>
-                  <Link href="/offerings" className="group/link mt-6 inline-flex items-center gap-2 text-sm font-bold text-brand-blue-primary transition-colors duration-300 hover:text-brand-green-primary">
-                    {tr(language, 'home_learn_more')}
-                    <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover/link:translate-x-1" />
-                  </Link>
-                </div>
-              </ScrollAnimation>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Coming Events Section */}
-      <section id="events" className="bg-white py-12 sm:py-16 md:py-20 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <ScrollAnimation direction="up">
-            <div className="flex flex-col items-center gap-3 text-center sm:gap-4">
-              <p className="text-xs uppercase tracking-[0.3em] text-brand-green-dark font-bold sm:text-sm">Events</p>
-              <h2 className="text-3xl font-black text-brand-black leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_coming_events')}</h2>
-            </div>
-          </ScrollAnimation>
-          
-          {/* Featured Event Image */}
-          <ScrollAnimation direction="up" delay={50}>
-            <div className="mt-8 sm:mt-12 lg:mt-16">
-              <div className="group relative overflow-hidden rounded-2xl border-2 border-brand-lightBlue/20 shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-500 hover:-translate-y-2 hover:border-brand-green-primary/60 hover:shadow-[0_16px_48px_rgba(20,26,255,0.2)]">
-                <div className="relative h-64 sm:h-80 md:h-96 lg:h-[500px] w-full">
-                  <Photo src={featuredEventImage} alt="Upcoming Event" sizes="(max-width: 896px) 100vw, 896px" className="object-cover transition-transform duration-500 group-hover:scale-105" />
-                </div>
-              </div>
-              <div className="mx-auto mt-5 flex max-w-3xl flex-col items-center gap-3 text-center">
-                <p className="text-xs uppercase tracking-[0.35em] text-brand-green-dark font-bold">Upcoming Event</p>
-                <h3 className="text-2xl font-black text-brand-black sm:text-3xl">See what&apos;s next at Infinity</h3>
-                <Link
-                  href="/events"
-                  className="group/link inline-flex items-center gap-2 text-sm font-bold text-white bg-[#003DA5] px-5 py-2.5 rounded-full shadow-button transition-all duration-300 hover:shadow-button-hover hover:bg-[#003DA5]/90 hover:gap-3"
-                >
-                  View Event Details
-                  <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover/link:translate-x-1" />
+      {news.length ? (
+        <section id="news" className="ih-news">
+          <h2 className="ih-title ih-up">{t.news}</h2>
+          <ul data-count={news.length}>
+            {news.map((item) => (
+              <li key={item.id} className="ih-up">
+                {pictureOf(item.imageUrl) ? <div className="ih-news-picture">{isVideo(item.imageUrl!) ? <Clip src={item.imageUrl!} label={item.title} /> : <Photo src={item.imageUrl!} alt={item.title} sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" onError={() => setMissing((now) => [...now, item.imageUrl!])} />}</div> : null}
+                <Link href={`/news/${encodeURIComponent(item.id)}`}>
+                  <h3 dir="auto">{item.title}</h3>
+                  <p dir="auto">{item.message}</p>
+                  <span>{t.more}<ArrowRightIcon /></span>
                 </Link>
-              </div>
-            </div>
-          </ScrollAnimation>
-
-          <div className="mt-8 grid gap-6 sm:mt-12 sm:gap-8 md:grid-cols-2 lg:mt-16 lg:grid-cols-3">
-            {upcomingEvents.map((event, idx) => (
-              <ScrollAnimation key={event.id} direction="up" delay={(idx + 1) * 100}>
-                <Link href="/events" className="block">
-                  <div className="group rounded-2xl border-2 border-brand-lightBlue/20 bg-white p-6 shadow-[0_8px_32px_rgba(0,0,0,0.08)] transition-all duration-500 hover:-translate-y-3 hover:border-brand-green-primary/60 hover:shadow-[0_16px_48px_rgba(20,26,255,0.2)] hover:scale-105 sm:p-8">
-                    <div className="flex items-center justify-between mb-4">
-                      <p className="text-xs uppercase tracking-[0.35em] text-brand-green-dark font-bold">
-                        {new Date(event.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                      </p>
-                      <span className="rounded-full bg-[#003DA5]/10 px-3 py-1 text-xs font-semibold text-[#003DA5]">
-                        Upcoming
-                      </span>
-                    </div>
-                    <h3 className="text-2xl font-black text-brand-black group-hover:text-brand-green-primary transition-colors">{event.title}</h3>
-                    <p className="mt-2 text-sm text-gray-600 leading-relaxed flex items-center gap-2">
-                      <svg className="h-4 w-4 text-brand-green-primary flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      {event.location ?? "Infinity Campus"}
-                    </p>
-                    <div className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-brand-blue-primary transition-colors duration-300 group-hover:text-brand-green-primary">
-                      View Event Details
-                      <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-                    </div>
-                  </div>
-                </Link>
-              </ScrollAnimation>
+              </li>
             ))}
-          </div>
-        </div>
-      </section>
+          </ul>
+        </section>
+      ) : null}
 
-      {/* Premium Contact CTA Section with Gradient */}
-      <section id="contact" className="relative bg-[#003DA5] py-12 sm:py-16 md:py-20 lg:py-24 overflow-hidden">
-        <div className="relative mx-auto flex max-w-4xl flex-col items-center gap-4 px-4 text-center sm:gap-6 sm:px-6">
-          <ScrollAnimation direction="up">
-            <h2 className="text-3xl font-black text-white leading-tight sm:text-4xl md:text-5xl">{tr(language, 'home_ready_elevate')}</h2>
-            <p className="text-white/95 text-base leading-relaxed max-w-2xl sm:text-lg md:text-xl">
-              {tr(language, 'home_ready_desc')}
-            </p>
-          </ScrollAnimation>
-          <ScrollAnimation direction="up" delay={100}>
-            <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-5">
-              <Link
-                href="/contact"
-                className="group inline-flex w-full items-center justify-center rounded-xl bg-white px-6 py-3 text-sm font-black text-brand-black shadow-[0_8px_24px_rgba(20,26,255,0.35)] transition-all duration-300 hover:scale-105 hover:shadow-[0_12px_32px_rgba(20,26,255,0.5),0_0_24px_rgba(96,208,102,0.3)] sm:w-auto sm:px-10 sm:py-4 sm:text-base"
-              >
-                {tr(language, 'home_book_tour')}
-                <ArrowRightIcon className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 sm:h-5 sm:w-5" />
-              </Link>
-              <Link
-                href="/offers"
-                className="group inline-flex w-full items-center justify-center gap-2 rounded-full border-2 border-white/90 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-md transition-all duration-300 hover:scale-105 hover:bg-white/25 hover:border-white hover:shadow-[0_0_30px_rgba(255,255,255,0.3)] sm:w-auto sm:gap-3 sm:px-10 sm:py-4 sm:text-base"
-              >
-                Explore Programs
-                <ArrowRightIcon className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 sm:h-5 sm:w-5" />
-              </Link>
-            </div>
-          </ScrollAnimation>
-          {footer ? (
-            <ScrollAnimation direction="up" delay={150}>
-              <div className="grid w-full gap-4 rounded-2xl border border-white/30 bg-white/10 p-4 text-left text-white backdrop-blur-md sm:grid-cols-3 sm:p-6">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.3em] text-white/70 sm:text-xs sm:tracking-[0.35em]">Address</p>
-                  <p className="mt-1.5 text-xs font-semibold sm:mt-2 sm:text-sm">{footer.address}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.3em] text-white/70 sm:text-xs sm:tracking-[0.35em]">Phone</p>
-                  <p className="mt-1.5 text-xs font-semibold sm:mt-2 sm:text-sm">{footer.phone}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.3em] text-white/70 sm:text-xs sm:tracking-[0.35em]">Email</p>
-                  <p className="mt-1.5 text-xs font-semibold break-all sm:mt-2 sm:text-sm">{footer.email}</p>
-                </div>
-              </div>
-            </ScrollAnimation>
-          ) : null}
+      <Phones />
+
+      {events.length ? (
+        <section id="events" className="ih-events">
+          <h2 className="ih-title ih-up">{t.next}</h2>
+          <ul>
+            {events.map((event) => (
+              <li key={event.id} className="ih-up">
+                <Link href="/events">
+                  <time dateTime={String(event.date)}>{new Date(event.date).toLocaleDateString(language === "ar" ? "ar-JO" : "en-GB", { day: "numeric", month: "short" })}</time>
+                  <b dir="auto">{event.title}</b>
+                  <span dir="auto">{event.location ?? "Infinity Sports"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section id="contact" className="ih-contact">
+        <div className="ih-contact-loop"><Ribbon progress={rest} calm /></div>
+        <div className="ih-contact-words ih-up">
+          <h2 className="ih-title">{t.talk}</h2>
+          <p>{t.talkLead}</p>
+          {content.footer ? <p className="ih-where"><b>{content.footer.address}</b><a href={`tel:${content.footer.phone.replace(/\s/g, "")}`} dir="ltr">{content.footer.phone}</a></p> : null}
         </div>
-        
-        {/* Premium Contact Form */}
-        <ScrollAnimation direction="up" delay={200}>
-          <div className="relative mx-auto mt-8 w-full max-w-3xl px-4 sm:mt-12 sm:px-6 md:mt-16">
-            <form
-              className="rounded-2xl border-2 border-white/40 bg-white/95 p-6 shadow-[0_8px_32px_rgba(0,0,0,0.15)] backdrop-blur-xl sm:p-8 md:p-10"
-              onSubmit={handleContactSubmit}
-            >
-              <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
-                <div className="text-left">
-                  <label className="text-sm font-bold text-brand-black">{tr(language, 'home_contact_name')}</label>
-                  <input
-                    type="text"
-                    className="mt-2 w-full rounded-xl border-2 border-brand-lightBlue bg-white px-5 py-4 text-brand-black placeholder-gray-400 transition-all duration-300 focus:border-brand-blue-primary focus:outline-none focus:ring-4 focus:ring-brand-blue-primary/20 hover:border-brand-blue-primary/60"
-                    placeholder="Jordan Athlete"
-                    value={contactForm.name}
-                    onChange={handleContactChange("name")}
-                    required
-                  />
-                </div>
-                <div className="text-left">
-                  <label className="text-sm font-bold text-brand-black">{tr(language, 'home_contact_email')}</label>
-                  <input
-                    type="email"
-                    className="mt-2 w-full rounded-xl border-2 border-brand-lightBlue bg-white px-5 py-4 text-brand-black placeholder-gray-400 transition-all duration-300 focus:border-brand-blue-primary focus:outline-none focus:ring-4 focus:ring-brand-blue-primary/20 hover:border-brand-blue-primary/60"
-                    placeholder="you@infinitysport.jo"
-                    value={contactForm.email}
-                    onChange={handleContactChange("email")}
-                    required
-                  />
-                </div>
-                <div className="text-left md:col-span-2">
-                  <label className="text-sm font-bold text-brand-black">{tr(language, 'home_contact_message')}</label>
-                  <textarea
-                    rows={5}
-                    className="mt-2 w-full rounded-xl border-2 border-brand-lightBlue bg-white px-5 py-4 text-brand-black placeholder-gray-400 transition-all duration-300 focus:border-brand-blue-primary focus:outline-none focus:ring-4 focus:ring-brand-blue-primary/20 hover:border-brand-blue-primary/60"
-                    placeholder="Tell us about your team, facility needs, or preferred program."
-                    value={contactForm.message}
-                    onChange={handleContactChange("message")}
-                    required
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="group mt-6 w-full rounded-xl bg-[#003DA5] px-6 py-3.5 text-sm font-black text-white shadow-[0_8px_24px_rgba(0,61,165,0.35)] transition-all duration-300 hover:scale-105 hover:shadow-[0_12px_32px_rgba(0,61,165,0.5)] hover:bg-[#003DA5]/90 disabled:opacity-70 sm:mt-8 sm:px-8 sm:py-4 sm:text-base"
-                disabled={contactSubmitting}
-              >
-                {contactSubmitting ? tr(language, 'home_contact_sending') : tr(language, 'home_contact_send')}
-                <ArrowRightIcon className="ml-2 inline h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 sm:h-5 sm:w-5" />
-              </button>
-              {contactFeedback ? (
-                <p
-                  className={`mt-4 text-sm font-semibold ${
-                    contactStatus === "success" ? "text-brand-green-dark" : "text-red-500"
-                  }`}
-                >
-                  {contactFeedback}
-                </p>
-              ) : null}
-            </form>
-            {footer?.socialLinks?.length ? (
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-white">
-                {footer.socialLinks.map((social) => (
-                  <Link
-                    key={social.id}
-                    href={social.href}
-                    className="rounded-full border border-white/40 px-4 py-2 text-sm font-semibold transition hover:border-white hover:bg-white/10"
-                  >
-                    {social.label}
-                  </Link>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </ScrollAnimation>
+        <ContactForm />
       </section>
     </div>
+  );
+}
+
+function ContactForm() {
+  const { language } = useLanguage();
+  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [state, setState] = useState<"idle" | "sending" | "success" | "error">("idle");
+  const [note, setNote] = useState("");
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (state === "sending") return;
+    setState("sending");
+    setNote("");
+    try {
+      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      if (!response.ok) throw new Error("Failed to submit form");
+      const result = await response.json();
+      setState("success");
+      setNote(`${tr(language, "home_contact_success")} ${result.submission.recipient}.`);
+      setForm({ name: "", email: "", message: "" });
+    } catch (error) {
+      console.error("Contact request error", error);
+      setState("error");
+      setNote(tr(language, "home_contact_error"));
+    }
+  };
+  const field = (key: keyof typeof form) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm((now) => ({ ...now, [key]: event.target.value })), required: true });
+  return (
+    <form onSubmit={send} className="ih-form ih-up">
+      <label>{tr(language, "home_contact_name")}<input type="text" autoComplete="name" {...field("name")} /></label>
+      <label>{tr(language, "home_contact_email")}<input type="email" autoComplete="email" {...field("email")} /></label>
+      <label>{tr(language, "home_contact_message")}<textarea rows={4} {...field("message")} /></label>
+      <button type="submit" className="ih-button" disabled={state === "sending"}>{state === "sending" ? tr(language, "home_contact_sending") : tr(language, "home_contact_send")}<ArrowRightIcon /></button>
+      <p role="status">{note}</p>
+    </form>
   );
 }

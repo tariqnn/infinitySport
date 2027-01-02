@@ -958,3 +958,14 @@ model SiteContent {
   value     Json
   updatedAt DateTime @default(now())
 }
+
+/// Messages from the website contact form, read in the admin under Messages.
+model WebsiteMessage {
+  id         String    @id
+  name       String
+  email      String
+  phone      String    @default("")
+  message    String
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+}

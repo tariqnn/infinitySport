@@ -12,7 +12,10 @@ const LEGAL: [string, TranslationKey][] = [['/privacy', 'footer_privacy'], ['/te
 export async function SiteFooter() {
   const { footer } = await fetchLandingContent();
   const lang = normalizeLanguage((await cookies()).get('infinity-language')?.value);
-  const instagram = Array.isArray(footer.socialLinks) ? footer.socialLinks.find((one) => one.label?.toLowerCase().includes('instagram'))?.href : undefined;
+  const saved = (Array.isArray(footer.socialLinks) ? footer.socialLinks : []).filter((one) => one.label && /^https?:\/\//i.test(one.href ?? ''));
+  const social = saved.length ? saved : [{ label: 'Instagram', href: 'https://instagram.com/infinity.sports.academy' }];
+  // The last part of the address is the account name.
+  const account = (href: string) => decodeURIComponent(href.split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop() ?? '').replace(/^@/, '');
   // Convert phone to international format for tel: link (07 9624 4059 -> +962796244059)
   const phoneHref = typeof footer.phone === 'string' && footer.phone ? footer.phone.replace(/\s+/g, '').replace(/^07/, '+9627') : '+962796244059';
   const email = footer.email || 'infinitysportsacademyjo@gmail.com';
@@ -30,7 +33,7 @@ export async function SiteFooter() {
           <a href={`tel:${phoneHref}`} className="site-footer-phone" dir="ltr">{footer.phone || '07 9624 4059'}</a>
           <a href={`mailto:${email}`}>{email}</a>
           <a href={MAP_LINK} target="_blank" rel="noopener noreferrer">{footer.address || 'Shemisani, Princess Alia College'}</a>
-          <a href={instagram || 'https://instagram.com/infinity.sports.academy'} target="_blank" rel="noopener noreferrer">{tr(lang, 'footer_instagram')}: <bdi>infinity.sports.academy</bdi></a>
+          {social.map((one) => <a key={one.href} href={one.href} target="_blank" rel="noopener noreferrer">{one.label.toLowerCase() === 'instagram' ? tr(lang, 'footer_instagram') : one.label}: <bdi>{account(one.href)}</bdi></a>)}
         </address>
       </div>
       <div className="site-footer-end">

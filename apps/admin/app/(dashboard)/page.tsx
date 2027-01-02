@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight, Building2, CalendarDays, ChevronRight, Dumbbell, Gift, Megaphone, MonitorPlay, Phone, Users, type LucideIcon } from 'lucide-react';
 import { Chip } from '../_components/ui';
 import { prisma } from '../../lib/db';
+import { readyMessages } from '../../lib/messages';
 import { listAcademyEvents } from '../../lib/academyEventsFirestore';
 
 // Always today's numbers, never the ones from when the site was built.
@@ -22,7 +23,7 @@ export default async function HomePage() {
   const now = new Date();
   const dayStart = new Date(Math.floor((now.getTime() + AMMAN) / 86_400_000) * 86_400_000 - AMMAN);
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-  const [pending, today, hero, programs, coaches, coachesLive, offers, news, facilities, events] = await Promise.all([
+  const [pending, today, hero, programs, coaches, coachesLive, offers, news, facilities, events, unread] = await Promise.all([
     safe(() => prisma.booking.findMany({ where: { status: 'PENDING', endTime: { gte: now } }, orderBy: { startTime: 'asc' }, take: 6, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true } })),
     safe(() => prisma.booking.findMany({ where: { status: { not: 'CANCELLED' }, startTime: { gte: dayStart, lt: dayEnd } }, orderBy: { startTime: 'asc' }, select: { id: true, customerName: true, facilityArea: true, startTime: true, endTime: true, status: true } })),
     safe(() => prisma.heroSection.findFirst({ select: { title: true } })),
@@ -33,6 +34,7 @@ export default async function HomePage() {
     safe(() => prisma.announcement.count()),
     safe(() => prisma.facilityHighlight.count()),
     safe(() => listAcademyEvents()),
+    safe(async () => { await readyMessages(); return (await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM "WebsiteMessage" WHERE "answeredAt" IS NULL`)[0].n; }),
   ]);
   const pendingTotal = pending === null ? null : pending.length < 6 ? pending.length : await safe(() => prisma.booking.count({ where: { status: 'PENDING', endTime: { gte: now } } }));
   const coming = events?.filter((event) => event.published && event.startAt && (event.endAt ?? event.startAt) >= now).sort((a, b) => a.startAt!.getTime() - b.startAt!.getTime());
@@ -68,9 +70,10 @@ export default async function HomePage() {
             <ul className="mt-3 divide-y divide-[var(--border-muted)]">
               {pending.slice(0, 5).map((booking) => <li key={booking.id}><Link href={`/bookings?date=${new Date(booking.startTime.getTime() + AMMAN).toISOString().slice(0, 10)}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-slate-50"><span className="min-w-0 flex-1"><span dir="auto" className="block truncate font-semibold">{booking.customerName || 'No name'}</span><span className="block truncate text-sm text-[var(--text-muted)]">{booking.facilityArea || 'No court'} · {day(booking.startTime)}, {time(booking.startTime)}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-slate-400" /></Link></li>)}
             </ul>
-          ) : <p className="py-8 text-center text-sm text-[var(--text-muted)]">Nothing is waiting. You are up to date.</p>}
+          ) : <p className="py-8 text-center text-sm text-[var(--text-muted)]">No booking is waiting.</p>}
           {(pendingTotal ?? 0) > 5 && <Link href="/bookings?waiting=1" className="btn-quiet -ml-3 mb-3 mt-1 self-start">See all {pendingTotal}</Link>}
-          {!!entries && <Link href="/events" className="mt-auto flex items-center justify-between gap-3 rounded-xl bg-[var(--primary-light)] px-4 py-3 text-sm font-semibold text-[var(--primary)]">{count(entries, 'new team entry', 'new team entries')} for your events<ArrowRight className="h-4 w-4" /></Link>}
+          {!!unread && <Link href="/messages" className="mb-2 mt-auto flex items-center justify-between gap-3 rounded-xl bg-[var(--primary-light)] px-4 py-3 text-sm font-semibold text-[var(--primary)]">{count(unread, 'new message', 'new messages')} from the website<ArrowRight className="h-4 w-4" /></Link>}
+          {!!entries && <Link href="/events" className={`${unread ? '' : 'mt-auto '}flex items-center justify-between gap-3 rounded-xl bg-[var(--primary-light)] px-4 py-3 text-sm font-semibold text-[var(--primary)]`}>{count(entries, 'new team entry', 'new team entries')} for your events<ArrowRight className="h-4 w-4" /></Link>}
         </section>
 
         <section className="glass-card flex flex-col p-5 sm:p-6">

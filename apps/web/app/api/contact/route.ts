@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canSendContact, sendContactEmail } from '../../../lib/contactEmail';
+import { canSaveContact, saveContactMessage } from '../../../lib/contactMessages';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,9 +15,9 @@ const tooMany = (who: string) => {
 };
 const text = (value: unknown, most: number) => String(value ?? '').trim().slice(0, most);
 
-/** Says only whether messages can be sent. */
+/** Says only whether messages can arrive, and whether they are emailed too. */
 export function GET() {
-  return NextResponse.json({ ready: canSendContact() });
+  return NextResponse.json({ ready: canSaveContact() || canSendContact(), email: canSendContact() });
 }
 
 export async function POST(request: Request) {
@@ -28,11 +29,9 @@ export async function POST(request: Request) {
   if (tooMany(request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown')) {
     return NextResponse.json({ error: 'Too many messages.' }, { status: 429 });
   }
-  try {
-    await sendContactEmail(contact);
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('[contact]', error);
-    return NextResponse.json({ error: 'Unable to send your request right now.' }, { status: 502 });
-  }
+  // The admin's Messages page keeps every message; the email is a copy. One of them is enough.
+  const results = await Promise.allSettled([saveContactMessage(contact), ...(canSendContact() ? [sendContactEmail(contact)] : [])]);
+  for (const result of results) if (result.status === 'rejected') console.error('[contact]', result.reason);
+  if (results.some((result) => result.status === 'fulfilled')) return NextResponse.json({ success: true });
+  return NextResponse.json({ error: 'Unable to send your request right now.' }, { status: 502 });
 }

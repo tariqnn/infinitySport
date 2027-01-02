@@ -292,6 +292,18 @@ class ApiClient {
   }
 
   // Announcements
+  async getMessages() {
+    return this.request('/api/admin/messages');
+  }
+
+  async updateMessage(id: string, data: { answered: boolean }) {
+    return this.request(`/api/admin/messages/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  }
+
+  async deleteMessage(id: string) {
+    return this.request(`/api/admin/messages/${id}`, { method: 'DELETE' });
+  }
+
   async getAnnouncements() {
     return this.request('/api/admin/announcements');
   }

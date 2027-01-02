@@ -127,7 +127,7 @@ export function FooterForm() {
           <Field label="Phone"><input name="phone" type="tel" defaultValue={footer.phone} className="surface-input" required /></Field>
           <Field label="Email shown on the website"><input name="email" type="email" defaultValue={footer.email} className="surface-input" required /></Field>
         </div>
-        <Field label="Send contact form messages to" hint="Visitors do not see this email."><input name="contactRecipientEmail" type="email" defaultValue={footer.contactRecipientEmail ?? footer.email} className="surface-input" required /></Field>
+        <Field label="Send a copy of website messages to" hint="Visitors do not see this email. Every message is also under Messages."><input name="contactRecipientEmail" type="email" defaultValue={footer.contactRecipientEmail ?? footer.email} className="surface-input" required /></Field>
       </section>
       <section className="glass-card space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-bold">Social links</h2>

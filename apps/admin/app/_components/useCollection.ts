@@ -47,7 +47,7 @@ export function useCollection<T extends { id: string }>(options: Options<T>) {
 
   async function destroy(item: T) {
     const name = settings.current.nameOf(item);
-    if (!await confirm({ title: `Delete “${name}”?`, text: 'It will be removed from the website. This cannot be undone.' })) return;
+    if (!await confirm({ title: `Delete “${name}”?`, text: settings.current.noun === 'Message' ? 'This cannot be undone.' : 'It will be removed from the website. This cannot be undone.' })) return;
     setPending(true);
     try { await settings.current.remove(item.id); push({ type: 'success', message: `“${name}” was deleted.` }); await reload(); router.refresh(); } catch (cause) { console.error('Failed to delete:', cause); push({ type: 'error', message: `“${name}” was not deleted. Please try again.` }); } finally { setPending(false); }
   }

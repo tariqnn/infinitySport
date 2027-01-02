@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { FileUpload } from '../../_components/FileUpload';
 
 // The website uses its own film until a picture or a video is saved.
-const STANDARD_VIDEO = `${WEBSITE}/hero-video.mp4`;
+const STANDARD_VIDEO = `${WEBSITE}/home-app-film.mp4`;
 
 export function HeroForm({
   content,
@@ -37,8 +37,6 @@ export function HeroForm({
         subtitle: formData.get('subtitle')?.toString() || '',
         primaryCta: formData.get('primaryCtaLabel')?.toString() || '',
         primaryUrl: formData.get('primaryCtaLink')?.toString() || '',
-        secondaryCta: formData.get('secondaryCtaLabel')?.toString() || undefined,
-        secondaryUrl: formData.get('secondaryCtaLink')?.toString() || undefined,
         // null, because leaving it out would keep the old file.
         backgroundImageUrl: backgroundImageUrl || null,
         backgroundVideoUrl: backgroundVideoUrl || null,
@@ -77,12 +75,10 @@ export function HeroForm({
           <FileUpload label="Video" type="video" currentUrl={backgroundVideoUrl} onUploadComplete={(url) => { setBackgroundVideoUrl(url); if (url) setBackgroundImageUrl(''); }} />
         </section>
         <section className="glass-card space-y-5 p-5 sm:p-6">
-          <h2 className="text-lg font-bold">Buttons</h2>
+          <div><h2 className="text-lg font-bold">Button</h2><p className="text-sm text-[var(--text-muted)]">The button beside it always opens the app section.</p></div>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="First button"><input name="primaryCtaLabel" dir="auto" defaultValue={hero.primaryCtaLabel} className="surface-input" required /></Field>
+            <Field label="Text"><input name="primaryCtaLabel" dir="auto" defaultValue={hero.primaryCtaLabel} className="surface-input" required /></Field>
             <Field label="Opens"><input name="primaryCtaLink" defaultValue={hero.primaryCtaLink} className="surface-input" required /></Field>
-            <Field label="Second button (optional)"><input name="secondaryCtaLabel" dir="auto" defaultValue={hero.secondaryCtaLabel ?? ''} className="surface-input" /></Field>
-            <Field label="Opens"><input name="secondaryCtaLink" defaultValue={hero.secondaryCtaLink ?? ''} className="surface-input" /></Field>
           </div>
         </section>
         <div className="flex justify-end"><button type="submit" disabled={pending} className="btn-primary max-sm:w-full">{pending ? 'Saving…' : 'Save banner'}</button></div>

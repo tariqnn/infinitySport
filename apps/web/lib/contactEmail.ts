@@ -1,6 +1,6 @@
 import { fetchLandingContent } from './apiClient';
 
-type Contact = { name: string; email: string; phone: string; message: string };
+export type Contact = { name: string; email: string; phone: string; message: string };
 
 const settings = () => ({ key: process.env.RESEND_API_KEY?.trim(), from: process.env.BOOKING_EMAIL_FROM?.trim() });
 

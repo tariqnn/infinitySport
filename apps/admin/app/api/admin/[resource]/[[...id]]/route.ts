@@ -9,6 +9,7 @@ import {
 } from '../../../../../lib/academyEventsFirestore';
 import { getFirestore } from '../../../../../lib/firebase-admin';
 import { prisma } from '../../../../../lib/db';
+import { readyMessages } from '../../../../../lib/messages';
 import { getYouTubeEmbedUrl } from '../../../../../lib/youtube';
 import {
   markCompetitionDeletedInFirestore,
@@ -155,6 +156,11 @@ function toHomeMedia(value: unknown) {
 }
 
 async function handleGet(resource: string, id: string | null, request: NextRequest) {
+  if (resource === 'messages') {
+    await readyMessages();
+    return NextResponse.json(await prisma.$queryRaw`SELECT * FROM "WebsiteMessage" ORDER BY "createdAt" DESC LIMIT 500`);
+  }
+
   if (resource === 'home-page') {
     await readyHomePage();
     const rows = await prisma.$queryRaw<{ value: unknown }[]>`SELECT "value" FROM "SiteContent" WHERE "key" = 'home'`;
@@ -498,6 +504,12 @@ async function handlePost(resource: string, body: JsonBody) {
 }
 
 async function handlePatch(resource: string, id: string | null, body: JsonBody) {
+  if (resource === 'messages') {
+    if (!id) return jsonError('Message id is required');
+    const rows = await prisma.$queryRaw<unknown[]>`UPDATE "WebsiteMessage" SET "answeredAt" = CASE WHEN ${toBoolean(body.answered)} THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "id" = ${id} RETURNING *`;
+    return rows.length ? NextResponse.json(rows[0]) : jsonError('Message not found', 404);
+  }
+
   if (resource === 'home-page') {
     const value = JSON.stringify({ media: toHomeMedia(body.media), volleyballPartner: toStringOrEmpty(body.volleyballPartner).slice(0, 60) });
     await readyHomePage();
@@ -924,6 +936,11 @@ async function handleDelete(resource: string, id: string | null) {
 
   if (resource === 'announcements') {
     await prisma.announcement.delete({ where: { id } });
+    return new NextResponse(null, { status: 204 });
+  }
+
+  if (resource === 'messages') {
+    await prisma.$executeRaw`DELETE FROM "WebsiteMessage" WHERE "id" = ${id}`;
     return new NextResponse(null, { status: 204 });
   }
 
